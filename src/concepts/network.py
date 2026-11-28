@@ -50,7 +50,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .candidates import CandidateBuffer, is_episode_like
+from .candidates import CandidateBuffer, is_episode_like, is_request_like
 from .model import (
     Activation, Concept, Origin, PROTECTED_ORIGINS, Synapse, SynType,
 )
@@ -175,6 +175,26 @@ class ConceptNetwork:
         self._in.pop(cid, None)
         self._prime.pop(cid, None)
         self._dirty = True
+
+    def prune_requests(self) -> int:
+        """Drop grown concepts (and waiting candidates) that are only a question or an order said to ASH -- "c35<What do you see?>". Returns how many concepts went."""
+        gone = []
+        for c in list(self.concepts.values()):
+            if c.origin in PROTECTED_ORIGINS or c.frozen:
+                continue
+            name = (c.exemplars[0][1] if c.exemplars else c.seed_text) or ""
+            if name and is_request_like(name):
+                gone.append(c.id)
+        for cid in gone:
+            self.remove_concept(cid)
+        waiting = getattr(self, "candidates", None)
+        if waiting is not None:
+            try:
+                for cand in [x for x in list(getattr(waiting, "items", []) or []) if x.texts and is_request_like(x.texts[0])]:
+                    waiting.remove(cand)
+            except Exception:
+                pass
+        return len(gone)
 
     def _weakest_prunable(self) -> Optional[int]:
         cands = [c for c in self.concepts.values()
@@ -326,7 +346,7 @@ class ConceptNetwork:
                 initial[c.id] = 1.0
                 logger.debug("Grew concept c%d (best match %.2f < vigilance %.2f): %r",
                              c.id, best, self.vigilance, text[:60])
-            elif not is_episode_like(text):
+            elif not is_episode_like(text) and not is_request_like(text):
                 # Not a concept yet: one unexplained input is an episode. It is only noted, and becomes a concept at sleep if
                 # the same kind of thing comes back on separate occasions.
                 self.candidates.note(vec, text, time.time())

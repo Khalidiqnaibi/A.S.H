@@ -3557,7 +3557,13 @@ class AmbientRuntime:
             try:
                 done = hygiene.clean_live(epi, ent)
                 self._last_clean_backups = list(done.get("backups") or [])
-                return say(hygiene.say_cleaned(done) + " Say “undo the cleanup” to put it back.")
+                extra = ""
+                try:
+                    n_c = int(self.brain.concepts.net.prune_requests())       # concepts that are only a question or an order said to ASH
+                    extra = f" I also dropped {n_c} concept{'s' if n_c != 1 else ''} that were only things you had asked me." if n_c else ""
+                except Exception:
+                    pass
+                return say(hygiene.say_cleaned(done) + extra + " Say “undo the cleanup” to put the memory back.")
             except Exception:
                 logger.exception("memory clean failed")
                 return say("I couldn't clean it -- the backup is next to the files.")
