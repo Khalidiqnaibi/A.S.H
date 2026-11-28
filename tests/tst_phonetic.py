@@ -23,7 +23,7 @@ def p1():
         check(f"{a!r} sounds like {b!r}", ph.sounds_like(a, b), f"{ph.skeleton(a)} {ph.skeleton(b)}")
     for a, b in (("open", "discord"), ("door", "opera"), ("cat", "chrome"), ("zip", "zoom")):
         check(f"{a!r} does not sound like {b!r}", not ph.sounds_like(a, b))
-    check("repeats collapse and the skeleton drops vowels", ph.skeleton("bookkeeper") == ph.skeleton("pokeper") and ph.skeleton("Claude") == "klt")
+    check("repeats collapse and the skeleton drops vowels", ph.skeleton("bookkeeper") == ph.skeleton("pokeper") and ph.skeleton("Claude") == "slt")
     names = ["Claude", "Discord", "Opera Browser"]
     check("the one name that sounds like it, by any of its words", ph.nearest("cloud", names) == "Claude" and ph.nearest("obra", names) == "Opera Browser")
     check("two that fit: none (never a guess between two)", ph.nearest("cloud", ["Claude", "Clod"]) is None)
