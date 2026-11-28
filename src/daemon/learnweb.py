@@ -31,7 +31,9 @@ METHOD = ["break the problem into concepts", "check what you have done yourself 
           "save each concept, and a skill that goes to the same search", "ask you if it's right -- a no forgets it"]
 
 _LEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:please|ok(?:ay)?|so|and)[,\s]+)*(?:(?:can|could)\s+you\s+)?(?:please\s+)?"
-                   r"(?:(?:go\s+(?:and\s+)?)?learn(?:\s+(?:about|how\s+to|to))?|teach\s+yourself(?:\s+(?:about|how\s+to|to))?|figure\s+out\s+how\s+to|find\s+out\s+how\s+to|"
+                   # 28 Nov: "From Google, learn how to open Discord" (said three times) went to the model: only "learn how to X from google" was read.
+                   r"(?:(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)[,\s]+)?"
+                   r"(?:(?:go\s+(?:and\s+)?)?learn(?:\s+from\s+(?:google|the\s+(?:web|internet)|online))?(?:\s+(?:about|how\s+to|to))?|teach\s+yourself(?:\s+(?:about|how\s+to|to))?|figure\s+out\s+how\s+to|find\s+out\s+how\s+to|"
                    r"google\s+how\s+to|research\s+how\s+to)\s+(?P<p>.{3,160}?)(?:\s+(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)|\s+by\s+(?:googling|searching)(?:\s+it)?)?\W*$", re.I)
 _SPLIT = re.compile(r"\s*(?:,|;|\band\s+then\b|\bthen\b|\band\b|\bwith\b|\busing\b|\bin\b|\bon\b|\bfor\b)\s+", re.I)
 _STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:have\s+you|did\s+you)\s+learn(?:ed|t)?(?:\s+from\s+(?:google|the\s+web|online))?|what\s+are\s+you\s+learning|what'?s\s+(?:in\s+)?(?:your|the)\s+learning\s+queue)\W*$", re.I)
@@ -108,19 +110,92 @@ def snippet_from_html(html: str, n: int = 2) -> str:
     return " ".join(out)
 
 
+class NoConnection(Exception):
+    """The network itself is not there (as against a search that came back empty or was refused)."""
+
+
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36", "Accept-Language": "en"}
+
+
+def _plain(t: str) -> str:
+    import html as _h
+    t = re.sub(r"<[^>]+>", "", t or "")
+    return re.sub(r"\s+", " ", _h.unescape(t)).strip()
+
+
+def snippet_from_bing(page: str, n: int = 2) -> str:
+    """The first n result snippets of a Bing results page, as plain text (the leading 'May 13, 2015 ·' date is dropped)."""
+    out = []
+    for li in re.findall(r'<li class="b_algo".*?</li>', page or "", re.S):
+        m = re.search(r'<p class="b_lineclamp\d*[^"]*"[^>]*>(.*?)</p>', li, re.S)
+        t = re.sub(r"^[A-Z][a-z]{2} \d{1,2}, \d{4}\W+", "", _plain(m.group(1))) if m else ""
+        if len(t) > 30:
+            out.append(t)
+        if len(out) >= n:
+            break
+    return " ".join(out)
+
+
+def snippet_from_wikipedia(js: str, n: int = 2) -> str:
+    out = []
+    try:
+        for r in (json.loads(js).get("query", {}).get("search") or [])[:n]:
+            out.append(_plain(str(r.get("title", "")) + ": " + str(r.get("snippet", ""))))
+    except ValueError:
+        return ""
+    return " ".join(out)
+
+
+def _get(url: str, timeout: float) -> Tuple[int, str]:
+    """(status code, body) through net.fetch -- NoConnection only when the network is really down; a refusal (a 4xx, a bot check) is a code and no body."""
+    from . import net
+    r = net.fetch(url, "learning how something is done", timeout, headers={k: v for k, v in _UA.items() if k != "User-Agent"} | {"User-Agent": _UA["User-Agent"]})
+    if r.status == "down":
+        raise NoConnection(r.host)
+    return (r.code or 200) if r.status in ("ok", "empty") else (r.code or 403), r.text
+
+
+def is_online(timeout: float = 2.0) -> bool:
+    from . import net
+    return net.online()
+
+
+_AD = re.compile(r"\b(?:download(?:\s+now)?|get\s+the\s+(?:faster|better|app)|free\s+trial|sign\s+up|subscribe\s+now|install\s+now|buy\s+now|best\s+price|limited\s+offer|coupon)\b", re.I)
+
+
+def clean_snippets(text: str) -> str:
+    """Sentences that are an advertisement or a download pitch dropped (28 Nov: the first Bing snippet for 'chunk tasks' was an Opera ad)."""
+    parts = re.split(r"(?<=[.!?])\s+", text or "")
+    keep = [p for p in parts if p and not _AD.search(p)]
+    return " ".join(keep).strip()
+
+
 def web_fetch(q: str, timeout: float = 6.0) -> str:
-    """The real network: one search, snippets only. Raises when there is no connection (the caller queues)."""
+    """One search, once a day per question (net.cached); see _web_fetch."""
+    from . import net
+    return net.cached("learn:" + q.lower().strip(), 86400.0, lambda: clean_snippets(_web_fetch(q, timeout))) or ""
+
+
+def _web_fetch(q: str, timeout: float = 6.0) -> str:
+    """One search, snippets only, from the first of three places that gives any: DuckDuckGo, Bing, Wikipedia. Raises NoConnection only when the network is
+    not there. 28 Nov: DuckDuckGo answered 202 'anomaly' (a bot check) to every search, no snippets came back, and ASH said 'no connection' while online."""
     import urllib.parse
-    import urllib.request
-    req = urllib.request.Request("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote_plus(q + " how to"), headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return snippet_from_html(r.read().decode("utf-8", "ignore"))
+    qq = urllib.parse.quote_plus(q + " how to")
+    status, page = _get("https://html.duckduckgo.com/html/?q=" + qq, timeout)
+    got = snippet_from_html(page) if status == 200 else ""
+    if not got:
+        status, page = _get("https://www.bing.com/search?setlang=en-US&cc=US&mkt=en-US&ensearch=1&q=" + qq, timeout)
+        got = snippet_from_bing(page) if status == 200 else ""
+    if not got:
+        status, page = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + urllib.parse.quote_plus(q), timeout)
+        got = snippet_from_wikipedia(page) if status == 200 else ""
+    return got
 
 
 def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None) -> Dict[str, Any]:
     """Run the method. Returns {"concepts": [...], "from_history": [...], "from_web": [...], "queued": [...], "saved": [...]} -- what was done with each."""
     cs = concepts(problem)
-    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": []}
+    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": []}
     for c in cs:
         mine = history(c) or []
         if mine:
@@ -129,19 +204,24 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             out["saved"].append(c)
             continue
         got = ""
+        offline = fetch is None
         if fetch is not None:
             try:
                 got = (fetch(c) or "").strip()
+            except NoConnection:
+                offline = True
             except Exception:
-                got = ""
+                offline = not is_online() if fetch is web_fetch else True
         if got:
             _save(store, c, got[:300], "google", teach)
             out["from_web"].append(c)
             out["saved"].append(c)
-        else:
+        elif offline:
             if c not in store.queue:
                 store.queue.append(c)
             out["queued"].append(c)
+        else:
+            out["empty"].append(c)             # the network answered and the search had nothing usable: not 'offline', and not worth queueing
     store.save()
     return out
 
@@ -163,8 +243,10 @@ def drain(store: Store, fetch: Callable[[str], str], teach=None) -> List[str]:
     for c in list(store.queue):
         try:
             got = (fetch(c) or "").strip()
-        except Exception:
+        except NoConnection:
             break
+        except Exception:
+            continue
         if got:
             _save(store, c, got[:300], "google", teach)
             done.append(c)
@@ -190,9 +272,11 @@ def say(out: Dict[str, Any]) -> str:
     if out["from_history"]:
         bits.append("from what you've done yourself: " + ", ".join(out["from_history"]))
     if out["from_web"]:
-        bits.append("from Google: " + ", ".join(out["from_web"]))
+        bits.append("from the web: " + ", ".join(out["from_web"]))
     if out["queued"]:
         bits.append("no connection for " + ", ".join(out["queued"]) + " -- queued for when I'm online")
+    if out.get("empty"):
+        bits.append("I reached the web but the search had nothing usable for " + ", ".join(out["empty"]))
     head = "I broke it into " + ", ".join(out["concepts"]) + ". "
     if not out["saved"]:
         return head + bits[0][0].upper() + bits[0][1:] + "."

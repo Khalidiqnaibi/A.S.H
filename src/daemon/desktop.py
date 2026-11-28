@@ -76,13 +76,20 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").lower().strip(" .!?"))
 
 
+def pick_window(cands) -> Optional[int]:
+    """The window to bring forward among a program's visible, titled windows: the main one -- not a tool window or an owned pop-up, the biggest.
+    28 Nov: 'Switch to Opera' took the first titled window of opera.exe (a helper), and Windows refused it."""
+    real = [c for c in cands if not c.get("tool") and not c.get("owned")] or list(cands)
+    return max(real, key=lambda c: c.get("area", 0))["hwnd"] if real else None
+
+
 class Executor:
     """Does it on Windows. Every method returns True if it worked."""
 
     def open(self, target: str) -> bool:
         try:
             if sys.platform.startswith("win"):
-                if target.endswith(":") or target.lower().startswith(("http://", "https://", "ms-settings:")):
+                if target.endswith(":") or target.lower().startswith(("http://", "https://", "ms-settings:", "shell:")):
                     os.startfile(target)                            # a protocol handler, or a page (cmd's `start` splits a URL at every '&')
                 else:
                     subprocess.Popen(["cmd", "/c", "start", "", target], shell=False,
@@ -96,10 +103,63 @@ class Executor:
             logger.exception("Could not open %s", target)
         return False
 
+    def windows(self) -> List[Tuple[str, str]]:
+        """(title, process name) of the visible, titled top-level windows."""
+        if not sys.platform.startswith("win"):
+            return []
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+            import psutil
+            user32 = ctypes.windll.user32
+            out: List[Tuple[str, str]] = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+            def cb(hwnd, _l):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n and user32.IsWindowVisible(hwnd) and not (user32.GetWindowLongW(hwnd, -20) & 0x80):
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    pid = wt.DWORD()
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    try:
+                        out.append((buf.value, psutil.Process(pid.value).name().lower()))
+                    except Exception:
+                        pass
+                return True
+            user32.EnumWindows(cb, 0)
+            return out
+        except Exception:
+            logger.exception("Listing windows failed")
+            return []
+
+    @staticmethod
+    def _bring_front(user32, ctypes, hwnd) -> bool:
+        """Windows only lets the foreground program take the foreground: a key press from us and a brief share of the front window's input queue make it
+        allow this. Checked afterwards, so 'Switching to X' is only said when X is really in front."""
+        try:
+            fg = user32.GetForegroundWindow()
+            cur = ctypes.windll.kernel32.GetCurrentThreadId()
+            fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+            user32.keybd_event(0x12, 0, 0, 0)               # Alt down/up releases the foreground lock
+            user32.keybd_event(0x12, 0, 2, 0)
+            attached = bool(fg_tid and fg_tid != cur and user32.AttachThreadInput(cur, fg_tid, True))
+            try:
+                user32.BringWindowToTop(hwnd)
+                user32.SetForegroundWindow(hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(cur, fg_tid, False)
+            time.sleep(0.15)
+            return user32.GetForegroundWindow() == hwnd
+        except Exception:
+            logger.exception("Bringing a window forward failed")
+            return False
+
     def running(self, process: str) -> bool:
         try:
             import psutil
-            p = process.lower()
+            p = process.lower().removeprefix("win:")
             return any((x.info.get("name") or "").lower() == p for x in psutil.process_iter(["name"]))
         except Exception:
             return False
@@ -108,6 +168,12 @@ class Executor:
         """A polite close (WM_CLOSE via taskkill without /F): the app may
         still ask to save. Never a kill."""
         try:
+            if process.lower().startswith("win:"):
+                # an app found by its window (a Store app): close ITS main window -- never taskkill by image name, which would also reach
+                # another program of the same name (Claude Code's own claude.exe)
+                import ctypes
+                hwnd = self._main_hwnd(process)
+                return bool(hwnd and ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0))         # WM_CLOSE: the app may still ask to save
             if sys.platform.startswith("win"):
                 r = subprocess.run(["taskkill", "/IM", process], capture_output=True, timeout=10)
                 return r.returncode == 0
@@ -122,33 +188,42 @@ class Executor:
             logger.exception("Could not close %s", process)
             return False
 
-    def focus(self, process: str) -> bool:
+    def _main_hwnd(self, process: str):
+        """The main window of a program (not a tool window or a pop-up, the biggest), or None. `process` may carry a 'win:' prefix."""
         if not sys.platform.startswith("win"):
-            return False
+            return None
+        import ctypes
+        import ctypes.wintypes as wt
+        import psutil
+        name = process.lower().removeprefix("win:")
+        pids = {x.pid for x in psutil.process_iter(["name"]) if (x.info.get("name") or "").lower() == name}
+        if not pids:
+            return None
+        user32 = ctypes.windll.user32
+        cands = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+        def cb(hwnd, _l):
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+                r = wt.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(r))
+                cands.append({"hwnd": hwnd, "area": max(0, r.right - r.left) * max(0, r.bottom - r.top),
+                              "tool": bool(user32.GetWindowLongW(hwnd, -20) & 0x80), "owned": bool(user32.GetWindow(hwnd, 4))})
+            return True
+        user32.EnumWindows(cb, 0)
+        return pick_window(cands)
+
+    def focus(self, process: str) -> bool:
         try:
             import ctypes
-            import ctypes.wintypes as wt
-            import psutil
-            pids = {x.pid for x in psutil.process_iter(["name"])
-                    if (x.info.get("name") or "").lower() == process.lower()}
-            if not pids:
+            hwnd = self._main_hwnd(process)
+            if hwnd is None:
                 return False
             user32 = ctypes.windll.user32
-            found = []
-
-            @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
-            def cb(hwnd, _l):
-                pid = wt.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                if pid.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
-                    found.append(hwnd)
-                    return False
-                return True
-            user32.EnumWindows(cb, 0)
-            if not found:
-                return False
-            user32.ShowWindow(found[0], 9)            # SW_RESTORE
-            return bool(user32.SetForegroundWindow(found[0]))
+            user32.ShowWindow(hwnd, 9)            # SW_RESTORE
+            return self._bring_front(user32, ctypes, hwnd)
         except Exception:
             logger.exception("Could not switch to %s", process)
             return False
@@ -191,6 +266,8 @@ class Desktop:
         self._pending: Optional[Tuple[str, str, float]] = None   # (name, process, asked at)
         self.on_act: Optional[Callable[[str, Callable[[], None]], None]] = None   # told of each open/close with the way back (the runtime's "undo that")
         self.stats = {"opened": 0, "closed": 0, "switched": 0, "routines": 0, "failed": 0, "unseen": 0}
+        self.extra: Optional[Callable[[str], Optional[Tuple[str, str, str]]]] = None     # apps.Registry.lookup: installed / open apps the built-in list does not have
+        self.used: Dict[str, int] = {}                      # app name -> how many times it was asked for (the recogniser leans towards the ones you use)
         self.apps: Dict[str, Tuple[str, str]] = dict(APPS)
         for name, v in self.cfg.apps.items():
             if isinstance(v, (list, tuple)) and len(v) == 2:
@@ -202,10 +279,8 @@ class Desktop:
     @staticmethod
     def _skeleton(word: str) -> str:
         """How a word sounds, roughly: vowels and soft letters dropped, voiced/unvoiced pairs folded (b~p, d~t, g~k, v~f, z~s), repeats collapsed."""
-        w = re.sub(r"[^a-z]", "", word.lower())
-        w = w.translate(str.maketrans("bdgvzcq", "ptkfssk"))
-        w = re.sub(r"[aeiouyhw]", "", w)
-        return re.sub(r"(.)+", r"", w)
+        from .phonetic import skeleton
+        return skeleton(word)
 
     def _fuzzy_app(self, n: str) -> Optional[str]:
         """An app name as the microphone heard it: "Obra" for Opera, "chorme" for Chrome. One word, four letters or more, and ONE known app
@@ -227,13 +302,26 @@ class Desktop:
                 found.add(key)
         return sorted(found)
 
+    def top_apps(self, n: int = 5) -> List[str]:
+        """The apps asked for most, most first."""
+        return [k for k, _ in sorted(self.used.items(), key=lambda kv: -kv[1])[:n]]
+
     def _app(self, name: str) -> Optional[Tuple[str, str, str]]:
         n = _norm(name)
         if n not in self.apps:
             n = self._fuzzy_app(n) or n
         if n in self.apps:
+            self.used[n] = self.used.get(n, 0) + 1
             t, p = self.apps[n]
             return name.strip(" .!?"), t, p
+        if self.extra is not None and len(n) >= 3 and not re.match(r"^(?:the|a|an|my|it|that|this|some|something|up|me|files?|notes?|tab|window|next|previous|back|desktop)\b", n):
+            try:
+                got = self.extra(name)
+            except Exception:
+                got = None
+            if got is not None:
+                self.used[_norm(got[0])] = self.used.get(_norm(got[0]), 0) + 1
+                return got
         return None
 
     def _routine(self, name: str) -> Optional[Dict[str, Any]]:

@@ -180,6 +180,24 @@ def main():
     check("listed", not used and said and "pet check" in said[-1], f"{used} {said}")
     used, said = rt.say("forget the pet check pipe")
     check("forgotten", not used and said and said[-1] == "Forgot pet check." and not rt._named_pipes().items, f"{used} {said}")
+    print("\n=== P10. Commands for the computer are action stages ===")
+    done = []
+
+    class Acts(Fake):
+        def act(self, text):
+            done.append(text)
+            if "delete" in text:
+                raise pl.Pause("Press delete? Say yes.")
+            return "Did " + text + "."
+    out, r = run("Switch to Opera and make it full screen", Acts())
+    check("each command runs, in order, and what each said comes back in one line", done == ["Switch to Opera", "make it full screen"] and out == "Did Switch to Opera. Did make it full screen.", f"{done} {out}")
+    done.clear()
+    out, r = run("press space then press delete then scroll down", Acts())
+    check("a command that asks first stops the pipe there with its question", done == ["press space", "press delete"] and out.endswith("Press delete? Say yes.") and r.state == "failed", f"{done} {out}")
+    check("a reminder takes the rest of the sentence, so it can only end a pipe", pl.parse("remind me to open chrome and close word") is None
+          and [st.name for st in pl.parse("open chrome and remind me in ten minutes to call mom")["parallel"][0]] == ["act", "act"])
+    check("timers, the weather and a photo are action stages too", [st.name for st in pl.parse("set a timer for 5 minutes and open spotify")["parallel"][0]] == ["act", "act"]
+          and pl.parse("what's the weather and open chrome") is not None and pl.parse("take a photo and open photos") is not None)
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

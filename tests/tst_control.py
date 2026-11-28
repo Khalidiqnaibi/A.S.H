@@ -137,10 +137,62 @@ def c4_runtime():
     check("it shows in the status", rt.status()["control"]["done"] >= 2)
 
 
+def c5_compound():
+    print("\n=== C5. Two commands in one sentence run as a pipe ===")
+    import tst_desktop as td
+    from src.daemon import pipeline as pl
+    check("'switch to Opera and make it full screen' is a pipe of two actions", [st.name for st in pl.parse("Switch to Opera and make it full screen.")["parallel"][0]] == ["act", "act"])
+    check("a single command is not a pipe", pl.parse("switch to opera") is None and pl.parse("make it full screen") is None)
+    check("'open Discord and type in it' is not two commands (the 'in it' is not text to type)", pl.parse("open Discord and type in it") is None)
+    h = td.rt_rig()
+    rt = h.rt
+    h.ex.procs.add("opera.exe")
+    rt.control = control.Control(control.ControlConfig(), Ex(), clock=lambda: rt.clock())
+    ex = rt.control.ex
+    rt._pipeline_ctx_pause = None
+    h.say("Switch to Opera and make it full screen")
+    check("both were done, in order, and said in one line", h.ex.focused[-1:] == ["opera.exe"] and ex.log[-1:] == [("keys", ("f11",))] and "Switching to Opera" in h.said()[-1] and "Full screen" in h.said()[-1], f"{h.ex.focused} {ex.log} {h.said()[-2:]}")
+    h.say("press delete and scroll down")
+    check("a command that asks first stops the pipe with its question (nothing after it runs)", "Press delete?" in h.said()[-1] and not any(x[0] == "scroll" for x in ex.log[-2:]), f"{h.said()[-1]} {ex.log[-2:]}")
+
+
+class ExN(Ex):
+    """An executor that can read the screen: three buttons, and a word that is on it twice."""
+    ITEMS = [("Subscribe", 900, 500), ("Join", 1000, 500), ("Share", 1100, 500)]
+
+    def screen_items(self, limit=12):
+        return list(self.ITEMS)
+
+    def find_all(self, phrase):
+        return [("Subscribe", 900, 500), ("Subscribed channels", 100, 300)] if phrase == "subscribe" else [("Join", 1000, 500)] if phrase == "join" else []
+
+
+def c6_numbers():
+    print("\n=== C6. Click by number ===")
+    check("parsed", control.parse("number the screen").kind == "number" and control.parse("what can I click").kind == "number" and control.parse("click number 3").kind == "click_n"
+          and control.parse("click 2").arg == 2 and control.parse("select five").arg == 5 and control.parse("click subscribe").kind == "find_click")
+    t = [1000.0]
+    ex = ExN()
+    c = control.Control(control.ControlConfig(), ex, clock=lambda: t[0])
+    check("before any list: says how", c.hear("click 2") == "Say “number the screen” first, then pick one.")
+    say = c.hear("number the screen")
+    check("the short lines on the screen, numbered and read out", say == "I see: 1 Subscribe, 2 Join, 3 Share. Say “click” and a number.", say)
+    check("'click 2' clicks the second one, where it is", c.hear("click 2") == "Clicked Join." and ex.log[-1] == ("click", "click", (1000, 500)), str(ex.log[-1]))
+    check("a number that isn't there", c.hear("click 9") == "There are only 3 numbered.")
+    t[0] += 400
+    check("an old list is not used", c.hear("click 1").startswith("Say “number the screen”"))
+    amb = c.hear("click subscribe")
+    check("a word that is on the screen twice is NOT guessed: both are numbered and it asks which", amb.startswith("“subscribe” is on the screen 2 times: 1 Subscribe, 2 Subscribed channels") and not any(x[0] == "click" and x[2] == (900, 500) and x is ex.log[-1] for x in ex.log[-1:]), amb)
+    check("and the number picks", c.hear("click 1") == "Clicked Subscribe." and ex.log[-1] == ("click", "click", (900, 500)), str(ex.log[-1]))
+    check("one match is clicked straight away", c.hear("click join") == "Clicked join." and ex.log[-1] == ("click", "click", (1000, 500)))
+
+
 if __name__ == "__main__":
+    c6_numbers()
     c1_parse()
     c2_do()
     c3_limits()
     c4_runtime()
+    c5_compound()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

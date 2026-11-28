@@ -104,7 +104,11 @@ _DEVICES = re.compile(_LEAD + r"(?:what(?:'s|\s+is|\s+are)\s+(?:devices\s+)?(?:c
 _YES = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:yes|yeah|yep|yup|sure|ok(?:ay)?|do\s+it|go\s+ahead|confirm(?:ed)?|please\s+do|affirmative)\b", re.I)
 _NO = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:no|nope|nah|don'?t|cancel|stop|leave\s+it|never\s*mind)\b", re.I)
 
-_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "once": 1, "twice": 2}
+_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "once": 1, "twice": 2}
+# "Number the screen" / "what can I click": the short lines of text on the screen, numbered and read out; then "click 3". Also used when a name matches two places.
+_NUMBER = re.compile(_LEAD + r"(?:(?:number|label|list)\s+(?:the\s+)?(?:screen|buttons|links|things\s+(?:i\s+can\s+)?click)|show\s+(?:me\s+)?(?:the\s+)?numbers|"
+                     r"what\s+can\s+i\s+click(?:\s+on)?(?:\s+(?:here|now))?|what(?:'s|\s+is)\s+clickable)" + _END, re.I)
+_CLICKN = re.compile(_LEAD + r"(?:click|press|tap|select|choose)\s+(?:on\s+)?(?:number\s+|item\s+)?(?P<n>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)" + _END, re.I)
 _NOT_A_CLICK_TARGET = re.compile(r"^(?:it|that|this|here|there|space|enter|escape|esc|tab|delete|backspace|the\s+screen|my\s+(?:files?|notes?|memory)|everything|something|anything|"
                                  r"me|you|ash|yes|no|ok|okay|up|down|left|right|home|end|[a-z]|f\d{1,2}|play|pause|stop|next|previous|mute|settings?|memory)$", re.I)
 
@@ -138,6 +142,12 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         return None
     if _DEVICES.match(t):
         return Action("devices")
+    if _NUMBER.match(t):
+        return Action("number")
+    m = _CLICKN.match(t)
+    if m:
+        n = m.group("n").lower()
+        return Action("click_n", arg=int(n) if n.isdigit() else _NUM[n], say="Clicked it.")
     m = _FULLSCREEN.match(t)
     if m:
         return Action("keys", ("f",) if _VIDEO_TITLE.search(title or "") else ("f11",), say="Full screen.")
@@ -387,6 +397,49 @@ class ControlExecutor:
                 continue
         return where
 
+    def _ocr_lines(self) -> List[Tuple[str, int, int]]:
+        """[(text, x, y)] for every line of text on the screen (the centre of its box), in reading order."""
+        try:
+            import numpy as np
+            from PIL import ImageGrab
+            from src.senses.screenread import ScreenReader
+            rd = getattr(self, "_reader", None)
+            if rd is None:
+                rd = self._reader = ScreenReader()
+            if rd.backend != "rapidocr":
+                return []
+            if rd._engine is None:
+                rd._engine = rd._build_rapidocr()
+            result, _ = rd._engine(np.asarray(ImageGrab.grab()))
+        except Exception:
+            logger.exception("Reading the screen failed")
+            return []
+        out = []
+        for r in (result or []):
+            try:
+                box, text = r[0], str(r[1]).strip()
+                if text and (len(r) < 3 or float(r[2]) >= 0.6):
+                    xs, ys = [p[0] for p in box], [p[1] for p in box]
+                    out.append((text, int(sum(xs) / len(xs)), int(sum(ys) / len(ys))))
+            except Exception:
+                continue
+        return out
+
+    def find_all(self, phrase: str) -> List[Tuple[str, int, int]]:
+        """Every line on the screen that has all the words of `phrase`, best first: [(text, x, y)]."""
+        want = re.sub(r"[^a-z0-9 ]", "", phrase.lower()).split()
+        hits = []
+        for text, x, y in self._ocr_lines():
+            words = re.sub(r"[^a-z0-9 ]", "", text.lower()).split()
+            if want and words and all(w in words for w in want):
+                hits.append((len(words) - len(want), text, x, y))
+        return [(t, x, y) for _, t, x, y in sorted(hits)]
+
+    def screen_items(self, limit: int = 12) -> List[Tuple[str, int, int]]:
+        """Short lines of text (a word to four -- what a button, link or tab says) from the top of the screen down: [(text, x, y)]."""
+        items = [(t, x, y) for t, x, y in self._ocr_lines() if 1 <= len(t.split()) <= 4 and len(t) <= 30 and re.search(r"[A-Za-z]{2}", t)]
+        return sorted(items, key=lambda i: (round(i[2] / 40), i[1]))[:limit]
+
     def devices(self) -> List[Tuple[str, str]]:
         """(kind, name) for what the computer lists as present: monitors, audio, Bluetooth, printers, cameras, drives."""
         if not self._ok:
@@ -454,7 +507,11 @@ class Control:
         self.cfg = cfg or ControlConfig()
         self.ex = executor or ControlExecutor()
         self.clock = clock
+        from .dictation import Dictation
+        self.dictation = Dictation(lambda t: self.ex.type_text(t), lambda n: all(self.ex.keys(("backspace",)) for _ in range(max(0, n))), lambda: self.clock())
         self._pending: Optional[Tuple[Action, float]] = None
+        self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
+        self._numbered_at = 0.0
         self._recent: List[float] = []
         self.stats = {"done": 0, "refused": 0, "asked": 0, "failed": 0}
 
@@ -475,6 +532,24 @@ class Control:
             return None
         now = self.clock() if now is None else now
         t = (text or "").strip()
+        from . import dictation as dic
+        dn = self.dictation
+        if dn.on:
+            if blocked or privacy_paused or dn.expired(now) or dic.asks_stop(t):
+                return dn.stop("That window is on the privacy blocklist, so I stopped dictating." if blocked else
+                               "I'm paused for privacy, so I stopped dictating." if privacy_paused else
+                               "Stopped dictating -- it's been quiet for a while." if dn.expired(now) else "")
+            if not self._rate_ok(now):
+                return "That's a lot of typing in a minute -- I've paused for a moment."
+            say = dn.hear(t, now)
+            self.stats["done"] += 1
+            return say
+        if dic.asks_start(t):
+            if blocked:
+                return "That window is on the privacy blocklist, so I won't type in it."
+            if privacy_paused:
+                return "I'm paused for privacy, so I'm not typing."
+            return dn.start()
         p = self._pending
         if p is not None:
             self._pending = None
@@ -519,8 +594,29 @@ class Control:
             ok = self.ex.move(a.arg)
         elif a.kind == "scroll":
             ok = self.ex.scroll(a.repeat)
+        elif a.kind == "number":
+            items = self.ex.screen_items() if hasattr(self.ex, "screen_items") else []
+            if not items:
+                self.stats["failed"] += 1
+                return "I can't read any buttons or links on the screen right now."
+            self._numbered, self._numbered_at = list(items), now
+            return "I see: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(items, 1)) + ". Say “click” and a number."
+        elif a.kind == "click_n":
+            if not self._numbered or now - self._numbered_at > 180.0:
+                return "Say “number the screen” first, then pick one."
+            n = int(a.arg)
+            if not 1 <= n <= len(self._numbered):
+                return f"There are only {len(self._numbered)} numbered."
+            t, x, y = self._numbered[n - 1]
+            ok = self.ex.click("click", (x, y))
+            a.say = f"Clicked {t}."
         elif a.kind == "find_click":
-            where = self.ex.find_text(str(a.arg))
+            many = self.ex.find_all(str(a.arg)) if hasattr(self.ex, "find_all") else None
+            if many and len(many) >= 2:
+                # two places say it: never guess -- number them and ask which (voice-access style)
+                self._numbered, self._numbered_at = list(many[:6]), now
+                return f"“{a.arg}” is on the screen {len(many[:6])} times: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(many[:6], 1)) + ". Say “click” and a number."
+            where = (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
             if where is None:
                 self.stats["failed"] += 1
                 return f"I can't see “{a.arg}” on the screen."
