@@ -75,8 +75,27 @@ def d2_say():
     check("counts, and the line that kept coming back", "2 times" in say and "3 lines" in say and "2 of them slow" in say and "Spell Segway" in say, say)
 
 
+def d3_loose_and_near():
+    print("\n=== D3. Any wording about the model's lines, and the feature each was nearest to ===")
+    for t in ("which questions went to the model today", "what did you send to the language model", "what did you have to ask the model today", "how many things went to the llm lately"):
+        check(f"{t!r}", digest.asks_digest(t))
+    for t in ("what model are you running", "what model did you use today", "tell me a joke about the model"):
+        check(f"not: {t!r}", not digest.asks_digest(t))
+    d = tempfile.mkdtemp()
+    f, u = os.path.join(d, "f.jsonl"), os.path.join(d, "u.jsonl")
+    open(f, "w").close()
+    with open(u, "w", encoding="utf-8") as fh:
+        for i in range(2):
+            fh.write(json.dumps({"t": NOW - 100 - i, "text": "whats hogging the ram", "why": "conversation", "tool": False, "took_s": 3.0, "near": "memory", "near_score": 0.41}) + "\n")
+    say = digest.say(f, u, NOW)
+    check("what is said names the feature the line was closest to, and how to correct it", "closest to memory" in say and "that should have been" in say, say)
+    text = digest.render(digest.summary(f, u, NOW), "2026-11-25")
+    check("and so does the file", "whats hogging the ram" in text and "closest to memory (0.41)" in text, text)
+
+
 if __name__ == "__main__":
     d1_summary()
     d2_say()
+    d3_loose_and_near()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
