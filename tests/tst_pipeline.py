@@ -218,6 +218,39 @@ def main():
     check("an answer of its own can be kept as a note", out == "Kept as a note." and r.state == "done", out)
     pl.ASK_HOOK = None
     check("without a reader nothing is guessed", pl.parse("what model are you running and what's my specs") is None)
+    print("\n=== P13. Sources and a condition: the clipboard, the screen, 'only if it mentions' ===")
+
+    class Srcs(Fake):
+        def clipboard(self):
+            return "Invoice 1042 from Acme: total due 310 dollars by Friday."
+
+        def read_screen(self):
+            return "Welcome back. Nothing new today."
+    check("the clipboard and the screen are stages that start a pipe", names("read the clipboard, summarize it") == ["read_clipboard", "summarize"] and names("read the screen then tell me") == ["read_screen", "say"])
+    out, r = run("read the clipboard, only if it mentions invoice, then save it as a note", Srcs())
+    check("a condition that holds lets it go on", out == "Kept as a note." and r.state == "done", out)
+    out, r = run("read the screen, only if it mentions invoice, then save it as a note", Srcs())
+    check("one that does not stops it there, saying so", out == "It doesn't mention invoice, so I stopped there." and r.state == "done", out)
+
+    class Empty(Fake):
+        def clipboard(self):
+            return ""
+    out, r = run("read the clipboard then summarize it", Empty())
+    check("an empty clipboard stops it, naming the stage", out.startswith("Stopped at stage 1 (read the clipboard)") and r.state == "failed", out)
+    print("\n=== P14. A saved pipe on a schedule ===")
+    nm = pl.Named(None)
+    nm.add("pet check", "find the lease, summarize it, tell me what it says about pets")
+    check("'run X every morning at 9' and 'every evening at 6 run X' and weekdays", pl.parse_schedule("run pet check every morning at 9", nm) == ("pet check", 9, 0, "daily")
+          and pl.parse_schedule("every evening at 6 run pet check", nm) == ("pet check", 18, 0, "daily") and pl.parse_schedule("run pet check every weekday at 7:30 am", nm) == ("pet check", 7, 30, "weekdays"))
+    check("only a saved pipe: 'run chrome every day' is not one", pl.parse_schedule("run chrome every day", nm) is None)
+    sc = pl.Schedule(None)
+    sc.add("pet check", 9, 0)
+    check("not before its time, then once a day, up to three hours late", sc.due(8, 59, 1, "2026-11-29") == [] and sc.due(9, 0, 1, "2026-11-29") == ["pet check"] and sc.due(11, 59, 1, "2026-11-29") == ["pet check"] and sc.due(12, 30, 1, "2026-11-29") == [])
+    sc.mark("pet check", "2026-11-29")
+    check("and not twice in a day", sc.due(9, 5, 1, "2026-11-29") == [] and sc.due(9, 5, 1, "2026-11-30") == ["pet check"])
+    sc.add("weekday pipe", 9, 0, "weekdays")
+    check("weekdays skip the weekend", "weekday pipe" not in sc.due(9, 0, 5, "2026-12-05") and "weekday pipe" in sc.due(9, 0, 0, "2026-12-07"))
+    check("unscheduling by name", pl.parse_unschedule("stop running pet check every day", sc) == "pet check" and sc.drop("pet check") and not sc.drop("pet check"))
     print("\n=== P12. In the runtime: the real rules answer, and the model is not asked ===")
     import tst_modellast as tm
     rt = tm.rig()
@@ -226,6 +259,33 @@ def main():
     rt = tm.rig()
     used, said = rt.say("what model are you running and what are my specs")
     check("its model, then the machine, no language model", not used and said and ("GB" in said[-1] or "memory" in said[-1].lower() or "processor" in said[-1].lower()), f"{used} {said}")
+    rt = tm.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    rt.say("what is 6 times 7 then double that")
+    used, said = rt.say("call that math check")
+    used, said = rt.say("run math check every morning at 9")
+    check("a saved read-only pipe is scheduled, by rule", not used and said and "every day at 09:00" in said[-1], f"{used} {said}")
+    used, said = rt.say("what is scheduled")
+    check("and listed", not used and said and "math check every day at 09:00" in said[-1], f"{used} {said}")
+    import time as _time
+    spoken = []
+    orig_sink = rt.response_sink
+    rt.response_sink = lambda text, meta: (spoken.append(text), orig_sink(text, meta))
+    nine_oh_one = _time.mktime((2026, 12, 7, 9, 1, 0, 0, 0, -1))
+    rt._pipe_schedule_step(nine_oh_one)
+    for _ in range(50):
+        if spoken:
+            break
+        _time.sleep(0.1)
+    check("at nine it runs by itself and says what it found", spoken and spoken[0] == "math check: 84", str(spoken))
+    rt._pipe_schedule_step(nine_oh_one + 60)
+    _time.sleep(0.3)
+    check("and only once that day", len(spoken) == 1, str(spoken))
+    rt.say("what is 5 plus 5 and then save that as a note")
+    rt.say("yes")
+    used, said = rt.say("call that notes pipe")
+    used, said = rt.say("run notes pipe every evening at 6")
+    check("a pipe that changes something is not scheduled", not used and said and "I only schedule pipes that just read" in said[-1], f"{used} {said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

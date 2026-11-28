@@ -1767,6 +1767,7 @@ class AmbientRuntime:
             self._step("skill triggers", self._skill_trigger_step, now)
             self._step("life presence", self._life_presence_step, now)
             self._step("learning", self._learn_step, now)
+            self._step("scheduled pipes", self._pipe_schedule_step, now)
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
             self._step("guard", self._guard_step, now)
@@ -3697,6 +3698,26 @@ class AmbientRuntime:
                 bt = me.periphery.sensors.get("browser_tabs") if getattr(me, "periphery", None) is not None else None
                 return str(getattr(bt, "front_url", "") or "")
 
+            def read_screen(self):
+                """The text of the window in front, by the screen reader that already answers "what do you see" -- nothing from a private or blocked window."""
+                sc = me.periphery.sensors.get("screenshot") if getattr(me, "periphery", None) is not None else None
+                if sc is None or not hasattr(sc, "look_now"):
+                    return ""
+                try:
+                    v = sc.look_now()
+                except Exception:
+                    return ""
+                if not v.get("ok", True) or v.get("withheld") or not v.get("reader", True):
+                    return ""
+                return " ".join(str(v.get("text") or "").split())[:6000]
+
+            def clipboard(self):
+                cb = me.clipboard
+                if cb is None:
+                    return ""
+                text, problem = cb.for_model()
+                return "" if problem else text
+
             def read_video(self):
                 """The words of the video in front -- its captions when YouTube gives them, else its title, description and tags (youtube.py) -- online only, through net.py."""
                 from . import youtube
@@ -3835,6 +3856,22 @@ class AmbientRuntime:
                 return say(f"{nm} is already one of your app routines -- pick another name.")
             k = named.add(nm, last)
             return say(f"Saved. Say “run {k}” and I'll do it again.") if k else False
+        sched = self._pipe_schedule()
+        if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what|which)\s+(?:pipes\s+)?(?:is|are)\s+scheduled|^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:do\s+you\s+)?run\s+(?:by\s+yourself|on\s+a\s+schedule)", text, re.I):
+            return say(sched.listing())
+        got = pipeline.parse_schedule(text, named)
+        if got is not None:
+            key, hh, mm, days = got
+            ptxt = named.items[key]
+            pp = pipeline.parse(ptxt)
+            if pp is None or pipeline.needs_yes(pp["parallel"]) or any(st.name == "act" for g in pp["parallel"] for st in g):
+                return say(f"{key} changes things or acts on the computer, so I'd have to ask you each time -- I only schedule pipes that just read and tell you.")
+            sched.add(key, hh, mm, days)
+            return say(f"Okay -- {key} will run {'on weekdays' if days == 'weekdays' else 'every day'} at {hh:02d}:{mm:02d}, and I'll tell you what it finds.")
+        k2 = pipeline.parse_unschedule(text, sched)
+        if k2 is not None:
+            sched.drop(k2)
+            return say(f"Okay, {k2} won't run by itself any more.")
         k = pipeline.parse_forget(text, named)
         if k is not None:
             named.drop(k)
@@ -3865,6 +3902,43 @@ class AmbientRuntime:
             self._pipe_pending = (text, p["parallel"], now, p["background"])
             return say("So: " + pipeline.plan_line(p["parallel"], p["background"]) + ". Go ahead?")
         return self._pipeline_go(ev, text, p["parallel"], p["background"], say)
+
+    def _pipe_schedule(self):
+        sc = getattr(self, "_pipe_sched", None)
+        if sc is None:
+            from . import pipeline
+            base = getattr(self.cfg, "life_dir", None)
+            sc = self._pipe_sched = pipeline.Schedule(os.path.join(base, "pipes_schedule.json") if base else None)
+        return sc
+
+    def _pipe_schedule_step(self, now: float) -> None:
+        """Saved pipes whose time has come run by themselves, once a day, beside the loop; what they find is said as a quiet note (nothing is spoken over a game or a call: the same channel as the watches)."""
+        sc = self._pipe_schedule()
+        if not sc.items or self.privacy.paused:
+            return
+        lt = time.localtime(now)
+        due = sc.due(lt.tm_hour, lt.tm_min, lt.tm_wday, time.strftime("%Y-%m-%d", lt))
+        for key in due:
+            sc.mark(key, time.strftime("%Y-%m-%d", lt))
+            text = self._named_pipes().items.get(key)
+            if not text:
+                continue
+
+            def go(key=key, text=text):
+                from . import pipeline
+                try:
+                    p = pipeline.parse(text)
+                    if p is None or pipeline.needs_yes(p["parallel"]):
+                        return
+                    ctx = self._pipeline_ctx()
+                    outs = []
+                    for g in p["parallel"]:
+                        r = pipeline.Run(0, text, g)
+                        outs.append(pipeline.run_stages(ctx, r))
+                    self.response_sink(f"{key}: " + " ".join(o for o in outs if o), {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+                except Exception:
+                    logger.exception("Scheduled pipe %r failed", key)
+            threading.Thread(target=go, daemon=True, name="ash-sched-pipe").start()
 
     def _named_pipes(self):
         n = getattr(self, "_named", None)

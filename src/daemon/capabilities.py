@@ -37,7 +37,7 @@ CAPS: List[Capability] = [
        "Yes -- say “watch me”, open the programs and pages you use for the job, then say “that's how you <name>”. I keep the programs and addresses that opened as a skill (never keystrokes, never window titles) and "
        "read it back before I run it the first times. You can also write one: “to search google for X means: go to google.com, type X, press enter”."),
     _c("pipes", "chain chains pipe pipes pipeline pipelines combine compose sequence sequentially", "commands tools steps stages multiple several together then",
-       "Yes. Join steps with “then” or “|”: “find the lease, summarize it, then save it as a note”. Say “… in the background” to keep working meanwhile, “… at the same time as …” for two at once, and “call that <name>” to keep a pipe and “run <name>” to run it again."),
+       "Yes. Join steps with “then” or “|”: “find the lease, summarize it, then save it as a note”. Say “… in the background” to keep working meanwhile, “… at the same time as …” for two at once, “call that <name>” keeps a pipe and “run <name>” runs it again; “run <name> every morning at 9” schedules one that only reads. A pipe can start from your clipboard or the screen and go on “only if it mentions X”."),
     _c("faces", "face faces expression expressions emotion emotions wink smile", "make show mix several different",
        "Yes -- say “wink”, “smile”, “look surprised”, or “look sad”. My face also reacts on its own to how things are going."),
     _c("apps", "open launch close switch minimize maximize start app apps program programs", "windows window desktop control computer pc",

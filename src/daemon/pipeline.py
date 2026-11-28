@@ -52,6 +52,9 @@ _DEFS: List[Tuple[str, str, str, bool, str]] = [
     ("about", TEXT, TEXT, False, r"(?:tell\s+me|what\s+does\s+(?:it|that|the\s+\w+)\s+say|show\s+me|pick\s+out|find)\s+(?:what\s+it\s+says\s+)?(?:about|on)\s+(?P<a>[\w .'-]{2,40}?)"),
     ("read_video", NONE, TEXT, False, r"(?:read|watch|get)\s+(?:the\s+|this\s+|that\s+)?(?:video|transcript|captions)(?:\s+in\s+front\s+of\s+me)?"),
     ("learn", TEXT, NONE, False, r"(?:learn|study)\s+(?:from\s+)?(?:it|that|this|them)"),
+    ("read_screen", NONE, TEXT, False, r"(?:read|get|grab|take)\s+(?:the\s+|my\s+)?(?:screen|window|what(?:'s|\s+is)\s+on\s+(?:the\s+|my\s+)?screen)(?:\s+text)?"),
+    ("read_clipboard", NONE, TEXT, False, r"(?:read|get|grab|take|use)\s+(?:the\s+|my\s+|what(?:'s|\s+is)\s+(?:on|in)\s+(?:the\s+|my\s+))?clipboard(?:\s+text)?"),
+    ("when", TEXT, TEXT, False, r"(?:only\s+)?(?:if|when)\s+(?:it|that|they)\s+(?:says?|mentions?|contains?|has|includes?)\s+(?P<a>[\w .'-]{2,40}?)"),
     ("note", TEXT, NONE, True, r"(?:save|keep|put|write|store)\s+(?:it|that|this|them)\s+(?:as|in|into|to)\s+(?:a\s+|my\s+)?note|(?:make\s+a\s+)?note\s+(?:of\s+)?(?:it|that)|note\s+(?:it|that)\s+down"),
     ("remember_as", TEXT, NONE, True, r"(?:remember|keep|learn)\s+(?:it|that)\s+as\s+(?:what\s+)?(?:the\s+)?(?P<a>[\w .'-]{2,40}?)"),
     ("copy", TEXT, NONE, True, r"copy\s+(?:it|that|this)(?:\s+to\s+(?:the\s+)?clipboard)?"),
@@ -132,7 +135,7 @@ def match_stage(clause: str) -> Optional[Stage]:
         m = rx.match(c)
         if m:
             arg = (m.groupdict().get("a") or "").strip(" .,'")
-            if name in ("find_files", "search_web", "memory", "about", "remember_as") and not arg:
+            if name in ("find_files", "search_web", "memory", "about", "remember_as", "when") and not arg:
                 continue
             if name == "find_files" and re.fullmatch(r"(?:it|that|this|them|something|anything|me)", arg, re.I):
                 continue
@@ -198,7 +201,7 @@ def run_calc(expr: str, prev: Any) -> str:
 def _say(name: str, arg: str) -> str:
     return {"find_files": f"find {arg}", "search_web": f"search for {arg}", "memory": f"search my memory for {arg}", "read_file": "read it", "read_page": "read the page",
             "summarize": "summarize it", "about": f"pick out what it says about {arg}", "note": "keep it as a note", "remember_as": f"remember it as {arg}", "copy": "copy it",
-            "say": "tell you", "act": arg, "read_video": "read the video", "learn": "learn from it"}.get(name, name)
+            "say": "tell you", "read_screen": "read the screen", "read_clipboard": "read the clipboard", "when": f"only go on if it mentions {arg}", "act": arg, "read_video": "read the video", "learn": "learn from it"}.get(name, name)
 
 
 def parse(text: str) -> Optional[Dict[str, Any]]:
@@ -308,6 +311,8 @@ class Ctx:
     def copy(self, text: str) -> bool: ...
     def read_video(self) -> str: ...                # the words (or the description) of the video in front
     def learn(self, text: str) -> str: ...          # keeps it as something learned; what to say
+    def read_screen(self) -> str: ...               # the text of the window in front, by the screen reader (blocked and private windows give nothing)
+    def clipboard(self) -> str: ...                 # the clipboard's text (nothing that looks like a password)
     def ask(self, text: str) -> str: ...            # one of ASH's own read-only answers (its model, its hardware, its memory, what it can do), as the words it would say
     def act(self, text: str) -> str: ...          # one command for the computer, by the same rules as when said alone; may raise Pause (it asked first)
 
@@ -404,6 +409,18 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 kind, last_say = NONE, "Copied."
             elif n == "say":
                 last_say = str(val)[:320]
+            elif n == "read_screen":
+                val, kind = ctx.read_screen() or "", TEXT
+                if not val:
+                    return _fail(run, i, st, "I couldn't read the screen (is screen reading on, and is the window private?)")
+            elif n == "read_clipboard":
+                val, kind = ctx.clipboard() or "", TEXT
+                if not val:
+                    return _fail(run, i, st, "the clipboard is empty, or not something I'd read")
+            elif n == "when":
+                if st.arg.lower() not in str(val).lower():
+                    run.state = "done"
+                    return f"It doesn't mention {st.arg}, so I stopped there."
             elif n == "calc":
                 got = run_calc(st.arg, val)
                 if not got:
@@ -599,3 +616,106 @@ def parse_forget(text: str, named: "Named") -> Optional[str]:
 
 def asks_list(text: str) -> bool:
     return bool(_LIST.match((text or "").strip()))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------- a saved pipe, on a schedule
+_WHEN = r"(?P<w>day|morning|afternoon|evening|night|weekday|weekdays)"
+_AT = r"(?:\s+at\s+(?P<t>\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?))?"
+_SCHED_A = re.compile(_NAME_LEAD + r"(?:(?:please\s+)?(?:run|do)\s+)(?P<n>.{2,60}?)\s+(?:every|each)\s+" + _WHEN + _AT + r"\W*$", re.I)
+_SCHED_B = re.compile(_NAME_LEAD + r"(?:every|each)\s+" + _WHEN + _AT + r"[,\s]+(?:please\s+)?(?:run|do)\s+(?P<n>.{2,60}?)\W*$", re.I)
+_UNSCHED = re.compile(_NAME_LEAD + r"(?:stop|cancel|unschedule|don'?t)\s+(?:running\s+)?(?P<n>.{2,60}?)\s+(?:every|each|daily|any\s*more|on\s+a\s+schedule)\b.*$", re.I)
+_DEFAULT_AT = {"morning": (8, 0), "afternoon": (14, 0), "evening": (18, 0), "night": (22, 0), "day": (9, 0), "weekday": (9, 0), "weekdays": (9, 0)}
+
+
+def _clock(t: Optional[str], word: str):
+    if not t:
+        return _DEFAULT_AT.get(word.lower(), (9, 0))
+    m = re.match(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?", t.strip().lower())
+    h, mi, ap = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").replace(".", "")
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    if not ap and word.lower() in ("evening", "night", "afternoon") and h < 12:
+        h += 12
+    return (h, mi) if 0 <= h < 24 and 0 <= mi < 60 else (9, 0)
+
+
+def parse_schedule(text: str, named: "Named"):
+    """(saved pipe, hour, minute, days) from "run pet check every morning at 9" / "every evening at 6 run lease check"; only for a pipe that has been named ('run' stays an app otherwise)."""
+    t = (text or "").strip()
+    m = _SCHED_A.match(t) or _SCHED_B.match(t)
+    if not m:
+        return None
+    k = named.find(m.group("n"))
+    if k is None:
+        return None
+    h, mi = _clock(m.group("t"), m.group("w"))
+    return k, h, mi, ("weekdays" if m.group("w").lower().startswith("weekday") else "daily")
+
+
+def parse_unschedule(text: str, sched: "Schedule") -> Optional[str]:
+    m = _UNSCHED.match((text or "").strip())
+    if not m:
+        return None
+    k = _norm_name(m.group("n"))
+    return k if k in sched.items else None
+
+
+class Schedule:
+    """Saved pipes that run by themselves at a time of day, once a day (state: pipes_schedule.json). Only pipes that change nothing are ever scheduled."""
+
+    def __init__(self, path: Optional[str] = None):
+        self.path, self.items = path, {}
+        if path:
+            try:
+                import json
+                import os
+                if os.path.exists(path):
+                    self.items = dict(json.load(open(path, encoding="utf-8")))
+            except Exception:
+                self.items = {}
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        try:
+            import json
+            import os
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            json.dump(self.items, open(self.path + ".tmp", "w", encoding="utf-8"), indent=1)
+            os.replace(self.path + ".tmp", self.path)
+        except Exception:
+            pass
+
+    def add(self, key: str, h: int, m: int, days: str = "daily") -> None:
+        self.items[key] = {"h": h, "m": m, "days": days, "last": ""}
+        self.save()
+
+    def drop(self, key: str) -> bool:
+        if key in self.items:
+            del self.items[key]
+            self.save()
+            return True
+        return False
+
+    def due(self, hour: int, minute: int, weekday: int, today: str, window_min: int = 180) -> List[str]:
+        """The pipes whose time has come and not yet run today -- up to `window_min` minutes late (a machine that was off at nine still runs it at ten, not at midnight)."""
+        out = []
+        for k, v in self.items.items():
+            if v.get("last") == today or (v.get("days") == "weekdays" and weekday >= 5):
+                continue
+            late = (hour * 60 + minute) - (int(v["h"]) * 60 + int(v["m"]))
+            if 0 <= late <= window_min:
+                out.append(k)
+        return out
+
+    def mark(self, key: str, today: str) -> None:
+        if key in self.items:
+            self.items[key]["last"] = today
+            self.save()
+
+    def listing(self) -> str:
+        if not self.items:
+            return "Nothing is scheduled."
+        return "; ".join(f"{k} {'on weekdays' if v.get('days') == 'weekdays' else 'every day'} at {int(v['h']):02d}:{int(v['m']):02d}" for k, v in self.items.items()) + "."
