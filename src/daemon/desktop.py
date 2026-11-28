@@ -266,10 +266,8 @@ class Desktop:
     @staticmethod
     def _skeleton(word: str) -> str:
         """How a word sounds, roughly: vowels and soft letters dropped, voiced/unvoiced pairs folded (b~p, d~t, g~k, v~f, z~s), repeats collapsed."""
-        w = re.sub(r"[^a-z]", "", word.lower())
-        w = w.translate(str.maketrans("bdgvzcq", "ptkfssk"))
-        w = re.sub(r"[aeiouyhw]", "", w)
-        return re.sub(r"(.)+", r"", w)
+        from .phonetic import skeleton
+        return skeleton(word)
 
     def _fuzzy_app(self, n: str) -> Optional[str]:
         """An app name as the microphone heard it: "Obra" for Opera, "chorme" for Chrome. One word, four letters or more, and ONE known app

@@ -25,6 +25,7 @@ import os
 import re
 import time
 from difflib import SequenceMatcher
+from .phonetic import sounds_like
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("ash.daemon.inventory")
@@ -198,6 +199,8 @@ class Inventory:
             have = _norm(it["name"])
             r = 1.0 if have == want else 0.93 if (want in have.split() or have in want.split()) and min(len(want), len(have)) >= 4 else \
                 0.9 if want in have and len(want) >= 5 else SequenceMatcher(None, want, have).ratio()
+            if r < 0.9 and len(want.split()) == 1 and any(sounds_like(want, part) for part in have.split()):
+                r = 0.9                                   # "cloud" for Claude, "obra" for Opera: how it sounds (phonetic.py)
             if r > best:
                 best, got = r, it
         return got if best >= cutoff else None
