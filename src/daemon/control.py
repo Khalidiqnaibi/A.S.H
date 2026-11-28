@@ -454,6 +454,8 @@ class Control:
         self.cfg = cfg or ControlConfig()
         self.ex = executor or ControlExecutor()
         self.clock = clock
+        from .dictation import Dictation
+        self.dictation = Dictation(lambda t: self.ex.type_text(t), lambda n: all(self.ex.keys(("backspace",)) for _ in range(max(0, n))), lambda: self.clock())
         self._pending: Optional[Tuple[Action, float]] = None
         self._recent: List[float] = []
         self.stats = {"done": 0, "refused": 0, "asked": 0, "failed": 0}
@@ -475,6 +477,24 @@ class Control:
             return None
         now = self.clock() if now is None else now
         t = (text or "").strip()
+        from . import dictation as dic
+        dn = self.dictation
+        if dn.on:
+            if blocked or privacy_paused or dn.expired(now) or dic.asks_stop(t):
+                return dn.stop("That window is on the privacy blocklist, so I stopped dictating." if blocked else
+                               "I'm paused for privacy, so I stopped dictating." if privacy_paused else
+                               "Stopped dictating -- it's been quiet for a while." if dn.expired(now) else "")
+            if not self._rate_ok(now):
+                return "That's a lot of typing in a minute -- I've paused for a moment."
+            say = dn.hear(t, now)
+            self.stats["done"] += 1
+            return say
+        if dic.asks_start(t):
+            if blocked:
+                return "That window is on the privacy blocklist, so I won't type in it."
+            if privacy_paused:
+                return "I'm paused for privacy, so I'm not typing."
+            return dn.start()
         p = self._pending
         if p is not None:
             self._pending = None
