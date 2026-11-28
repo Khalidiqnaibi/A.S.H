@@ -51,6 +51,23 @@ def gpu_score(name: str) -> Optional[int]:
     return None
 
 
+def cpu_score(name: str) -> Optional[float]:
+    """A rough score for a processor named in text ('Intel Core i7-6700', 'Ryzen 5 1600', 'i5-10400F'), or None. Tier (i3 / i5 / i7 / i9, Ryzen 3 / 5 / 7 / 9) times generation;
+    a Ryzen generation is mapped to the Intel generation of about the same age. For ranking two named processors only."""
+    n = (name or "").lower().replace("-", " ")
+    tier = {"3": 0.6, "5": 0.8, "7": 1.0, "9": 1.25}
+    m = re.search(r"\bi([3579])\s*(\d{4,5})", n) or re.search(r"core\s+i([3579])\s+(\d{4,5})", n)
+    if m:
+        num = m.group(2)
+        gen = int(num[:2]) if len(num) == 5 else int(num[0])
+        return tier[m.group(1)] * (1.0 + 0.12 * (gen - 6))
+    m = re.search(r"ryzen\s+([3579])\s+(\d)(\d{3})(x3d)?", n)
+    if m:
+        gen = {1: 6, 2: 8, 3: 9, 4: 10, 5: 11, 6: 12, 7: 13, 8: 14, 9: 14}.get(int(m.group(2)), 10)
+        return tier[m.group(1)] * (1.0 + 0.12 * (gen - 6)) * (1.15 if m.group(4) else 1.0)
+    return None
+
+
 def _plain(t: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t or ""))).strip()
 
@@ -177,8 +194,38 @@ def judge(game: Dict[str, Any], spec: Dict[str, Any]) -> str:
                 verdict = "low"
     if rc and rc.get("ram_gb") and ram_have + 0.5 < rc["ram_gb"] and verdict == "ok":
         verdict = "low"
+    # video memory: "GeForce GTX 1060 6GB" -- the number the game names for the card of your maker, against what the card has (nvidia-smi)
+    vram_have = spec.get("vram_gb")
+    mv = re.search(r"(\d+(?:\.\d+)?)\s*GB", need_card or "", re.I)
+    if vram_have and mv and mine == vendor(need_card or "") and float(mv.group(1)) >= 2:
+        if float(vram_have) + 0.3 < float(mv.group(1)):
+            verdict = "no"
+            lines.append(f"video memory: the card it names has {float(mv.group(1)):g} GB, yours has {float(vram_have):g} GB -- short")
+    # the processor, ranked roughly like the card (one of the alternatives from your maker)
+    need_cpu = mn.get("cpu") or ""
+    have_cpu = cpu_score(spec.get("cpu") or "")
+    alts = [a for a in re.split(r"\s+or\s+|/|\|", need_cpu) if a.strip()]
+    ranked = [(cpu_score(a), a.strip()) for a in alts if cpu_score(a) is not None]
+    mine_cpu = "amd" if re.search(r"ryzen|amd", spec.get("cpu") or "", re.I) else "intel" if re.search(r"intel|core", spec.get("cpu") or "", re.I) else ""
+    pick = [x for x in ranked if (("ryzen" in x[1].lower()) == (mine_cpu == "amd"))] or ranked
+    if have_cpu is not None and pick:
+        s, a = pick[0]
+        if have_cpu < s * 0.85:
+            verdict = "no"
+            lines.append(f"processor: it asks for {a}, yours is roughly below that")
+        else:
+            lines.append(f"processor: {a} is the minimum, yours is roughly at or above it")
+    # disk space
+    disk_short = False
+    mdisk = re.search(r"(\d+(?:\.\d+)?)\s*GB", mn.get("storage") or "", re.I)
+    free = spec.get("disk_free_gb")
+    if mdisk and free is not None and float(free) + 0.5 < float(mdisk.group(1)):
+        disk_short = True
+        lines.append(f"disk: it needs {float(mdisk.group(1)):g} GB free, you have {float(free):.0f} GB -- free some room")
     head = {"no": f"Probably not: {name} asks for more than this computer has.",
             "low": f"{name} should start, on low settings -- you're over the minimum but under the recommended.",
             "ok": f"{name} should run" + (" well: you're at or above the recommended." if rc else ": you meet the minimum."),
             "unsure": f"I can't say for sure about {name}."}[verdict]
-    return head + " " + "; ".join(lines) + ". (From the Steam page; the card comparison is rough.)"
+    if disk_short and verdict != "no":
+        head += " But there isn't enough free disk space yet."
+    return head + " " + "; ".join(lines) + ". (From the Steam page; the card and processor comparisons are rough.)"
