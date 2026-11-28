@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import urllib.error
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
@@ -85,6 +86,26 @@ def n2_record(log):
         check(f"not: {t!r}", not net.asks_sent(t))
 
 
+def n2b_get_json():
+    print("\n=== N2b. For callers that handle exceptions ===")
+    net.configure(probe=lambda: True)
+    real = urllib.request.urlopen
+    try:
+        urllib.request.urlopen = opener(200, '{"a": 1}')
+        check("JSON is parsed", net.get_json("https://x.org/?q=a", "t") == {"a": 1})
+        urllib.request.urlopen = opener(404, "")
+        try:
+            net.get_json("https://x.org/?q=a", "t")
+            got = None
+        except urllib.error.HTTPError as e:
+            got = e.code
+        check("a 404 is an HTTPError with its code (a missing page, not 'offline')", got == 404, str(got))
+        urllib.request.urlopen = opener(200, "  ")
+        check("an empty answer is None", net.get_json("https://x.org/?q=a", "t") is None)
+    finally:
+        urllib.request.urlopen = real
+
+
 def n3_runtime(log):
     print("\n=== N3. On the runtime ===")
     import tst_effects as te
@@ -98,6 +119,7 @@ def n3_runtime(log):
 if __name__ == "__main__":
     lg = n1_results()
     n2_record(lg)
+    n2b_get_json()
     n3_runtime(lg)
     net.configure(log_path="", probe=None)
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
