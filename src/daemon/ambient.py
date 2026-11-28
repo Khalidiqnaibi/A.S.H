@@ -84,6 +84,7 @@ from .inventory import Inventory
 from .apps import Registry
 from . import digest as digest_mod
 from . import net as net_mod
+from . import watching as watching_mod
 from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
 from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop
@@ -4396,6 +4397,53 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
 
+    def _front_url(self) -> str:
+        """The address of the tab in front, when the browser-tabs sensor has one ('' otherwise)."""
+        try:
+            bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
+            return str(getattr(bt, "front_url", "") or "")
+        except Exception:
+            return ""
+
+    def _watching_request(self, ev, now: float) -> bool:
+        """"What am I watching?", "who made this?", "save this video", "summarize this video" (watching.py): the pronouns for the page in front."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        kind = watching_mod.parse(text)
+        if kind is None:
+            return False
+        title, url = self._front_title(), self._front_url()
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "asked", "query": text[:80]}
+            return True
+        if not watching_mod.is_watchable(title, url):
+            return False                                        # "save this" / "who made this" about something that is not a video page: left to the rules that own them
+        if kind == "what":
+            return say(watching_mod.what_say(title, url))
+        if kind == "save":
+            if self.notes is None:
+                return False
+            shown = watching_mod.clean_title(title)
+            self.notes.keep_note(f"Video: {shown}" + (f" -- {url}" if url else ""))
+            return say(f"Saved “{shown}” to your notes.")
+        if kind == "who":
+            from urllib.parse import quote
+            if not url or not net_mod.online():
+                return say(watching_mod.who_say(None, title))
+            api = "https://www.youtube.com/oembed?format=json&url=" + quote(url, safe="")
+            ack = self.jobs.start("finding who made this", lambda: net_mod.get_json(api, "who made the video in front", 6.0),
+                                  lambda r: watching_mod.who_say(r if isinstance(r, dict) else None, title), ack="Checking...")
+            return say(ack) if ack else True
+        if kind == "gist":
+            from src.senses.base import Modality, SensorEvent
+            sub = SensorEvent(source=getattr(ev, "source", "console"), modality=Modality.TEXT, text="read the video, summarize it, tell me",
+                              addressed=True, salience=0.9, urgency=0.6)
+            return bool(self._pipeline_request(sub, now))
+        return False
+
     def _front_title(self) -> str:
         """The title of the window in front ('' when the window sensor is off or has nothing)."""
         try:
@@ -7300,6 +7348,8 @@ class AmbientRuntime:
         if not loose and self._fun_request(ev, now):
             return True
         if self._notes_request(ev, now):
+            return True
+        if self._watching_request(ev, now):
             return True
         if self._playing_request(ev, now):
             return True
