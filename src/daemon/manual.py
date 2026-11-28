@@ -37,8 +37,12 @@ ENTRIES: List[Tuple[str, int, str]] = [
      "ASH manual, computer control. By voice, for whatever is in front of you: \"press space\" / \"click space\" / \"press enter\" / \"press control S\", \"full screen\", "
      "\"scroll down\" / \"scroll up a lot\", \"click\" / \"double click\" / \"right click\", \"move the mouse left\", \"click subscribe\" (it finds the words on the screen), "
      "\"type hello there\", \"copy\", \"paste\", \"undo\", \"new tab\", \"close this tab\", \"go back a page\", \"minimize\", \"show the desktop\", \"take a screenshot\", "
-     "\"what devices are connected\", \"what games do I have\", \"open <a game or app>\", \"restart yourself\", \"start dictating\" (everything you say is typed, with \"comma\", \"full stop\", \"new line\", \"scratch that\", until \"stop dictating\"). Delete, closing a window and long typing ask first. "
+     "\"what devices are connected\", \"what games do I have\", \"open <a game or app>\", \"restart yourself\". Delete, closing a window and long typing ask first. "
      "Never into a window on the privacy blocklist or while privacy mode is on, and never lock, Run or Ctrl+Alt+Delete."),
+    ("dictation", 5,
+     "ASH manual, dictation. \"Start dictating\" and everything you say is typed into the window in front, with \"comma\", \"full stop\", \"question mark\", \"new line\", \"new paragraph\", \"open quote\" / "
+     "\"close quote\"; \"scratch that\" removes the last phrase, \"read that back\" says it; \"stop dictating\" ends it. It also ends on its own after ten quiet minutes, in a window on the privacy "
+     "blocklist, or in privacy mode. Nothing typed is kept in memory."),
     ("reminders", 5,
      "ASH manual, reminders/timers/alarms. Say: \"remind me in 20 minutes to check the oven\", \"remind me tomorrow at 9 "
      "to send the report\", \"set a timer for 5 minutes\", \"wake me up at 7\". Right after one goes off, \"snooze\" or "
