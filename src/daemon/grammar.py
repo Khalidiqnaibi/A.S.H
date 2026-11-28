@@ -128,7 +128,8 @@ def _checks(runtime: Any = None) -> List[Callable[[str], bool]]:
         logger.debug("looking grammar unavailable", exc_info=True)
     try:
         from . import learnweb
-        add(lambda t: learnweb.parse(t) is not None or learnweb.asks_method(t) or learnweb.asks_status(t))   # 28 Nov: 'From Google, learn how to ...' scored 0.09 and was never heard as a command
+        from . import pipeline as _pl
+        add(lambda t: learnweb.parse(t) is not None or learnweb.asks_method(t) or learnweb.asks_status(t) or _pl.learn_this(t) is not None)   # 28 Nov: 'From Google, learn how to ...' scored 0.09 and was never heard as a command
     except Exception:
         logger.debug("learnweb grammar unavailable", exc_info=True)
     try:

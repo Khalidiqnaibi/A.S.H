@@ -50,6 +50,8 @@ _DEFS: List[Tuple[str, str, str, bool, str]] = [
     ("read_page", PAGE, TEXT, False, r"(?:read|get|grab)\s+(?:the\s+)?(?:first\s+result|page|article|result|text|it|that)(?:\s+(?:from|of)\s+the\s+page)?"),
     ("summarize", TEXT, TEXT, False, r"(?:summari[sz]e|sum\s+up|give\s+me\s+the\s+gist\s+of|shorten|boil\s+down)(?:\s+(?:it|that|them|this))?"),
     ("about", TEXT, TEXT, False, r"(?:tell\s+me|what\s+does\s+(?:it|that|the\s+\w+)\s+say|show\s+me|pick\s+out|find)\s+(?:what\s+it\s+says\s+)?(?:about|on)\s+(?P<a>[\w .'-]{2,40}?)"),
+    ("read_video", NONE, TEXT, False, r"(?:read|watch|get)\s+(?:the\s+|this\s+|that\s+)?(?:video|transcript|captions)(?:\s+in\s+front\s+of\s+me)?"),
+    ("learn", TEXT, NONE, False, r"(?:learn|study)\s+(?:from\s+)?(?:it|that|this|them)"),
     ("note", TEXT, NONE, True, r"(?:save|keep|put|write|store)\s+(?:it|that|this|them)\s+(?:as|in|into|to)\s+(?:a\s+|my\s+)?note|(?:make\s+a\s+)?note\s+(?:of\s+)?(?:it|that)|note\s+(?:it|that)\s+down"),
     ("remember_as", TEXT, NONE, True, r"(?:remember|keep|learn)\s+(?:it|that)\s+as\s+(?:what\s+)?(?:the\s+)?(?P<a>[\w .'-]{2,40}?)"),
     ("copy", TEXT, NONE, True, r"copy\s+(?:it|that|this)(?:\s+to\s+(?:the\s+)?clipboard)?"),
@@ -60,6 +62,17 @@ _SPLIT = re.compile(r"\s*(?:\|+|;|,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+then\s+|\
 _PARALLEL = re.compile(r"\s*(?:,\s*)?(?:meanwhile|at\s+the\s+same\s+time(?:\s+as\s+that)?|while\s+you(?:'re|\s+are)\s+at\s+it|and\s+also\s+in\s+parallel|in\s+parallel(?:\s+with)?)\s*,?\s*", re.I)
 _BACKGROUND = re.compile(r"\s*(?:,\s*)?(?:in\s+the\s+background|in\s+background|and\s+tell\s+me\s+when\s+(?:it's|it\s+is|you're|you\s+are)\s+(?:done|finished|ready))\s*[.!?]*\s*$", re.I)
 _LEAD = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|um+)[,\s]+)*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?", re.I)
+
+
+_LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial)\W*$", re.I)
+
+
+def learn_this(text: str) -> Optional[str]:
+    """'learn from this video' -> the pipe it stands for ('read the video, summarize it, learn from it'); 'learn from this page' -> the same on the page; None otherwise."""
+    m = _LEARN_THIS.match((text or "").strip())
+    if not m:
+        return None
+    return "read the video, summarize it, learn from it" if m.group("k").lower() in ("video", "tutorial") else "read the page, summarize it, learn from it"
 
 
 def is_action(clause: str) -> bool:
@@ -133,7 +146,7 @@ def match_stage(clause: str) -> Optional[Stage]:
 def _say(name: str, arg: str) -> str:
     return {"find_files": f"find {arg}", "search_web": f"search for {arg}", "memory": f"search my memory for {arg}", "read_file": "read it", "read_page": "read the page",
             "summarize": "summarize it", "about": f"pick out what it says about {arg}", "note": "keep it as a note", "remember_as": f"remember it as {arg}", "copy": "copy it",
-            "say": "tell you", "act": arg}.get(name, name)
+            "say": "tell you", "act": arg, "read_video": "read the video", "learn": "learn from it"}.get(name, name)
 
 
 def parse(text: str) -> Optional[Dict[str, Any]]:
@@ -241,6 +254,8 @@ class Ctx:
     def note(self, text: str) -> bool: ...
     def remember(self, name: str, text: str) -> bool: ...
     def copy(self, text: str) -> bool: ...
+    def read_video(self) -> str: ...                # the words (or the description) of the video in front
+    def learn(self, text: str) -> str: ...          # keeps it as something learned; what to say
     def act(self, text: str) -> str: ...            # one command for the computer, by the same rules as when said alone; may raise Pause (it asked first)
 
 
@@ -305,6 +320,15 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 val, kind = ctx.read_page() or "", TEXT
                 if not val:
                     return _fail(run, i, st, "I couldn't read the page")
+            elif n == "read_video":
+                val, kind = ctx.read_video() or "", TEXT
+                if not val:
+                    return _fail(run, i, st, "I couldn't read that video (is a video in front, and am I online?)")
+            elif n == "learn":
+                last_say = ctx.learn(str(val)) or ""
+                if not last_say:
+                    return _fail(run, i, st, "nothing was kept")
+                kind = NONE
             elif n == "summarize":
                 val = summarize(str(val))
             elif n == "about":
