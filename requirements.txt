@@ -1,20 +1,48 @@
-pyttsx3
-bs4
-pymongo
-flask-socketio 
-eventlet
-keras
-spacy
-tensorflow
-numpy
+# A.S.H -- what you need to run it.
+#
+#   python -m venv .venv && .venv\Scripts\activate          (Windows; on Linux/macOS: source .venv/bin/activate)
+#   pip install -r requirements.txt                          this file: the brain, the memory, the console
+#   pip install -r requirements-daemon.txt                   optional: ears, eyes, screen, voice, PC control
+#   python -m spacy download en_core_web_sm                  the name-finder model (one time, ~12 MB)
+#
+# Tested on Python 3.10 - 3.12. Everything below is local: nothing here sends your data anywhere.
+# The versions are the ones the test suite runs against (numpy 1.x is deliberate: see offline/requirements-offline-nodeps.txt).
+
+# --- the brain ---
+numpy==1.26.4
+requests
+python-dotenv
+psutil                              # battery, memory, disk, running programs
+Pillow
+langchain_core                      # the slow path's prompt plumbing
+
+# --- reading a sentence by meaning (classification, "did you mean", concepts) ---
 sentence-transformers==2.6.1
 transformers==4.38.2
-hf_xet
-SpeechRecognition 
+spacy==3.8.11
+# torch: install the CPU build, it is ~200 MB instead of the ~2.4 GB CUDA wheel:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+
+# --- the console / web app ---
+flask
+flask-socketio
+SpeechRecognition
 pydub
-kokoro-onnx == 0.5.0 
-soundfile
+
+# --- reading your files ---
+pypdf
 PyPDF2
+python-docx
+
+# --- tools protocol ---
 mcp
-python-dotenv
-langchain_core
+
+# --- voice out (Kokoro, local). Installed without its numpy pin; see offline/requirements-offline-nodeps.txt:
+#   pip install --no-deps kokoro-onnx==0.5.0
+espeakng-loader>=0.2.4
+onnxruntime>=1.20.1
+phonemizer-fork>=3.3.2
+soundfile
+
+# Not needed and no longer listed: tensorflow, keras, pymongo, eventlet, hf_xet, pyttsx3, bs4 (nothing imports them).

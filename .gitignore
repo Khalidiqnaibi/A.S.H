@@ -37,3 +37,14 @@ extension/ash-tabs/config.json
 *.runs.bad
 *.jsonl.bak
 *.jsonl.bad
+
+# ASH's own memory of its user: personal, never committed. A fresh clone starts with an empty one
+# (core_memory.json -- ASH's manual -- is shipped; the rest is built up by use).
+/entities.json
+/episodic_memory.json
+/episodic_memory.jsonl
+/episodic_memory.json.bak
+/entities.json.bak-*
+/episodic_memory.jsonl.bak-*
+/pipes.json
+/state/brain/
