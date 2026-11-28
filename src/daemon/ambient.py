@@ -1040,6 +1040,11 @@ class AmbientRuntime:
             logger.info("Model reported something it did not do (or denied what it can) -- replaced: %r", text[:120])
             text = fixed
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
+                and not getattr(self, "_last_tool_used", False) and self._denied_capability(text)):
+            # "You can't teach me new concepts": ASH can, and says how.
+            logger.info("Model denied something ASH can do -- replaced: %r", text[:120])
+            text = self._denied_capability(text)
+        elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and self._ungrounded_self_claim(text)):
             # "I can see you're tired" with the camera off, "I heard you" with the microphone muted: said about itself, and not so.
             fixed = self._ungrounded_self_claim(text)
@@ -3306,6 +3311,14 @@ class AmbientRuntime:
         more = f" ({len(rows) - 1} more this week)" if len(rows) > 1 else ""
         return f"{what} is {when}{more}."
 
+    def _denied_capability(self, text: str):
+        from . import capabilities
+        try:
+            cap = capabilities.denies(text)
+            return cap.says if cap is not None else None
+        except Exception:
+            return None
+
     def _ungrounded_self_claim(self, text: str):
         from . import selfknow
         try:
@@ -3338,6 +3351,18 @@ class AmbientRuntime:
         if topic is None:
             return False
         self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
+        return True
+
+    def _capability_request(self, ev, now: float) -> bool:
+        """'Can you learn new things?', 'how do I teach you a concept?', 'can you chain commands?' -- a question about what ASH can do, answered from capabilities.py, never the model's guess."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import capabilities
+        cap = capabilities.match(str(getattr(ev, "text", "") or ""))
+        if cap is None:
+            return False
+        self.stats["capability_answer"] = self.stats.get("capability_answer", 0) + 1
+        self._wonder_say(ev, type("R", (), {"say": cap.says, "outcome": "desktop"})())
         return True
 
     def _learn_store(self):
@@ -7005,6 +7030,8 @@ class AmbientRuntime:
         if self._look_request(ev, now):
             return True
         if self._selfknow_request(ev, now):
+            return True
+        if self._capability_request(ev, now):
             return True
         if self._about_my_code_request(ev, now):
             return True
