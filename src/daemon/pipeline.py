@@ -83,11 +83,34 @@ def is_action(clause: str) -> bool:
         pass
     try:
         from . import media
-        if any(rx.match(c) for rx, _k, _s in media._MUSIC):
+        if any(rx.match(c) for rx, _k, _s in media._MUSIC) or media._PHOTO.match(c):
+            return True
+    except Exception:
+        pass
+    try:
+        from . import reminders
+        if any(rx.match(c) for rx in (reminders._REMIND, reminders._TIMER, reminders._TIMER_N, reminders._ALARM)):
+            return True
+    except Exception:
+        pass
+    try:
+        from . import weather
+        if weather._ASK.search(c) and len(c) <= 60:
             return True
     except Exception:
         pass
     return False
+
+
+def is_reminder(clause: str) -> bool:
+    """A reminder says what to remind about in the rest of the sentence, so it can only end a pipe: 'open chrome and remind me to call mom', never 'remind me to open chrome and
+    close word' (that is one reminder)."""
+    c = _LEAD.sub("", (clause or "").strip())
+    try:
+        from . import reminders
+        return bool(reminders._REMIND.match(c))
+    except Exception:
+        return False
 
 
 def match_stage(clause: str) -> Optional[Stage]:
@@ -137,6 +160,8 @@ def parse(text: str) -> Optional[Dict[str, Any]]:
                 return None
         if stages:
             out.append(stages)
+    if any(is_reminder(s.arg) for g in out for s in g[:-1] if s.name == "act"):
+        return None                                  # a reminder takes the rest of the sentence as its words: not a stage in the middle
     total = sum(len(g) for g in out)
     if total < 2 and not (len(out) >= 2):
         return None

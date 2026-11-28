@@ -194,8 +194,10 @@ def main():
     done.clear()
     out, r = run("press space then press delete then scroll down", Acts())
     check("a command that asks first stops the pipe there with its question", done == ["press space", "press delete"] and out.endswith("Press delete? Say yes.") and r.state == "failed", f"{done} {out}")
-    check("an action can be mixed with the other stages' words without being read as one",
-          pl.parse("close word, set a 25 minute timer") is None)
+    check("a reminder takes the rest of the sentence, so it can only end a pipe", pl.parse("remind me to open chrome and close word") is None
+          and [st.name for st in pl.parse("open chrome and remind me in ten minutes to call mom")["parallel"][0]] == ["act", "act"])
+    check("timers, the weather and a photo are action stages too", [st.name for st in pl.parse("set a timer for 5 minutes and open spotify")["parallel"][0]] == ["act", "act"]
+          and pl.parse("what's the weather and open chrome") is not None and pl.parse("take a photo and open photos") is not None)
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
