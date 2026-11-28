@@ -84,6 +84,27 @@ def m3_runtime():
     mic = MicrophoneSensor.__new__(MicrophoneSensor)
     mic.corrector = rt.misheard.fix
     check("the sensor has the hook", hasattr(MicrophoneSensor, "_finish") and mic.corrector("open obra") == "open Opera")
+    print("\n=== M4. Learned from the repeat, without being told ===")
+    from src.daemon.misheard import Misheard
+    m = Misheard(None)
+    check("one word changed that sounds alike: kept", m.from_repeat("open obra please", "open Opera please") == ("obra", "Opera") and m.fix("go to obra") == "go to Opera")
+    check("not twice, not a word it already maps", m.from_repeat("open obra please", "open Opera please") is None)
+    m2 = Misheard(None)
+    check("two words changed: not a mishearing", m2.from_repeat("open obra now", "close opera later") is None)
+    check("a different word that does not sound alike is not one ('play something' / 'play music')", m2.from_repeat("play something", "play music") is None)
+    check("a function word never is", m2.from_repeat("is the door open", "if the door open") is None and m2.from_repeat("no way", "go way") is None)
+    check("a different length: not one", m2.from_repeat("open obra", "open the opera") is None)
+    check("the same line again is nothing", m2.from_repeat("open opera", "open opera") is None)
+    rt = tm.rig()
+    rt.misheard.pairs.clear()
+    rt.misheard._rx = None
+    ev = lambda t: type("E", (), {"source": "console", "text": t, "addressed": True, "meta": {}})()
+    rt._repeat_learn(ev("switch to unknownthing"), False, 1000.0)
+    rt._repeat_learn(ev("switch to unknowntinc"), True, 1010.0)
+    check("on the runtime: unanswered then answered within half a minute teaches it", rt.misheard.pairs.get("unknownthing") == "unknowntinc" and rt.stats.get("misheard_learned") == 1, str(rt.misheard.pairs))
+    rt._repeat_learn(ev("open the pod bay"), False, 2000.0)
+    rt._repeat_learn(ev("open the pot bay"), True, 2100.0)
+    check("a minute and a half later it is not tied to the earlier line", "pod" not in rt.misheard.pairs, str(rt.misheard.pairs))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
