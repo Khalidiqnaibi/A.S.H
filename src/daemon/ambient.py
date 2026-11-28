@@ -3765,6 +3765,13 @@ class AmbientRuntime:
             return say(self.jobs.status())
         if jobs_stop(text) and self.jobs.active():
             return say(self.jobs.stop())
+        if jobs_status(text) and not self.jobs.active():
+            try:
+                waiting = list(self._learn_store().queue)
+            except Exception:
+                waiting = []
+            if waiting:
+                return say("Nothing running right now. Waiting for a connection to learn: " + ", ".join(waiting[:6]) + ".")
         named = self._named_pipes()
         if pipeline.asks_list(text):
             return say(("Saved pipes: " + ", ".join(named.items) + ".") if named.items else "No saved pipes yet -- run one, then say “call that <name>”.")

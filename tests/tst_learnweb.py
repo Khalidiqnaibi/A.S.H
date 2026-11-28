@@ -113,6 +113,8 @@ def main():
     check("offline it queues and says so", not used and said and "queued" in said[-1], f"{used} {said}")
     used, said = rt.say("what are you learning")
     check("the queue is listed", said and "rigging" in said[-1], f"{said}")
+    used, said = rt.say("what are you doing")
+    check("'what are you doing' says what is waiting to be learned", not used and said and "Waiting for a connection to learn" in said[-1] and "rigging" in said[-1], f"{used} {said}")
     print("\n=== L5. What it found, said with substance; a link and a comparison are not concepts (28 Nov) ===")
     check("a link is read, not googled as a phrase", lw.concepts("from this video: https://youtu.be/7PjAXqTPYPg?si=abc") == [], str(lw.concepts("from this video: https://youtu.be/7PjAXqTPYPg?si=abc")))
     check("'how they are similar to your pipe feature' is about ASH, not something to look up", lw.concepts("use linux pipes, how they are similar to your pipe feature") == ["use linux pipes"], str(lw.concepts("use linux pipes, how they are similar to your pipe feature")))
