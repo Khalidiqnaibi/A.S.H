@@ -4368,13 +4368,13 @@ class AmbientRuntime:
             logger.debug("no window title", exc_info=True)
         return ""
 
-    def _control_request(self, ev, now: float) -> bool:
+    def _control_request(self, ev, now: float, dictating: bool = False) -> bool:
         """"Press space", "full screen", "scroll down", "click subscribe", "copy", "new tab", "what's connected" (control.py): the keyboard and mouse
         for whatever is in front. Only a line meant for ASH, never a guest's, never into a blocklisted window; the sharp ones ask first."""
         c = getattr(self, "control", None)
         if c is None or not self._user_source(ev) or self._is_guest(ev):
             return False
-        if not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
+        if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False
         try:
@@ -4389,8 +4389,10 @@ class AmbientRuntime:
         except Exception:
             logger.exception("Computer control failed")
             return False
-        if not say:
+        if say is None:
             return False
+        if say == "":
+            return True                          # dictating: the typing was the answer
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "followup" if c.waiting else "desktop"})())
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
@@ -7116,6 +7118,10 @@ class AmbientRuntime:
         loose = bool((getattr(ev, "meta", None) or {}).get("read_as"))
         # Kids mode first: a grown-up request never reaches the feature, and "kids mode off" is checked here.
         if self._kids_request(ev, now):
+            return True
+        # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
+        ctl = getattr(self, "control", None)
+        if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
             return True
 
         # "Privacy mode", "turn off the mic", "smile", "what's your status":
