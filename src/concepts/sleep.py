@@ -108,6 +108,12 @@ class SleepCycle:
 
         # What came back on separate occasions becomes a concept first, so this night's replay can wire it in (and the
         # rollback guard below keeps it: it is not part of what replay changes).
+        prune = getattr(self.net, "prune_requests", None)
+        if prune is not None:                       # a question or an order that was grown into a concept before it was kept out: gone each night
+            try:
+                report["requests_pruned"] = prune()
+            except Exception:
+                logger.exception("Pruning request concepts failed")
         promote = getattr(self.net, "promote_candidates", None)
         if promote is not None:
             report["candidates"] = promote()

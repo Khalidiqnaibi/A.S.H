@@ -192,7 +192,8 @@ def c4_exemplars():
     labelled = net()
     lab = labelled.add_concept(rnd(9), label="get_time")
     check("a labelled concept keeps its label as its title", lab.title() == "get_time")
-    check("describe() names an unlabelled concept by its best exemplar", n.describe(cid).startswith("c%d<" % cid) and c.exemplars[0][1][:20] in n.describe(cid))
+    from src.concepts.naming import noun_phrase
+    check("describe() names an unlabelled concept by the topic of its best exemplar", n.describe(cid).startswith("c%d<" % cid) and noun_phrase(c.exemplars[0][1]) in n.describe(cid), n.describe(cid))
     folder = tempfile.mkdtemp()
     a = ConceptNetwork(dim=DIM)
     a.perceive(base, "play some jazz")

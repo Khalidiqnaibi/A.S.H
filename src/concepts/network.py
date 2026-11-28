@@ -511,12 +511,16 @@ class ConceptNetwork:
         if c.label:
             return c.label
         if c.exemplars:                       # named by what it is most typically about
-            return f"c{cid}<{c.exemplars[0][1][:40]}>"
+            from .naming import noun_phrase
+            return f"c{cid}<{noun_phrase(c.exemplars[0][1])}>"
         nb = [self.concepts[d].name() for d, _ in self.neighbours(cid, 3)
               if d in self.concepts]
         if nb:
             return f"c{cid}<{'/'.join(nb)}>"
-        return f"c{cid}<{c.seed_text[:32]}>" if c.seed_text else f"c{cid}"
+        if c.seed_text:
+            from .naming import noun_phrase
+            return f"c{cid}<{noun_phrase(c.seed_text)}>"
+        return f"c{cid}"
 
     def explain(self, act: Optional[Activation] = None, n: int = 6) -> Dict[str, Any]:
         act = act or self.last
