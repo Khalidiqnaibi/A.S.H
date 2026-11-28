@@ -395,6 +395,7 @@ def main() -> int:
                 repair_path=os.path.join(os.getcwd(), "state", "failures.jsonl"),
                 inventory_path=os.path.join(os.getcwd(), "state", "apps.json"),
                 network_path=os.path.join(os.getcwd(), "state", "network.jsonl"),
+                network_cache_path=os.path.join(os.getcwd(), "state", "net_cache.json"),
                 fun=bool(cfg.get("fun", {}).get("enabled", True)),
                 fun_path=os.path.join(os.getcwd(), "state", "fun.json"),
                 jokes_path=os.path.join(os.getcwd(), "state", "jokes.json"),

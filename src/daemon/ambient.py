@@ -340,6 +340,7 @@ class AmbientConfig:
     feelings: bool = False
     feelings_path: Optional[str] = None
     repair: bool = True                          # frustration changes the behaviour (repair.py)
+    network_cache_path: Optional[str] = None     # state/net_cache.json: a search or a requirements page asked twice in a day is sent once (net.cached)
     network_path: Optional[str] = None           # state/network.jsonl: every request that left this computer (net.py)
     inventory_path: Optional[str] = None         # state/apps.json: the installed apps and games, read once a day (inventory.py)
     repair_path: Optional[str] = None            # where the lines that led to it are kept (state/failures.jsonl)
@@ -693,7 +694,7 @@ class AmbientRuntime:
             self.media = Media(MediaConfig.from_dict(self.cfg.media_cfg),
                                episodic=getattr(self.ash, "episodic_memory", None), clock=lambda: self.clock())
         if self.cfg.network_path:
-            net_mod.configure(log_path=self.cfg.network_path)
+            net_mod.configure(log_path=self.cfg.network_path, cache_path=self.cfg.network_cache_path)
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.

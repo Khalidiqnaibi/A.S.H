@@ -160,7 +160,23 @@ def is_online(timeout: float = 2.0) -> bool:
     return net.online()
 
 
+_AD = re.compile(r"\b(?:download(?:\s+now)?|get\s+the\s+(?:faster|better|app)|free\s+trial|sign\s+up|subscribe\s+now|install\s+now|buy\s+now|best\s+price|limited\s+offer|coupon)\b", re.I)
+
+
+def clean_snippets(text: str) -> str:
+    """Sentences that are an advertisement or a download pitch dropped (28 Nov: the first Bing snippet for 'chunk tasks' was an Opera ad)."""
+    parts = re.split(r"(?<=[.!?])\s+", text or "")
+    keep = [p for p in parts if p and not _AD.search(p)]
+    return " ".join(keep).strip()
+
+
 def web_fetch(q: str, timeout: float = 6.0) -> str:
+    """One search, once a day per question (net.cached); see _web_fetch."""
+    from . import net
+    return net.cached("learn:" + q.lower().strip(), 86400.0, lambda: clean_snippets(_web_fetch(q, timeout))) or ""
+
+
+def _web_fetch(q: str, timeout: float = 6.0) -> str:
     """One search, snippets only, from the first of three places that gives any: DuckDuckGo, Bing, Wikipedia. Raises NoConnection only when the network is
     not there. 28 Nov: DuckDuckGo answered 202 'anomaly' (a bot check) to every search, no snippets came back, and ASH said 'no connection' while online."""
     import urllib.parse

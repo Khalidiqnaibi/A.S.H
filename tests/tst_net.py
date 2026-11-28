@@ -106,6 +106,28 @@ def n2b_get_json():
         urllib.request.urlopen = real
 
 
+def n2c_cache_and_ads():
+    print("\n=== N2c. Asked twice in a day is sent once; ads are not facts ===")
+    d = tempfile.mkdtemp()
+    t = [5000.0]
+    net.configure(cache_path=os.path.join(d, "c.json"), clock=lambda: t[0])
+    calls = []
+    make = lambda: calls.append(1) or "an answer"
+    check("the first ask makes it, the second does not", net.cached("k", 86400, make) == "an answer" and net.cached("k", 86400, make) == "an answer" and len(calls) == 1)
+    t[0] += 90000
+    net.cached("k", 86400, make)
+    check("a day later it is asked again", len(calls) == 2)
+    empties = []
+    net.cached("e", 86400, lambda: empties.append(1) or "")
+    net.cached("e", 86400, lambda: empties.append(1) or "")
+    check("an empty answer (a refusal) is not kept: tried again", len(empties) == 2)
+    net._state["mem"] = {}
+    check("it survives a restart (the file)", net.cached("k", 86400, lambda: "NOT CALLED") == "an answer")
+    from src.daemon import learnweb as lw
+    check("an advertisement sentence is dropped, the facts stay", lw.clean_snippets("Break a big task into steps. Get the faster, better Opera. Download Opera One for desktop.") == "Break a big task into steps.")
+    net.configure(cache_path="", clock=lambda: 1000.0)
+
+
 def n3_runtime(log):
     print("\n=== N3. On the runtime ===")
     import tst_effects as te
@@ -120,6 +142,7 @@ if __name__ == "__main__":
     lg = n1_results()
     n2_record(lg)
     n2b_get_json()
+    n2c_cache_and_ads()
     n3_runtime(lg)
     net.configure(log_path="", probe=None)
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))

@@ -62,9 +62,12 @@ def main():
         if "bing.com" in url:
             return 200, '<li class="b_algo"><h2>t</h2><p class="b_lineclamp2">May 13, 2015 &#0183; Break a big task into steps you can finish in one sitting.</p></li>'
         return 200, "{}"
+    from src.daemon import net as _net
     real_get, real_online = lw._get, lw.is_online
+    _clear = lambda: _net._state.__setitem__("mem", {})
     lw._get = fake_get
     try:
+        _clear()
         got = lw.web_fetch("chunk tasks")
         check("DuckDuckGo's bot check falls through to Bing, and the date is dropped", got == "Break a big task into steps you can finish in one sitting." and len(calls) == 2, f"{got!r} {calls}")
 
@@ -73,14 +76,17 @@ def main():
                 return 200, '{"query":{"search":[{"title":"Chunking","snippet":"a <span class=\\"searchmatch\\">task</span> method"}]}}'
             return 200, ""
         lw._get = only_wiki
+        _clear()
         check("and then to Wikipedia", lw.web_fetch("chunking") == "Chunking: a task method", lw.web_fetch("chunking"))
         lw._get = lambda url, timeout: (200, "")
+        _clear()
         out = lw.learn("chunk tasks", lw.Store(None), lw.web_fetch, lambda c: [])
         check("the web answered and had nothing: said so, NOT queued as offline", out["empty"] == ["chunk tasks"] and not out["queued"] and "reached the web" in lw.say(out), str(out))
 
         def dead(url, timeout):
             raise lw.NoConnection("no route")
         lw._get = dead
+        _clear()
         out = lw.learn("chunk tasks", lw.Store(None), lw.web_fetch, lambda c: [])
         check("no network at all: queued, and said so", out["queued"] == ["chunk tasks"] and not out["empty"] and "no connection" in lw.say(out).lower(), str(out))
     finally:

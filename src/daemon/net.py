@@ -31,11 +31,14 @@ from typing import Any, Callable, Dict, List, Optional
 
 _UA = "ASH-local-assistant/1.0"
 _lock = threading.Lock()
-_state: Dict[str, Any] = {"log": None, "probe": None, "at": -1e18, "up": True, "clock": time.time}
+_state: Dict[str, Any] = {"log": None, "probe": None, "at": -1e18, "up": True, "clock": time.time, "cache": None, "mem": {}}
 
 
-def configure(log_path: Optional[str] = None, probe: Optional[Callable[[], bool]] = None, clock: Optional[Callable[[], float]] = None):
-    """Where the record is kept; tests hand in their own probe and clock."""
+def configure(log_path: Optional[str] = None, probe: Optional[Callable[[], bool]] = None, clock: Optional[Callable[[], float]] = None, cache_path: Optional[str] = None):
+    """Where the record and the answer cache are kept; tests hand in their own probe and clock."""
+    if cache_path is not None:
+        _state["cache"] = cache_path or None
+        _state["mem"] = {}
     if log_path is not None:
         _state["log"] = log_path
     if probe is not None:
@@ -140,6 +143,36 @@ def get_json(url: str, why: str, timeout: float = 6.0, headers: Optional[Dict[st
     if r.status == "down":
         raise OSError("no connection")
     return r.json() if r.status == "ok" else None
+
+
+def cached(key: str, ttl: float, make: Callable[[], Any]) -> Any:
+    """`make()` once per `ttl` seconds for this key (a search or a requirements page asked twice in a day is not sent twice). A result that is None or empty is not kept, so a
+    refusal is tried again. Kept in memory and, when configure(cache_path=...) is set, in a small JSON file."""
+    now = _state["clock"]()
+    with _lock:
+        mem = _state["mem"]
+        if not mem and _state["cache"] and os.path.exists(_state["cache"]):
+            try:
+                with open(_state["cache"], encoding="utf-8") as fh:
+                    mem.update(json.load(fh))
+            except (OSError, ValueError):
+                pass
+        hit = mem.get(key)
+        if hit and now - float(hit.get("t", 0)) <= ttl:
+            return hit.get("v")
+    val = make()
+    if val:
+        with _lock:
+            _state["mem"][key] = {"t": now, "v": val}
+            if _state["cache"]:
+                try:
+                    os.makedirs(os.path.dirname(os.path.abspath(_state["cache"])), exist_ok=True)
+                    keep = dict(sorted(_state["mem"].items(), key=lambda kv: -float(kv[1].get("t", 0)))[:200])
+                    with open(_state["cache"], "w", encoding="utf-8") as fh:
+                        json.dump(keep, fh, ensure_ascii=False)
+                except (OSError, TypeError, ValueError):
+                    pass
+    return val
 
 
 def recent(path: Optional[str] = None, hours: float = 24.0, now: Optional[float] = None) -> List[Dict[str, Any]]:

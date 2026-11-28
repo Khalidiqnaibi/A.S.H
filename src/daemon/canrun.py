@@ -116,7 +116,14 @@ def _get_json(url: str, timeout: float = 8.0) -> Any:
 
 
 def lookup(name: str, get: Callable[[str], Any] = _get_json) -> Optional[Dict[str, Any]]:
-    """{"name", "minimum": {...}, "recommended": {...}} from the Steam store, or None if it isn't there. Raises on a network failure."""
+    """{"name", "minimum": {...}, "recommended": {...}} from the Steam store (once a day per game, net.cached), or None if it isn't there. Raises on a network failure."""
+    if get is _get_json:
+        from . import net
+        return net.cached("steam:" + name.lower().strip(), 86400.0, lambda: _lookup(name, get))
+    return _lookup(name, get)
+
+
+def _lookup(name: str, get: Callable[[str], Any] = _get_json) -> Optional[Dict[str, Any]]:
     q = urllib.parse.quote(name)
     hits = (get(f"https://store.steampowered.com/api/storesearch/?term={q}&l=english&cc=us") or {}).get("items") or []
     game = pick_game(name, hits)
