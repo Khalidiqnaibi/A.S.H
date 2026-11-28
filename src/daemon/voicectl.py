@@ -61,6 +61,7 @@ _RULES = [
     ("shutdown", r"(?:turn|shut|power)\s+(?:yourself\s+)?(?:off|down)|shut\s*down|go\s+offline|switch\s+(?:yourself\s+)?off"),
     # "restart yourself" / "restart ASH": the same ask-first as a shutdown, then the program starts again. (Not "restart the computer".)
     ("restart", r"(?:restart|reboot|relaunch|reset)\s+(?:yourself|ash|the\s+(?:assistant|daemon))|start\s+yourself\s+(?:again|over)"),
+    ("face_mix", r"(?:try|show(?:\s+me)?|do|make|give\s+me|cycle\s+through|run\s+through|go\s+through)\s+(?:(?:a|some|several|multiple|many|different|all|of|mix|mixed|few|couple|bunch|variety|set|lot|lots|bit|more|random)\s+){0,5}(?:faces|expressions|emotions|emotes|animations)(?:\s+(?:in\s+a\s+row|one\s+after\s+(?:the\s+)?another|for\s+me|please))?"),
     ("faces", r"(?:what|which)\s+(?:faces|expressions|animations|emotes?|emotions)\s+(?:do\s+you\s+have|can\s+you\s+(?:do|make|show))"
               r"|show\s+me\s+(?:your|the|all\s+(?:your|the))\s+(?:faces|expressions|animations|emotes?)"
               r"|(?:list|show)\s+(?:your\s+)?(?:faces|expressions|animations|emotes?)"),
@@ -160,7 +161,7 @@ class Command:
     @property
     def turns_on(self) -> bool:
         """Turning something on (or showing a face) needs a line meant for ASH."""
-        return self.name in ("privacy_off", "mic_on", "camera_on", "screen_on", "wake", "shutdown", "restart", "face", "faces",
+        return self.name in ("privacy_off", "mic_on", "camera_on", "screen_on", "wake", "shutdown", "restart", "face", "faces", "face_mix",
                              "status")
 
 

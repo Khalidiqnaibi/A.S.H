@@ -35,6 +35,14 @@ def main():
     rt = tm.rig()
     used, said = rt.say("How to teach you a new concept.")
     check("and it says how", said and "from Google" in said[-1], str(said))
+    print("\n=== C4. A mix of faces (28 Nov: 'try a mix of faces' got one face and 'Like this.' three times) ===")
+    for t in ["try a mix of faces", "try multiple of faces", "show me a few different expressions", "do several faces in a row"]:
+        rt = tm.rig()
+        used, said = rt.say(t)
+        check(f"{t!r} plays several faces, no model", not used and said and said[-1].startswith("Here goes: "), f"{used} {said}")
+    rt = tm.rig()
+    used, said = rt.say("show me your faces")
+    check("'show me your faces' is still the list", not used and said and not said[-1].startswith("Here goes"), f"{said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
