@@ -79,9 +79,25 @@ def v3_names_from_notes():
 
 
 
+def v4_learned_and_front():
+    print("\n=== V4. What it was taught from the web, and the program in front ===")
+    import tst_effects as te
+    from types import SimpleNamespace as NS
+    d = tempfile.mkdtemp()
+    rt = te.rig(wonder=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
+    rt.cfg.life_dir = d
+    st = rt._learn_store()
+    st.items["Linux pipes"] = {"summary": "x", "source": "the web", "at": 1}
+    rt.periphery.sensors["active_window"] = NS(last_process="Discord.exe")
+    words = rt.vocab_hint()
+    check("a learned concept is a word to listen for", "Linux pipes" in words, str(words))
+    check("so is the program in front, without its .exe", "Discord" in words and "Discord.exe" not in words, str(words))
+
+
 if __name__ == "__main__":
     v1_prompt()
     v2_runtime()
     v3_names_from_notes()
+    v4_learned_and_front()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
