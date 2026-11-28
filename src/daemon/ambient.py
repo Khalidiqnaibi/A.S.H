@@ -83,6 +83,7 @@ from .control import Control, ControlConfig
 from .inventory import Inventory
 from . import digest as digest_mod
 from . import net as net_mod
+from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
 from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop
 from .tasks import Tasks
@@ -692,6 +693,7 @@ class AmbientRuntime:
                                episodic=getattr(self.ash, "episodic_memory", None), clock=lambda: self.clock())
         if self.cfg.network_path:
             net_mod.configure(log_path=self.cfg.network_path)
+        self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.
         self.control: Optional[Control] = None
@@ -3485,11 +3487,21 @@ class AmbientRuntime:
         problem = learnweb.parse(text)
         if problem is None:
             return False
-        out = learnweb.learn(problem, st, self._learn_fetch(), self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
-        if out["saved"]:
-            self._learn_pending = (list(out["saved"]), now)
-        self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
-        return say(learnweb.say(out))
+        fetch = self._learn_fetch()
+
+        def work():
+            return learnweb.learn(problem, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
+
+        def done(out):
+            if out["saved"]:
+                self._learn_pending = (list(out["saved"]), self.clock())
+            self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
+            return learnweb.say(out)
+        # Offline or private (no fetch) is instant; going to the web takes seconds, so it runs beside the loop (28 Nov: ASH heard nothing while it looked).
+        if fetch is None or not net_mod.online():
+            return say(done(work()))
+        ack = self.jobs.start("learning " + problem[:40], work, done, ack="Looking that up -- I'll tell you what I find.")
+        return say(ack) if ack else True
 
     def _hygiene_request(self, ev, now: float) -> bool:
         """'Check my memory' -- a read-only report of what is wrong in it; 'clean up my memory' -- says what it will do, and on a yes backs both files up and does it (hygiene.py)."""
@@ -3628,6 +3640,10 @@ class AmbientRuntime:
             return say(runs.status())
         if pipeline.asks_stop(text) and runs.active():
             return say(runs.stop())
+        if jobs_status(text) and self.jobs.active():
+            return say(self.jobs.status())
+        if jobs_stop(text) and self.jobs.active():
+            return say(self.jobs.stop())
         named = self._named_pipes()
         if pipeline.asks_list(text):
             return say(("Saved pipes: " + ", ".join(named.items) + ".") if named.items else "No saved pipes yet -- run one, then say “call that <name>”.")
@@ -4997,6 +5013,13 @@ class AmbientRuntime:
                         return self._wonder_say(ev, type("R", (), {"say": "Run what? Tell me the game or program.", "outcome": "desktop"})()) or True
                     got = ("run", prev)
                 self._last_run_what = got[1]
+            if got[0] == "run" and (m.online or net_mod.online)():
+                # the requirements come from the web (up to three requests): beside the loop, said when found
+                what = got[1]
+                ack = self.jobs.start(f"checking what {what} needs", lambda: m.answer(*got), lambda r: r, ack=f"Checking what {what} needs...")
+                if not ack:
+                    return True
+                return self._wonder_say(ev, type("R", (), {"say": ack, "outcome": "desktop"})()) or True
             try:
                 say = m.answer(*got)
             except Exception:
