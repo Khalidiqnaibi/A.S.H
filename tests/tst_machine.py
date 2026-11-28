@@ -94,6 +94,21 @@ def main():
     check("a Steam requirements block is read", r["ram_gb"] == 12.0 and len(r["gpu"]) == 3 and "70 GB" in r["storage"], str(r))
     items = [{"id": 1, "name": "Cyberpunk 2077: Phantom Liberty"}, {"id": 2, "name": "Cyberpunk 2077"}, {"id": 3, "name": "Cyberpunk 2077 REDmod"}]
     check("the base game is picked, not the add-on", canrun.pick_game("cyberpunk 2077", items)["id"] == 2 and canrun.pick_game("zzzz qqq", items) is None)
+    print("\n=== M5. The processor, video memory and disk space ===")
+    check("processors are ranked roughly: newer and bigger is higher", canrun.cpu_score("Intel Core i5-10400F") > canrun.cpu_score("Core i7-6700") and canrun.cpu_score("Ryzen 7 5800H") > canrun.cpu_score("Ryzen 5 1600")
+          and canrun.cpu_score("Ryzen 7 5800X3D") > canrun.cpu_score("Ryzen 7 5800X") and canrun.cpu_score("a toaster") is None)
+    G2 = {"name": "Big Game", "minimum": {"ram_gb": 8.0, "gpu": ["GeForce GTX 1060 6GB"], "gfx_text": "x", "cpu": "Core i7-9700 or Ryzen 5 3600", "storage": "70 GB available space"},
+          "recommended": None}
+    base = {"ram": 16 * GB, "gpus": ["NVIDIA GeForce GTX 1070"], "cpu": "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz"}
+    ok = rig(online=True, req=lambda n: G2, spec={**base, "vram_gb": 8.0, "disk_free_gb": 200.0}).can_run("big game")
+    check("all fine: should run, with the processor line", ok.startswith("Big Game should run") and "processor: Core i7-9700 is the minimum, yours is roughly at or above it" in ok and "disk" not in ok, ok)
+    vr = rig(online=True, req=lambda n: G2, spec={**base, "vram_gb": 4.0, "disk_free_gb": 200.0}).can_run("big game")
+    check("a card with less video memory than the one named: short, with both numbers", vr.startswith("Probably not") and "video memory: the card it names has 6 GB, yours has 4 GB -- short" in vr, vr)
+    weak = rig(online=True, req=lambda n: G2, spec={**base, "cpu": "Intel(R) Core(TM) i3-6100 CPU", "vram_gb": 8.0, "disk_free_gb": 200.0}).can_run("big game")
+    check("a processor below the one named: said", weak.startswith("Probably not") and "processor: it asks for Core i7-9700, yours is roughly below that" in weak, weak)
+    dk = rig(online=True, req=lambda n: G2, spec={**base, "vram_gb": 8.0, "disk_free_gb": 30.0}).can_run("big game")
+    check("not enough free disk: said, and the rest still stands", "disk: it needs 70 GB free, you have 30 GB" in dk and "isn't enough free disk space" in dk and "should run" in dk, dk)
+    check("an AMD processor is compared with the AMD alternative", "Ryzen 5 3600" in rig(online=True, req=lambda n: G2, spec={**base, "cpu": "AMD Ryzen 7 5800H with Radeon Graphics", "vram_gb": 8.0, "disk_free_gb": 200.0}).can_run("big game"))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

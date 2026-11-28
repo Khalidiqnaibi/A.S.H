@@ -121,7 +121,25 @@ def _cpu_name() -> str:
 def specs() -> Dict[str, Any]:
     import psutil
     return {"cpu": _cpu_name(), "threads": psutil.cpu_count(logical=True) or 0, "cores": psutil.cpu_count(logical=False) or 0,
-            "ram": int(psutil.virtual_memory().total), "gpus": _gpu_names()}
+            "ram": int(psutil.virtual_memory().total), "gpus": _gpu_names(), "vram_gb": _vram_gb(), "disk_free_gb": _disk_free_gb()}
+
+
+def _vram_gb() -> Optional[float]:
+    """Video memory of the first NVIDIA card (nvidia-smi), or None (other makers: not read)."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=6,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return round(float((r.stdout or "").strip().splitlines()[0]) / 1024.0, 1)
+    except Exception:
+        return None
+
+
+def _disk_free_gb() -> Optional[float]:
+    try:
+        import shutil
+        return round(shutil.disk_usage(os.path.expanduser("~")).free / (1024 ** 3), 1)
+    except Exception:
+        return None
 
 
 def spoken_cpu(name: str) -> str:
