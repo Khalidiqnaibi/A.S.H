@@ -81,6 +81,7 @@ from .play import Bored, DailyTrivia, IdleRiddle, Play, Story
 from .media import Media, MediaConfig
 from .control import Control, ControlConfig
 from .inventory import Inventory
+from .apps import Registry
 from . import digest as digest_mod
 from . import net as net_mod
 from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
@@ -928,6 +929,12 @@ class AmbientRuntime:
             self.desktop = Desktop(DesktopConfig.from_dict(self.cfg.desktop_cfg),
                                    knowledge=(self.wonder.kb if self.wonder else None),
                                    clock=lambda: self.clock(), verify_s=float((self.cfg.desktop_cfg or {}).get("verify_s", 2.0)))
+        if self.desktop is not None and self.inventory is not None:
+            # one answer to "which app" for open / switch / close: installed apps (Store, Steam, Start menu), open windows and what was taught (apps.py)
+            ex = self.desktop.ex
+            self.registry = Registry(self.inventory, windows=lambda: ex.windows() if hasattr(ex, "windows") else [],
+                                     habits=lambda: __import__("src.daemon.remember", fromlist=["habits"]).habits(self.wonder.kb) if self.wonder is not None else [])
+            self.desktop.extra = self.registry.lookup
         self.stats["wonders_asked"] = 0
         self.stats["corrections"] = 0
         self._last_turn: Optional[Dict[str, Any]] = None     # what ASH last answered, and as what

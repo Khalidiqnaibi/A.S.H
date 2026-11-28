@@ -89,7 +89,7 @@ class Executor:
     def open(self, target: str) -> bool:
         try:
             if sys.platform.startswith("win"):
-                if target.endswith(":") or target.lower().startswith(("http://", "https://", "ms-settings:")):
+                if target.endswith(":") or target.lower().startswith(("http://", "https://", "ms-settings:", "shell:")):
                     os.startfile(target)                            # a protocol handler, or a page (cmd's `start` splits a URL at every '&')
                 else:
                     subprocess.Popen(["cmd", "/c", "start", "", target], shell=False,
@@ -159,7 +159,7 @@ class Executor:
     def running(self, process: str) -> bool:
         try:
             import psutil
-            p = process.lower()
+            p = process.lower().removeprefix("win:")
             return any((x.info.get("name") or "").lower() == p for x in psutil.process_iter(["name"]))
         except Exception:
             return False
@@ -168,6 +168,12 @@ class Executor:
         """A polite close (WM_CLOSE via taskkill without /F): the app may
         still ask to save. Never a kill."""
         try:
+            if process.lower().startswith("win:"):
+                # an app found by its window (a Store app): close ITS main window -- never taskkill by image name, which would also reach
+                # another program of the same name (Claude Code's own claude.exe)
+                import ctypes
+                hwnd = self._main_hwnd(process)
+                return bool(hwnd and ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0))         # WM_CLOSE: the app may still ask to save
             if sys.platform.startswith("win"):
                 r = subprocess.run(["taskkill", "/IM", process], capture_output=True, timeout=10)
                 return r.returncode == 0
@@ -182,34 +188,40 @@ class Executor:
             logger.exception("Could not close %s", process)
             return False
 
-    def focus(self, process: str) -> bool:
+    def _main_hwnd(self, process: str):
+        """The main window of a program (not a tool window or a pop-up, the biggest), or None. `process` may carry a 'win:' prefix."""
         if not sys.platform.startswith("win"):
-            return False
+            return None
+        import ctypes
+        import ctypes.wintypes as wt
+        import psutil
+        name = process.lower().removeprefix("win:")
+        pids = {x.pid for x in psutil.process_iter(["name"]) if (x.info.get("name") or "").lower() == name}
+        if not pids:
+            return None
+        user32 = ctypes.windll.user32
+        cands = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+        def cb(hwnd, _l):
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+                r = wt.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(r))
+                cands.append({"hwnd": hwnd, "area": max(0, r.right - r.left) * max(0, r.bottom - r.top),
+                              "tool": bool(user32.GetWindowLongW(hwnd, -20) & 0x80), "owned": bool(user32.GetWindow(hwnd, 4))})
+            return True
+        user32.EnumWindows(cb, 0)
+        return pick_window(cands)
+
+    def focus(self, process: str) -> bool:
         try:
             import ctypes
-            import ctypes.wintypes as wt
-            import psutil
-            pids = {x.pid for x in psutil.process_iter(["name"])
-                    if (x.info.get("name") or "").lower() == process.lower()}
-            if not pids:
-                return False
-            user32 = ctypes.windll.user32
-            cands = []
-
-            @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
-            def cb(hwnd, _l):
-                pid = wt.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                if pid.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
-                    r = wt.RECT()
-                    user32.GetWindowRect(hwnd, ctypes.byref(r))
-                    cands.append({"hwnd": hwnd, "area": max(0, r.right - r.left) * max(0, r.bottom - r.top),
-                                  "tool": bool(user32.GetWindowLongW(hwnd, -20) & 0x80), "owned": bool(user32.GetWindow(hwnd, 4))})
-                return True
-            user32.EnumWindows(cb, 0)
-            hwnd = pick_window(cands)
+            hwnd = self._main_hwnd(process)
             if hwnd is None:
                 return False
+            user32 = ctypes.windll.user32
             user32.ShowWindow(hwnd, 9)            # SW_RESTORE
             return self._bring_front(user32, ctypes, hwnd)
         except Exception:
@@ -254,6 +266,7 @@ class Desktop:
         self._pending: Optional[Tuple[str, str, float]] = None   # (name, process, asked at)
         self.on_act: Optional[Callable[[str, Callable[[], None]], None]] = None   # told of each open/close with the way back (the runtime's "undo that")
         self.stats = {"opened": 0, "closed": 0, "switched": 0, "routines": 0, "failed": 0, "unseen": 0}
+        self.extra: Optional[Callable[[str], Optional[Tuple[str, str, str]]]] = None     # apps.Registry.lookup: installed / open apps the built-in list does not have
         self.used: Dict[str, int] = {}                      # app name -> how many times it was asked for (the recogniser leans towards the ones you use)
         self.apps: Dict[str, Tuple[str, str]] = dict(APPS)
         for name, v in self.cfg.apps.items():
@@ -301,6 +314,14 @@ class Desktop:
             self.used[n] = self.used.get(n, 0) + 1
             t, p = self.apps[n]
             return name.strip(" .!?"), t, p
+        if self.extra is not None and len(n) >= 3 and not re.match(r"^(?:the|a|an|my|it|that|this|some|something|up|me|files?|notes?|tab|window|next|previous|back|desktop)\b", n):
+            try:
+                got = self.extra(name)
+            except Exception:
+                got = None
+            if got is not None:
+                self.used[_norm(got[0])] = self.used.get(_norm(got[0]), 0) + 1
+                return got
         return None
 
     def _routine(self, name: str) -> Optional[Dict[str, Any]]:
