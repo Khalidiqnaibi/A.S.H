@@ -42,6 +42,21 @@ def is_episode_like(text: str) -> bool:
     return len(words) >= 3 and digits >= 2 and digits / len(words) >= 0.3
 
 
+_REQUEST = re.compile(
+    r"^\W*(?:(?:hey\s+)?ash\b[,\s]*)?(?:(?:ok(?:ay)?|so|and|please|now)\b[,\s]*)*"
+    r"(?:(?:can|could|would|will|do|does|did|are|is|have|how|what|what's|whats|who|where|when|why|which)\b[^.]{0,80}\b(?:you|your|ash|i|me|my)\b|"
+    r"(?:open|close|play|pause|stop|show|tell|switch|look|find|search|learn|teach|remember|remind|set|turn|check|clean|undo|run|call|try|test|make|give|use|go|take|read|say|list|forget|mute|unmute)\b)", re.I)
+
+
+def is_request_like(text: str) -> bool:
+    """A question or an order said to ASH ("What do you see?", "open chrome", "how to teach you a concept"): an interaction, never a kind of thing, so it is not even a candidate.
+    A phrase that names something ("Linux pipes", "the lease", "Photoshop") is not one."""
+    t = str(text or "").strip()
+    if not t:
+        return False
+    return bool(_REQUEST.match(t)) or (t.endswith("?") and bool(re.search(r"\b(?:you|your)\b", t, re.I)))
+
+
 @dataclass
 class Candidate:
     vec: np.ndarray
