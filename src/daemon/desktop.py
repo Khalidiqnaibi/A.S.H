@@ -289,6 +289,17 @@ class Desktop:
         return found[0] if len(found) == 1 else None
 
     def _fuzzy_candidates(self, n: str) -> List[str]:
+        if " " in n and 2 <= len(n.split()) <= 3:
+            # 28 Nov: the microphone split one name into two words: "which took this cord" for "switch to discord". The words run together, compared with the
+            # apps it knows -- and the ending must agree, so "chrome tabs" is not "chrome".
+            joined = n.replace(" ", "")
+            found = set()
+            for key in self.apps:
+                if " " in key or len(key) < 5 or abs(len(key) - len(joined)) > 3:
+                    continue
+                if joined[-4:] == key[-4:] and SequenceMatcher(None, joined, key).ratio() >= 0.78:
+                    found.add(key)
+            return sorted(found)
         if " " in n or len(n) < 4:
             return []
         sk = self._skeleton(n)
@@ -308,12 +319,13 @@ class Desktop:
 
     def _app(self, name: str) -> Optional[Tuple[str, str, str]]:
         n = _norm(name)
+        heard = n
         if n not in self.apps:
             n = self._fuzzy_app(n) or n
         if n in self.apps:
             self.used[n] = self.used.get(n, 0) + 1
             t, p = self.apps[n]
-            return name.strip(" .!?"), t, p
+            return (n.title() if n != heard else name.strip(" .!?")), t, p      # a misheard name is answered with the real one ("Opening Discord", not "Opening this cord")
         if self.extra is not None and len(n) >= 3 and not re.match(r"^(?:the|a|an|my|it|that|this|some|something|up|me|files?|notes?|tab|window|next|previous|back|desktop)\b", n):
             try:
                 got = self.extra(name)
