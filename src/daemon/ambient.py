@@ -3429,6 +3429,30 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
         return True
 
+    def _selftest_request(self, ev, now: float) -> bool:
+        """'Test yourself' (selftest.py): the repository's quick checks, run beside the loop in another process with fakes for everything and a temporary memory; what passed and what didn't."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import selftest
+        if not selftest.asks(str(getattr(ev, "text", "") or "")):
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if not os.path.exists(os.path.join(root, "tests", "run_all.py")):
+            return say("The checks aren't installed next to me, so I can't test myself here.")
+        try:
+            if float(self._memory_percent()) >= 85.0:
+                return say("Memory is too full to run my checks now -- ask me again when it's quieter.")
+        except Exception:
+            pass
+        import subprocess
+        runner = getattr(self, "_selftest_runner", subprocess.run)
+        ack = self.jobs.start("checking myself", lambda: selftest.run(root, runner), selftest.say, ack="Checking myself with fakes -- nothing real is touched. About two minutes.")
+        return say(ack) if ack else True
+
     def _capability_request(self, ev, now: float) -> bool:
         """'Can you learn new things?', 'how do I teach you a concept?', 'can you chain commands?' -- a question about what ASH can do, answered from capabilities.py, never the model's guess."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -7373,6 +7397,8 @@ class AmbientRuntime:
         if self._selfknow_request(ev, now):
             return True
         if self._should_have_been_request(ev, now):
+            return True
+        if self._selftest_request(ev, now):
             return True
         if self._capability_request(ev, now):
             return True
