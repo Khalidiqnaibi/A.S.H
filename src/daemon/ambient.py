@@ -1192,6 +1192,14 @@ class AmbientRuntime:
         except Exception:
             logger.debug("vocabulary from Bluetooth failed", exc_info=True)
         try:
+            # what it was taught from the web ("Linux pipes" was heard as something else) and the program in front now (said next: "close it", "switch back")
+            learned = [re.sub(r"[^A-Za-z0-9 +#.-]", "", k)[:24] for k in list(getattr(self._learn_store(), "items", {}) or {})[-3:]]
+            aw = self.periphery.sensors.get("active_window") if getattr(self, "periphery", None) is not None else None
+            front = re.sub(r"\.exe$", "", str(getattr(aw, "last_process", "") or ""), flags=re.I)
+            groups.append([w for w in learned + ([front.title()] if front and front.lower() not in ("python", "pythonw") else []) if w.strip()])
+        except Exception:
+            logger.debug("vocabulary from learning failed", exc_info=True)
+        try:
             groups.append(list(self.misheard.words()))        # what they said they meant, when it was misheard
         except Exception:
             logger.debug("vocabulary from corrections failed", exc_info=True)
