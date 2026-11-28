@@ -80,6 +80,7 @@ def i2b_switch():
     check("'switch to Claude desktop' and a misheard 'calude' find the same app", inv.hear("switch to calude", switch=lambda hit: True) == "Switching to Claude.")
     check("not open: says so and how to open it", inv.hear("switch to claude", switch=lambda hit: None) == "Claude isn't open. Say “open Claude” and I will.")
     check("open but Windows won't bring it: said, not claimed", "wouldn't bring it forward" in inv.hear("switch to claude", switch=lambda hit: False))
+    check("'switch to cloud' (how it sounds) finds Claude -- the Store app was out of reach of the sound match", inv.hear("switch to cloud", switch=lambda hit: True) == "Switching to Claude.", str(inv.hear("switch to cloud", switch=lambda hit: True)))
     check("an app the desktop rules know is theirs", inv.hear("switch to claude", known_app=lambda n: True, switch=lambda hit: True) is None)
     check("not an installed thing: left alone", inv.hear("switch to the other tab", switch=lambda hit: True) is None and inv.hear("switch to zxqv", switch=lambda hit: True) is None)
     import tst_desktop as td
