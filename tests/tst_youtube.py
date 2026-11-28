@@ -1,0 +1,101 @@
+"""
+tst_youtube.py -- "learn from this video": the video's captions (or, when YouTube withholds them, its title and description) read, summarised and kept as something learned.
+
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_youtube.py
+"""
+
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+
+import tst_wondering as tw  # noqa: E402
+from src.daemon import youtube as y  # noqa: E402
+from src.daemon import pipeline as pl  # noqa: E402
+
+check = tw.check
+
+PAGE = ('<title>Lecture 5 - NoSQL document stores - YouTube</title><script>var x={"videoDetails":{"title":"Lecture 5 - NoSQL document stores","author":"CS Dept",'
+        '"shortDescription":"Why document stores exist.\\nCovers JSON documents, indexes and sharding.","keywords":["nosql","mongodb"]},'
+        '"captionTracks":[{"baseUrl":"https://www.youtube.com/api/timedtext?v=abcdefghijk\\u0026lang=de","languageCode":"de","kind":"asr"},'
+        '{"baseUrl":"https://www.youtube.com/api/timedtext?v=abcdefghijk\\u0026lang=en","languageCode":"en"}],"audioTracks":[]};</script>')
+XML = '<transcript><text start="0">A document store keeps JSON documents.</text><text start="3">Indexes make queries fast &amp;amp; cheap.</text></transcript>'
+URL = "https://www.youtube.com/watch?v=abcdefghijk&t=30"
+
+
+def y1_unit():
+    print("\n=== Y1. The page and its captions ===")
+    check("the id, from the usual shapes", y.video_id(URL) == "abcdefghijk" and y.video_id("https://youtu.be/abcdefghijk") == "abcdefghijk" and y.video_id("https://example.com/watch?v=abc") is None)
+    check("the English, human track is chosen over an automatic one in another language", y._track_url(PAGE) == "https://www.youtube.com/api/timedtext?v=abcdefghijk&lang=en", str(y._track_url(PAGE)))
+    check("timed text becomes plain text", y.parse_captions(XML) == "A document store keeps JSON documents. Indexes make queries fast & cheap.")
+    d = y.details(PAGE)
+    check("title, author, description and tags come from the page's own data", d["title"] == "Lecture 5 - NoSQL document stores" and d["author"] == "CS Dept" and "JSON documents" in d["description"] and d["keywords"] == ["nosql", "mongodb"], str(d))
+    seen = []
+
+    def fetch(u, why):
+        seen.append(why)
+        return XML if "timedtext" in u else PAGE
+    got = y.learnable(URL, fetch)
+    check("with captions: they are the text, said to be captions", got["source"] == "captions" and got["text"].startswith("A document store") and got["title"].startswith("Lecture 5"), str(got))
+    check("each request has a plain reason (it goes on the record)", seen == ["the video's page", "the video's caption file"], str(seen))
+
+    def withheld(u, why):
+        if "timedtext" in u:
+            raise OSError("empty")
+        return PAGE
+    got = y.learnable(URL, withheld)
+    check("captions withheld: the title, description and tags, said to be that", got["source"] == "description" and "JSON documents" in got["text"] and "Tags: nosql, mongodb" in got["text"], str(got))
+    check("not a video: nothing", y.learnable("https://example.com", fetch) == {"title": "", "text": "", "source": ""})
+
+
+def y2_pipe():
+    print("\n=== Y2. As a pipe ===")
+    check("'learn from this video' stands for a pipe", pl.learn_this("learn from this video") == "read the video, summarize it, learn from it" and pl.learn_this("Ash, learn from this page.") == "read the page, summarize it, learn from it"
+          and pl.learn_this("learn how to open discord") is None)
+    p = pl.parse("read the video, summarize it, learn from it")
+    check("three stages: read the video | summarize | learn", p and [s.name for s in p["parallel"][0]] == ["read_video", "summarize", "learn"] and pl.check_types(p["parallel"][0]) is None and not pl.needs_yes(p["parallel"]), str(p))
+
+    class Fake(pl.Ctx):
+        def __init__(self, text="A document store keeps JSON documents. Indexes make queries fast. Sharding splits data across machines. Many more words follow to be long enough to summarise properly here."):
+            self.text, self.kept = text, []
+
+        def read_video(self):
+            return self.text
+
+        def learn(self, text):
+            self.kept.append(text)
+            return "I learned it. Is that right?"
+    ctx = Fake()
+    r = pl.Run(1, "x", p["parallel"][0])
+    out = pl.run_stages(ctx, r, pause=lambda s: None)
+    check("the pipe reads, summarises, keeps -- and says what it kept", out == "I learned it. Is that right?" and len(ctx.kept) == 1 and "document store" in ctx.kept[0] and r.state == "done", f"{out} {ctx.kept}")
+    out = pl.run_stages(Fake(""), pl.Run(2, "x", pl.parse("read the video, summarize it, learn from it")["parallel"][0]), pause=lambda s: None)
+    check("no video / offline: stopped at the stage, named", out.startswith("Stopped at stage 1 (read the video)") and "online" in out, out)
+
+
+def y3_runtime():
+    print("\n=== Y3. On the runtime ===")
+    import tst_effects as te
+    h = te.rig()
+    rt = getattr(h, "rt", h)
+
+    class Fake(pl.Ctx):
+        def read_video(self):
+            return "Document stores keep JSON documents. Indexes make queries fast. Sharding splits data across machines and many more words follow here."
+
+        def learn(self, text):
+            return "I learned “Lecture 5” from the video's captions: " + text[:40] + "... Is that right?"
+    rt._pipeline_ctx = lambda: Fake()
+    n = len(rt.ash.calls)
+    h.say("learn from this video", source="console")
+    check("said to ASH: read, summarised, kept, no model", h.out[-1].startswith("I learned “Lecture 5” from the video's captions") and len(rt.ash.calls) == n, h.out[-1])
+
+
+if __name__ == "__main__":
+    y1_unit()
+    y2_pipe()
+    y3_runtime()
+    print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
+    sys.exit(0 if tw.OK else 1)

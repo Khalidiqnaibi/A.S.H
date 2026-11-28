@@ -3601,6 +3601,40 @@ class AmbientRuntime:
                 cb = me.clipboard
                 return bool(cb is not None and cb.copy(text))
 
+            def _front_url(self):
+                bt = me.periphery.sensors.get("browser_tabs") if getattr(me, "periphery", None) is not None else None
+                return str(getattr(bt, "front_url", "") or "")
+
+            def read_video(self):
+                """The words of the video in front -- its captions when YouTube gives them, else its title, description and tags (youtube.py) -- online only, through net.py."""
+                from . import youtube
+                url = self._front_url()
+                if not url or not youtube.is_video(url) or not net_mod.online():
+                    return ""
+
+                def fetch(u, why):
+                    r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+                    if not r.ok:
+                        raise OSError(r.status)
+                    return r.text
+                got = youtube.learnable(url, fetch)
+                me._last_video = got
+                return got.get("text", "")
+
+            def learn(self, text):
+                """Keep what was read as something learned (learnweb's store), say where it came from, and ask 'is that right?' -- a no forgets it."""
+                from . import learnweb
+                vid = getattr(me, "_last_video", None) or {}
+                title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (vid.get("title") or me._front_title() or "").strip())[:60]
+                if not title or not (text or "").strip():
+                    return ""
+                src = {"captions": "the video's captions", "description": "the video's title and description (its captions weren't available)"}.get(vid.get("source", ""), "the page")
+                st = me._learn_store()
+                learnweb._save(st, title, " ".join(text.split())[:300], src, lambda l: me._skills_obj().teach(l, source="learned"))
+                st.save()
+                me._learn_pending = ([title], me.clock())
+                return f"I learned “{title}” from {src}: {' '.join(text.split())[:150]}... Is that right?"
+
             def act(self, text):
                 """One command for the computer, through the same rules as when it is said alone (desktop, control, media) -- without the plan's automatic
                 'yes': a command that asks first (Delete, close a window) stops the pipe with its question."""
@@ -3670,6 +3704,9 @@ class AmbientRuntime:
         k = pipeline.parse_run(text, named)
         if k is not None:
             text = named.items[k]
+        stands_for = pipeline.learn_this(text)
+        if stands_for and self._meant_for_ash(ev):
+            text = stands_for                                  # "learn from this video" is a pipe: read it | summarize | learn
         p = pipeline.parse(text)
         if p is None:
             return False
