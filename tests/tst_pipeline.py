@@ -198,6 +198,34 @@ def main():
           and [st.name for st in pl.parse("open chrome and remind me in ten minutes to call mom")["parallel"][0]] == ["act", "act"])
     check("timers, the weather and a photo are action stages too", [st.name for st in pl.parse("set a timer for 5 minutes and open spotify")["parallel"][0]] == ["act", "act"]
           and pl.parse("what's the weather and open chrome") is not None and pl.parse("take a photo and open photos") is not None)
+    print("\n=== P11. ASH's own tools as stages: the calculator and its read-only answers ===")
+    names = lambda t: [st.name for g in pl.parse(t)["parallel"] for st in g]
+    check("a sum is a stage, and 'that' is what the stage before gave", names("what is 12 times 7 then double that") == ["calc", "calc"], str(names("what is 12 times 7 then double that")))
+    out, r = run("what is 12 times 7 then double that", Fake())
+    check("12 x 7 doubled is 168", out == "168" and r.state == "done", out)
+    out, r = run("what is 15 percent of 240, then multiply that by 3", Fake())
+    check("a sum on a sum, with the calculator ASH already has", out == "108", out)
+    out, r = run("what is 5 plus 5 and then save that as a note", Fake())
+    check("and a sum can feed a note", out == "Kept as a note.", out)
+
+    class Asks(Fake):
+        def ask(self, text):
+            return {"what model are you running": "I'm thinking with mistral.", "what's my specs": "16 GB of memory."}.get(text, "")
+    pl.ASK_HOOK = lambda c: c if c in ("what model are you running", "what's my specs") else None
+    out, r = run("what model are you running and what's my specs", Asks())
+    check("two of its own answers, one after the other, both said", names("what model are you running and what's my specs") == ["ask", "ask"] and r.state == "done" and "16 GB" in out and "mistral" in out, out)
+    out, r = run("what model are you running, then save that as a note", Asks())
+    check("an answer of its own can be kept as a note", out == "Kept as a note." and r.state == "done", out)
+    pl.ASK_HOOK = None
+    check("without a reader nothing is guessed", pl.parse("what model are you running and what's my specs") is None)
+    print("\n=== P12. In the runtime: the real rules answer, and the model is not asked ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    used, said = rt.say("what is 6 times 7 then double that")
+    check("a sum chain is answered", not used and said and "84" in said[-1], f"{used} {said}")
+    rt = tm.rig()
+    used, said = rt.say("what model are you running and what are my specs")
+    check("its model, then the machine, no language model", not used and said and ("GB" in said[-1] or "memory" in said[-1].lower() or "processor" in said[-1].lower()), f"{used} {said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

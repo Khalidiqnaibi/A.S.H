@@ -140,7 +140,59 @@ def match_stage(clause: str) -> Optional[Stage]:
     if is_action(c):
         arg = _LEAD.sub("", c).strip(" .,!?")
         return Stage("act", NONE, NONE, False, arg, arg)
+    sum_ = _calc_of(c)
+    if sum_ is not None:
+        expr, on_prev = sum_
+        return Stage("calc", TEXT if on_prev else NONE, TEXT, False, expr, "work it out" if on_prev else f"work out {_LEAD.sub('', c).strip(' .,!?')}")
+    asked = ASK_HOOK(c) if ASK_HOOK is not None else None
+    if asked:
+        return Stage("ask", NONE, TEXT, False, asked, f"ask myself: {_LEAD.sub('', c).strip(' .,!?')}")
     return None
+
+
+# ---------------------------------------------------------------------------------------------------------------------------- tools ASH already has, as stages
+ASK_HOOK: Optional[Callable[[str], Optional[str]]] = None       # set by the runtime: the clause (or the plain phrase it means) when one of ASH's own read-only answers takes it -- status, model, hardware, specs, memory, what it can do
+_PREV = "987654321"                                             # stands for "that" (the number the stage before gave) while the sentence is turned into a sum
+_ON_PREV = re.compile(r"\b(?:that|it|the\s+(?:result|answer|number|total))\b", re.I)
+_SHORT = [(re.compile(r"^\W*(?:and\s+|then\s+)?(?:double|twice)\s+(?:that|it)\W*$", re.I), f"{_PREV} * 2"), (re.compile(r"^\W*(?:and\s+|then\s+)?triple\s+(?:that|it)\W*$", re.I), f"{_PREV} * 3"),
+          (re.compile(r"^\W*(?:and\s+|then\s+)?(?:halve|half)\s+(?:that|it)\W*$", re.I), f"{_PREV} / 2"), (re.compile(r"^\W*(?:and\s+|then\s+)?(?:square)\s+(?:that|it)\W*$", re.I), f"{_PREV} ** 2")]
+
+
+def _calc_of(clause: str) -> Optional[Tuple[str, bool]]:
+    """A sum, with ASH's own calculator (tools/lesstools.py): "what is 12 times 7" -> (expression, False); "multiply that by 3", "double it", "that plus 5" -> a sum on what the stage before gave -> (expression, True)."""
+    c = _LEAD.sub("", (clause or "").strip()).strip(" .,!?")
+    if not c or len(c) > 80:
+        return None
+    try:
+        from tools import lesstools
+    except Exception:
+        return None
+    for rx, expr in _SHORT:
+        if rx.match(clause or ""):
+            return expr, True
+    try:
+        if _ON_PREV.search(c):
+            expr = lesstools.to_expression(_ON_PREV.sub(_PREV, re.sub(r"^(?:and\s+|then\s+)?(?:calculate|work\s+out|compute)\s+", "", c, flags=re.I)))
+            return (expr, True) if _PREV in expr else None
+        if lesstools.looks_like_arithmetic(c):
+            return lesstools.to_expression(c), False
+    except Exception:
+        return None
+    return None
+
+
+def run_calc(expr: str, prev: Any) -> str:
+    """The sum worked out by the calculator; "that" is the first number in what the stage before gave. "" when it cannot be."""
+    from tools import lesstools
+    if _PREV in expr:
+        nums = re.findall(r"-?\d+(?:\.\d+)?", str(prev or ""))
+        if not nums:
+            return ""
+        expr = expr.replace(_PREV, nums[0])
+    try:
+        return str(lesstools.safe_calc(expr))
+    except Exception:
+        return ""
 
 
 def _say(name: str, arg: str) -> str:
@@ -165,7 +217,7 @@ def parse(text: str) -> Optional[Dict[str, Any]]:
             st = match_stage(p)
             if st is not None:
                 stages.append(st)
-            elif stages and stages[-1].arg and stages[-1].name != "act":
+            elif stages and stages[-1].arg and stages[-1].name not in ("act", "calc", "ask"):
                 # a fragment that is not a stage: part of the previous argument ("pygame and sprites" split at "and")
                 stages[-1].arg = (stages[-1].arg + " " + p).strip()
                 stages[-1].say = _say(stages[-1].name, stages[-1].arg)
@@ -256,7 +308,8 @@ class Ctx:
     def copy(self, text: str) -> bool: ...
     def read_video(self) -> str: ...                # the words (or the description) of the video in front
     def learn(self, text: str) -> str: ...          # keeps it as something learned; what to say
-    def act(self, text: str) -> str: ...            # one command for the computer, by the same rules as when said alone; may raise Pause (it asked first)
+    def ask(self, text: str) -> str: ...            # one of ASH's own read-only answers (its model, its hardware, its memory, what it can do), as the words it would say
+    def act(self, text: str) -> str: ...          # one command for the computer, by the same rules as when said alone; may raise Pause (it asked first)
 
 
 class Pause(Exception):
@@ -282,6 +335,7 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
     kind = NONE
     last_say = ""
     acts: List[str] = []
+    asked: List[str] = []
     for i, st in enumerate(run.stages):
         if run.cancel.is_set():
             run.state = "cancelled"
@@ -350,6 +404,17 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 kind, last_say = NONE, "Copied."
             elif n == "say":
                 last_say = str(val)[:320]
+            elif n == "calc":
+                got = run_calc(st.arg, val)
+                if not got:
+                    return _fail(run, i, st, "I couldn't work that out")
+                val, kind = got, TEXT
+            elif n == "ask":
+                got = ctx.ask(st.arg)
+                if not got:
+                    return _fail(run, i, st, "I had no answer for that")
+                val, kind = got, TEXT
+                asked.append(got)
             elif n == "act":
                 said = ctx.act(st.arg)
                 if not said:
@@ -364,6 +429,8 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
             return _fail(run, i, st, f"{type(e).__name__}")
     run.state = "done"
     run.value = val
+    if len(asked) > 1 and run.stages[-1].name == "ask":
+        return " ".join(asked)[:600]                   # several questions to itself, nothing consuming them: every answer
     if acts and not last_say and not (isinstance(val, str) and val):
         return " ".join(acts)
     if last_say:
