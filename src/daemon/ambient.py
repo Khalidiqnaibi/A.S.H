@@ -7364,6 +7364,8 @@ class AmbientRuntime:
             return True
         if self._selfknow_request(ev, now):
             return True
+        if self._should_have_been_request(ev, now):
+            return True
         if self._capability_request(ev, now):
             return True
         if self._about_my_code_request(ev, now):
@@ -7654,6 +7656,45 @@ class AmbientRuntime:
             self.stats["loose_spelled"] = self.stats.get("loose_spelled", 0) + 1
         return False
 
+    def _nearest_feature(self, text: str) -> Dict[str, Any]:
+        """Which feature a line was closest to, by the sentence encoder -- written beside the lines that reached the model, so the next wording to teach is on record."""
+        try:
+            from . import meaning
+            ch = self.chooser("meaning", meaning.make_seeds(), accept=0.5, margin=0.04)
+            if ch is None or not getattr(ch, "ready", False):
+                return {}
+            v = ch.classify(text)
+            ranked = sorted(((k, sc) for k, sc in v.scores.items() if k != "none"), key=lambda kv: -kv[1])
+            return {"near": ranked[0][0], "near_score": ranked[0][1]} if ranked else {}
+        except Exception:
+            return {}
+
+    _SHOULD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:that|this|it|what\s+i\s+(?:said|asked))\s+should\s+have\s+(?:been|meant|gone\s+to|triggered)\s+(?:the\s+)?[“\"']?(?P<x>.{3,80}?)[”\"']?\W*$", re.I)
+
+    def _should_have_been_request(self, ev, now: float) -> bool:
+        """'That should have been what's using my memory': the line ASH last sent to the language model is taught as that feature (the meaning chooser keeps it), and
+        the feature runs now. The next time the same kind of wording is a rule, not a model call."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        m = self._SHOULD.match(str(getattr(ev, "text", "") or "").strip())
+        if not m:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        last = getattr(self, "_last_model_prompt", None)
+        if not last or now - last[1] > 600.0:
+            return say("I haven't sent anything to the language model just now, so there's nothing to correct.")
+        route = self._meaning_route(m.group("x"))
+        if route is None:
+            return say("I can't tell which of my features that is. Say it the way I'd know it, like “what's using my memory”, and I'll learn the wording.")
+        self._teach_meaning(last[0], route.label)
+        self.stats["should_have_taught"] = self.stats.get("should_have_taught", 0) + 1
+        if self._rules(self._as_said(ev, route.phrase, "taught"), now):
+            return True
+        return say(f"Got it -- “{last[0][:50]}” is {route.phrase} from now on.")
+
     def _meaning_route(self, text: str):
         """The feature `text` means, by the sentence encoder (meaning.py); None with no encoder, or when it is not clear."""
         try:
@@ -7909,7 +7950,7 @@ class AmbientRuntime:
                     from .unrouted import reason_of
                     if pathway in ("slow", "escalated"):
                         self.unrouted.model_turn(prompt, reason_of(response), time.time() - t_model, bool(self._last_tool_used),
-                                                 guest=bool(meta.get("guest")), note=self._slow_note(cold))
+                                                 guest=bool(meta.get("guest")), note=self._slow_note(cold), **self._nearest_feature(prompt))
                     else:
                         self.unrouted.answered_elsewhere()
                 if to_ash:
