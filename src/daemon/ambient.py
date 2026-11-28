@@ -81,7 +81,11 @@ from .play import Bored, DailyTrivia, IdleRiddle, Play, Story
 from .media import Media, MediaConfig
 from .control import Control, ControlConfig
 from .inventory import Inventory
+from .apps import Registry
 from . import digest as digest_mod
+from . import net as net_mod
+from . import watching as watching_mod
+from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
 from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop
 from .tasks import Tasks
@@ -337,6 +341,8 @@ class AmbientConfig:
     feelings: bool = False
     feelings_path: Optional[str] = None
     repair: bool = True                          # frustration changes the behaviour (repair.py)
+    network_cache_path: Optional[str] = None     # state/net_cache.json: a search or a requirements page asked twice in a day is sent once (net.cached)
+    network_path: Optional[str] = None           # state/network.jsonl: every request that left this computer (net.py)
     inventory_path: Optional[str] = None         # state/apps.json: the installed apps and games, read once a day (inventory.py)
     repair_path: Optional[str] = None            # where the lines that led to it are kept (state/failures.jsonl)
     # BMO-style play: jokes, made-up songs, inside jokes remembered from what made you laugh (fun.py).
@@ -688,6 +694,9 @@ class AmbientRuntime:
         if self.cfg.media:
             self.media = Media(MediaConfig.from_dict(self.cfg.media_cfg),
                                episodic=getattr(self.ash, "episodic_memory", None), clock=lambda: self.clock())
+        if self.cfg.network_path:
+            net_mod.configure(log_path=self.cfg.network_path, cache_path=self.cfg.network_cache_path)
+        self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.
         self.control: Optional[Control] = None
@@ -922,6 +931,12 @@ class AmbientRuntime:
             self.desktop = Desktop(DesktopConfig.from_dict(self.cfg.desktop_cfg),
                                    knowledge=(self.wonder.kb if self.wonder else None),
                                    clock=lambda: self.clock(), verify_s=float((self.cfg.desktop_cfg or {}).get("verify_s", 2.0)))
+        if self.desktop is not None and self.inventory is not None:
+            # one answer to "which app" for open / switch / close: installed apps (Store, Steam, Start menu), open windows and what was taught (apps.py)
+            ex = self.desktop.ex
+            self.registry = Registry(self.inventory, windows=lambda: ex.windows() if hasattr(ex, "windows") else [],
+                                     habits=lambda: __import__("src.daemon.remember", fromlist=["habits"]).habits(self.wonder.kb) if self.wonder is not None else [])
+            self.desktop.extra = self.registry.lookup
         self.stats["wonders_asked"] = 0
         self.stats["corrections"] = 0
         self._last_turn: Optional[Dict[str, Any]] = None     # what ASH last answered, and as what
@@ -1163,7 +1178,10 @@ class AmbientRuntime:
             logger.debug("vocabulary from entities failed", exc_info=True)
         groups.append(ents)
         try:
-            groups.append([n.title() for n in list(self.desktop.apps)[:60] if len(n) > 3][:5] if self.desktop is not None else [])
+            # the apps you actually ask for come first ("Discord" was heard as "Indiscone", "Opera" as "Obra"); then the first of the list
+            top = [n.title() for n in self.desktop.top_apps(4)] if self.desktop is not None else []
+            rest = [n.title() for n in list(self.desktop.apps)[:60] if len(n) > 3 and n.title() not in top] if self.desktop is not None else []
+            groups.append((top + rest)[:5])
         except Exception:
             logger.debug("vocabulary from apps failed", exc_info=True)
         groups.append([c["name"] for c in self.timetable.classes[:4]] if self.timetable is not None else [])
@@ -1591,7 +1609,9 @@ class AmbientRuntime:
         if not text:
             return
         try:
-            apology = r.hear(text, now)
+            started = float(getattr(self, "_think_started", 0.0) or 0.0)
+            slow = (time.time() - started) if (started and self._thinking) else 0.0     # how long the answer being cancelled had been running
+            apology = r.hear(text, now, slow_s=slow)
             self.brain.repair_note = r.note(now)
             self._repair_face(r.active(now))
             if apology:
@@ -2760,6 +2780,46 @@ class AmbientRuntime:
             logger.debug("journal read failed", exc_info=True)
         return out
 
+    def _old_name_request(self, ev, now: float) -> bool:
+        """"Who is Immortal?" when Immortal is the old name on most of the memory: the merge is offered (selfcare.merge_offer), before the notes or a
+        lookup answer it with whatever loosely matches."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 60:
+            return False
+        try:
+            from . import selfcare as sc
+            eps = list(getattr(getattr(getattr(self.ash, "episodic_memory", None), "store", None), "episodes", {}).values())
+            offer = sc.merge_offer(text, eps, str(getattr(self.ash, "user", "") or ""), getattr(self.ash, "user_aliases", None) or ())
+        except Exception:
+            return False
+        if not offer:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": offer, "outcome": "desktop"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
+    def _old_name_request(self, ev, now: float) -> bool:
+        """"Who is Immortal?" when Immortal is the old name on most of the memory: the merge is offered (selfcare.merge_offer), before the notes or a
+        lookup answer it with whatever loosely matches."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 60:
+            return False
+        try:
+            from . import selfcare as sc
+            eps = list(getattr(getattr(getattr(self.ash, "episodic_memory", None), "store", None), "episodes", {}).values())
+            offer = sc.merge_offer(text, eps, str(getattr(self.ash, "user", "") or ""), getattr(self.ash, "user_aliases", None) or ())
+        except Exception:
+            return False
+        if not offer:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": offer, "outcome": "desktop"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
     def _selfcare_request(self, ev, now: float) -> bool:
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
@@ -2771,6 +2831,13 @@ class AmbientRuntime:
         def say(line: str, outcome: str = "answer") -> bool:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": outcome})())
             return True
+        try:
+            eps = list(getattr(getattr(getattr(self.ash, "episodic_memory", None), "store", None), "episodes", {}).values())
+            offer = sc.merge_offer(text, eps, str(getattr(self.ash, "user", "") or ""), getattr(self.ash, "user_aliases", None) or ())
+        except Exception:
+            offer = None
+        if offer:
+            return say(offer)
         mg = sc.parse_merge(text)
         if mg is not None:
             user = str(getattr(self.ash, "user", "") or "")
@@ -3454,11 +3521,21 @@ class AmbientRuntime:
         problem = learnweb.parse(text)
         if problem is None:
             return False
-        out = learnweb.learn(problem, st, self._learn_fetch(), self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
-        if out["saved"]:
-            self._learn_pending = (list(out["saved"]), now)
-        self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
-        return say(learnweb.say(out))
+        fetch = self._learn_fetch()
+
+        def work():
+            return learnweb.learn(problem, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
+
+        def done(out):
+            if out["saved"]:
+                self._learn_pending = (list(out["saved"]), self.clock())
+            self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
+            return learnweb.say(out)
+        # Offline or private (no fetch) is instant; going to the web takes seconds, so it runs beside the loop (28 Nov: ASH heard nothing while it looked).
+        if fetch is None or not net_mod.online():
+            return say(done(work()))
+        ack = self.jobs.start("learning " + problem[:40], work, done, ack="Looking that up -- I'll tell you what I find.")
+        return say(ack) if ack else True
 
     def _hygiene_request(self, ev, now: float) -> bool:
         """'Check my memory' -- a read-only report of what is wrong in it; 'clean up my memory' -- says what it will do, and on a yes backs both files up and does it (hygiene.py)."""
@@ -3550,6 +3627,59 @@ class AmbientRuntime:
             def copy(self, text):
                 cb = me.clipboard
                 return bool(cb is not None and cb.copy(text))
+
+            def _front_url(self):
+                bt = me.periphery.sensors.get("browser_tabs") if getattr(me, "periphery", None) is not None else None
+                return str(getattr(bt, "front_url", "") or "")
+
+            def read_video(self):
+                """The words of the video in front -- its captions when YouTube gives them, else its title, description and tags (youtube.py) -- online only, through net.py."""
+                from . import youtube
+                url = self._front_url()
+                if not url or not youtube.is_video(url) or not net_mod.online():
+                    return ""
+
+                def fetch(u, why):
+                    r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+                    if not r.ok:
+                        raise OSError(r.status)
+                    return r.text
+                got = youtube.learnable(url, fetch)
+                me._last_video = got
+                return got.get("text", "")
+
+            def learn(self, text):
+                """Keep what was read as something learned (learnweb's store), say where it came from, and ask 'is that right?' -- a no forgets it."""
+                from . import learnweb
+                vid = getattr(me, "_last_video", None) or {}
+                title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (vid.get("title") or me._front_title() or "").strip())[:60]
+                if not title or not (text or "").strip():
+                    return ""
+                src = {"captions": "the video's captions", "description": "the video's title and description (its captions weren't available)"}.get(vid.get("source", ""), "the page")
+                st = me._learn_store()
+                learnweb._save(st, title, " ".join(text.split())[:300], src, lambda l: me._skills_obj().teach(l, source="learned"))
+                st.save()
+                me._learn_pending = ([title], me.clock())
+                return f"I learned “{title}” from {src}: {' '.join(text.split())[:150]}... Is that right?"
+
+            def act(self, text):
+                """One command for the computer, through the same rules as when it is said alone (desktop, control, media) -- without the plan's automatic
+                'yes': a command that asks first (Delete, close a window) stops the pipe with its question."""
+                from src.senses.base import Modality, SensorEvent
+                sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
+                me._capture = []
+                try:
+                    for name in ("_media_request", "_booth_request", "_control_request", "_desktop_request", "_reminder_request", "_weather_request"):
+                        if getattr(me, name)(sub, me.clock()):
+                            break
+                    said = " ".join(x for x in (me._capture or []) if x)
+                finally:
+                    me._capture = None
+                waiting = (getattr(getattr(me, "control", None), "waiting", False)
+                           or getattr(getattr(me, "desktop", None), "_pending", None) is not None)
+                if waiting:
+                    raise pipeline.Pause(said)
+                return said
         return Real()
 
     def _pipeline_request(self, ev, now: float) -> bool:
@@ -3578,6 +3708,10 @@ class AmbientRuntime:
             return say(runs.status())
         if pipeline.asks_stop(text) and runs.active():
             return say(runs.stop())
+        if jobs_status(text) and self.jobs.active():
+            return say(self.jobs.status())
+        if jobs_stop(text) and self.jobs.active():
+            return say(self.jobs.stop())
         named = self._named_pipes()
         if pipeline.asks_list(text):
             return say(("Saved pipes: " + ", ".join(named.items) + ".") if named.items else "No saved pipes yet -- run one, then say “call that <name>”.")
@@ -3597,9 +3731,21 @@ class AmbientRuntime:
         k = pipeline.parse_run(text, named)
         if k is not None:
             text = named.items[k]
+        stands_for = pipeline.learn_this(text)
+        if stands_for and self._meant_for_ash(ev):
+            text = stands_for                                  # "learn from this video" is a pipe: read it | summarize | learn
         p = pipeline.parse(text)
         if p is None:
             return False
+        if all(st.name == "act" for g in p["parallel"] for st in g):
+            # A run of the verbs the task planner knows (open, close, set a timer, remind ...) is a PLAN: it is read back and runs on a yes (tasks.py).
+            # Commands for the computer it does not know (switch to X and make it full screen, press space, scroll) just run, as a pipe.
+            try:
+                from . import tasks as tasks_mod
+                if getattr(self, "tasks", None) is not None and tasks_mod.split_steps(text):
+                    return False
+            except Exception:
+                logger.debug("task plan check failed", exc_info=True)
         for g in p["parallel"]:
             bad = pipeline.check_types(g)
             if bad:
@@ -4235,7 +4381,18 @@ class AmbientRuntime:
         try:
             from src.senses.mic import MicrophoneSensor
             text = MicrophoneSensor.strip_address(str(getattr(ev, "text", "") or "")) or str(getattr(ev, "text", "") or "")
-            say = inv.hear(text, known, now)
+            def switch(hit):
+                """True: brought forward; False: open but would not come; None: not open (its window is looked for by name and by program)."""
+                ex = getattr(d, "ex", None)
+                if ex is None or not hasattr(ex, "windows"):
+                    return None
+                want = re.sub(r"[^a-z0-9 ]", "", hit["name"].lower()).split()
+                for title, proc in ex.windows():
+                    stem = proc.rsplit(".", 1)[0]
+                    if any(w in re.sub(r"[^a-z0-9 ]", "", title.lower()).split() or w == stem for w in want if len(w) >= 4):
+                        return bool(ex.focus(proc))
+                return None
+            say = inv.hear(text, known, now, switch=switch)
         except Exception:
             logger.exception("Installed-apps lookup failed")
             return False
@@ -4243,6 +4400,16 @@ class AmbientRuntime:
             return False
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
+
+    def _sent_request(self, ev, now: float) -> bool:
+        """"What did you send out today?": from the record of every request that left this computer (net.py)."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        if not net_mod.asks_sent(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": net_mod.sent_say(net_mod.recent(self.cfg.network_path, now=time.time())), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": "what left this computer"}
         return True
 
     def _digest_request(self, ev, now: float) -> bool:
@@ -4255,6 +4422,53 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
 
+    def _front_url(self) -> str:
+        """The address of the tab in front, when the browser-tabs sensor has one ('' otherwise)."""
+        try:
+            bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
+            return str(getattr(bt, "front_url", "") or "")
+        except Exception:
+            return ""
+
+    def _watching_request(self, ev, now: float) -> bool:
+        """"What am I watching?", "who made this?", "save this video", "summarize this video" (watching.py): the pronouns for the page in front."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        kind = watching_mod.parse(text)
+        if kind is None:
+            return False
+        title, url = self._front_title(), self._front_url()
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "asked", "query": text[:80]}
+            return True
+        if not watching_mod.is_watchable(title, url):
+            return False                                        # "save this" / "who made this" about something that is not a video page: left to the rules that own them
+        if kind == "what":
+            return say(watching_mod.what_say(title, url))
+        if kind == "save":
+            if self.notes is None:
+                return False
+            shown = watching_mod.clean_title(title)
+            self.notes.keep_note(f"Video: {shown}" + (f" -- {url}" if url else ""))
+            return say(f"Saved “{shown}” to your notes.")
+        if kind == "who":
+            from urllib.parse import quote
+            if not url or not net_mod.online():
+                return say(watching_mod.who_say(None, title))
+            api = "https://www.youtube.com/oembed?format=json&url=" + quote(url, safe="")
+            ack = self.jobs.start("finding who made this", lambda: net_mod.get_json(api, "who made the video in front", 6.0),
+                                  lambda r: watching_mod.who_say(r if isinstance(r, dict) else None, title), ack="Checking...")
+            return say(ack) if ack else True
+        if kind == "gist":
+            from src.senses.base import Modality, SensorEvent
+            sub = SensorEvent(source=getattr(ev, "source", "console"), modality=Modality.TEXT, text="read the video, summarize it, tell me",
+                              addressed=True, salience=0.9, urgency=0.6)
+            return bool(self._pipeline_request(sub, now))
+        return False
+
     def _front_title(self) -> str:
         """The title of the window in front ('' when the window sensor is off or has nothing)."""
         try:
@@ -4265,13 +4479,13 @@ class AmbientRuntime:
             logger.debug("no window title", exc_info=True)
         return ""
 
-    def _control_request(self, ev, now: float) -> bool:
+    def _control_request(self, ev, now: float, dictating: bool = False) -> bool:
         """"Press space", "full screen", "scroll down", "click subscribe", "copy", "new tab", "what's connected" (control.py): the keyboard and mouse
         for whatever is in front. Only a line meant for ASH, never a guest's, never into a blocklisted window; the sharp ones ask first."""
         c = getattr(self, "control", None)
         if c is None or not self._user_source(ev) or self._is_guest(ev):
             return False
-        if not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
+        if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False
         try:
@@ -4286,8 +4500,10 @@ class AmbientRuntime:
         except Exception:
             logger.exception("Computer control failed")
             return False
-        if not say:
+        if say is None:
             return False
+        if say == "":
+            return True                          # dictating: the typing was the answer
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "followup" if c.waiting else "desktop"})())
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
@@ -4926,6 +5142,13 @@ class AmbientRuntime:
                         return self._wonder_say(ev, type("R", (), {"say": "Run what? Tell me the game or program.", "outcome": "desktop"})()) or True
                     got = ("run", prev)
                 self._last_run_what = got[1]
+            if got[0] == "run" and (m.online or net_mod.online)():
+                # the requirements come from the web (up to three requests): beside the loop, said when found
+                what = got[1]
+                ack = self.jobs.start(f"checking what {what} needs", lambda: m.answer(*got), lambda r: r, ack=f"Checking what {what} needs...")
+                if not ack:
+                    return True
+                return self._wonder_say(ev, type("R", (), {"say": ack, "outcome": "desktop"})()) or True
             try:
                 say = m.answer(*got)
             except Exception:
@@ -5520,6 +5743,28 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
+
+    def _repeat_learn(self, ev, handled: bool, now: float):
+        """A short line no rule took, then within half a minute the same line with one word changed that a rule DID take: the changed word is a mishearing, kept
+        (misheard.py) without being told. 'Switch to Obra' (nothing) ... 'Switch to Opera' (done) teaches Obra -> Opera."""
+        try:
+            if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+                return
+            text = " ".join(str(getattr(ev, "text", "") or "").split())
+            if not text or len(text.split()) > 8:
+                return
+            last = getattr(self, "_unrouted_line", None)
+            if handled:
+                if last is not None and now - last[0] <= 30.0 and last[1] != text:
+                    got = self.misheard.from_repeat(last[1], text)
+                    if got:
+                        self.stats["misheard_learned"] = self.stats.get("misheard_learned", 0) + 1
+                        logger.info("Learned a mishearing from the repeat: %r -> %r", got[0], got[1])
+                self._unrouted_line = None
+            else:
+                self._unrouted_line = (now, text)
+        except Exception:
+            logger.debug("repeat learning failed", exc_info=True)
 
     def _misheard_request(self, ev, now: float) -> bool:
         """"I said Opera, not Obra": kept, and every later transcript has it put right (misheard.py)."""
@@ -6860,7 +7105,9 @@ class AmbientRuntime:
         # never by the model. See src/daemon/commands.py.
         if self._did_you_mean_step(ev, now):
             return
-        if self._rules(ev, now):
+        handled = self._rules(ev, now)
+        self._repeat_learn(ev, bool(handled), now)
+        if handled:
             return
         if self._loose_command(ev, now):
             return
@@ -6983,6 +7230,10 @@ class AmbientRuntime:
         # Kids mode first: a grown-up request never reaches the feature, and "kids mode off" is checked here.
         if self._kids_request(ev, now):
             return True
+        # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
+        ctl = getattr(self, "control", None)
+        if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
+            return True
 
         # "Privacy mode", "turn off the mic", "smile", "what's your status":
         # done by rule, and said as done -- never handed to the model.
@@ -7064,6 +7315,8 @@ class AmbientRuntime:
             return True
         if not loose and self._digest_request(ev, now):
             return True
+        if not loose and self._sent_request(ev, now):
+            return True
         if not loose and self._read_aloud_request(ev, now):
             return True
         if not loose and self._working_request(ev, now):
@@ -7099,6 +7352,10 @@ class AmbientRuntime:
             return True
         if not loose and self._learn_alias(ev, now):
             return True
+        if not loose and self._old_name_request(ev, now):
+            return True
+        if not loose and self._old_name_request(ev, now):
+            return True
         if not loose and self._about_me_request(ev, now):
             return True
         if not loose and self._who_request(ev, now):
@@ -7118,6 +7375,8 @@ class AmbientRuntime:
         if not loose and self._fun_request(ev, now):
             return True
         if self._notes_request(ev, now):
+            return True
+        if self._watching_request(ev, now):
             return True
         if self._playing_request(ev, now):
             return True
@@ -8499,6 +8758,14 @@ class AmbientRuntime:
         from . import explain as explain_mod
         did_it, slow = explain_mod.asks_did_it(text), explain_mod.asks_slow(text)
         before = explain_mod.asks_before(text)
+        if self._user_source(ev) and explain_mod.asks_mismatch(text):
+            sp = getattr(self, "speech", None)
+            say = explain_mod.mismatch_reply(bool(getattr(sp, "brief", False)), int((getattr(sp, "stats", {}) or {}).get("brief_spoken", 0)))
+            self.response_sink(say, {"addressed": True, "source": "explain", "attention": None, "pathway": "explain"})
+            address.conversation.note_ash_spoke(self.clock(), asked=False)
+            self.gate.note_user_turn()
+            self._log_failure("spoken and written differ", text, say)
+            return True
         if not self._user_source(ev) or not (before or asked_why(text) or asks_source(text) or did_it or slow):
             return False
         try:

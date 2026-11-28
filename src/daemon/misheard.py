@@ -147,6 +147,34 @@ class Misheard:
             self._save()
         return f"Got it -- when I hear “{heard}” I'll take it as “{meant}”."
 
+    # -- learning from the repeat --------------------------------------------------
+    def from_repeat(self, failed: str, worked: str) -> Optional[Tuple[str, str]]:
+        """`failed` went unanswered by any rule and the person said it again as `worked`, which a rule took. If the two differ in exactly one word and that word sounds like
+        the other (or is a close spelling of it), it is a mishearing: kept ("Obra" -> "Opera") and put right from then on. (heard, meant), or None.
+        The person never has to say "I said Opera, not Obra" -- they only have to say it again."""
+        from difflib import SequenceMatcher
+        from .phonetic import sounds_like
+        a = re.findall(r"[A-Za-z0-9']+", failed or "")
+        b = re.findall(r"[A-Za-z0-9']+", worked or "")
+        if not a or len(a) != len(b) or len(a) > 8:
+            return None
+        diff = [(x, y) for x, y in zip(a, b) if x.lower() != y.lower()]
+        if len(diff) != 1:
+            return None
+        heard, meant = diff[0]
+        if _FUNCTION.match(heard) or _FUNCTION.match(meant) or len(heard) < 3 or len(meant) < 3:
+            return None
+        if not (sounds_like(heard, meant) or SequenceMatcher(None, heard.lower(), meant.lower()).ratio() >= 0.75):
+            return None
+        with self._lock:
+            if heard.lower() in self.pairs or heard.lower() == meant.lower():
+                return None
+            self.pairs[heard.lower()] = meant
+            self.last = heard.lower()
+            self._rx = None
+            self._save()
+        return heard, meant
+
     # -- applying ------------------------------------------------------------------
     def _pattern(self) -> Optional[re.Pattern]:
         if self._rx is None and self.pairs:
