@@ -48,9 +48,8 @@ _ASK = re.compile(r"\b(?:what'?s|what is|how'?s|how is)\s+the\s+weather(?:\s+lik
 
 
 def _get(url: str, timeout: float) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": "ASH-local-assistant/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:          # noqa: S310 -- fixed https host
-        return json.loads(r.read(1_000_000).decode("utf-8"))
+    from . import net
+    return net.get_json(url, "the weather forecast", timeout)
 
 
 @dataclass

@@ -108,12 +108,12 @@ def _log(res: Result, url: str):
 
 
 def fetch(url: str, why: str, timeout: float = 6.0, headers: Optional[Dict[str, str]] = None, limit: int = 2_000_000,
-          opener: Callable[..., Any] = urllib.request.urlopen) -> Result:
+          opener: Optional[Callable[..., Any]] = None) -> Result:
     """One GET. Never raises: the Result says what happened. `why` is the plain reason ("game requirements"), kept in the record."""
     host = urllib.parse.urlparse(url).netloc
     req = urllib.request.Request(url, headers={"User-Agent": _UA, **(headers or {})})
     try:
-        with opener(req, timeout=timeout) as r:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
             code = int(getattr(r, "status", 200) or 200)
             body = r.read(limit).decode("utf-8", "ignore")
         if code >= 400 or code == 202:                           # 202 from a search page is a bot check, not a result
@@ -129,6 +129,17 @@ def fetch(url: str, why: str, timeout: float = 6.0, headers: Optional[Dict[str, 
         res = Result("down" if not online(ttl=5.0) else "refused", 0, "", host, why)
     _log(res, url)
     return res
+
+
+def get_json(url: str, why: str, timeout: float = 6.0, headers: Optional[Dict[str, str]] = None, limit: int = 1_000_000) -> Any:
+    """The parsed JSON at `url`, for callers that already handle exceptions: a site's refusal is an HTTPError (with its code, so a 404 is 'not found' and a 429 is
+    'refused', not 'offline'), no network is an OSError, an empty answer is None."""
+    r = fetch(url, why, timeout, headers, limit)
+    if r.status == "refused":
+        raise urllib.error.HTTPError(url, r.code or 503, "refused", {}, None)
+    if r.status == "down":
+        raise OSError("no connection")
+    return r.json() if r.status == "ok" else None
 
 
 def recent(path: Optional[str] = None, hours: float = 24.0, now: Optional[float] = None) -> List[Dict[str, Any]]:

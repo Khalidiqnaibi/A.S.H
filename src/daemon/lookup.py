@@ -207,11 +207,8 @@ def _wiki_fetch(url: str, timeout: float) -> Optional[Dict[str, Any]]:
 
     def run():
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "ASH-local-assistant/1.0",
-                                                       "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:     # noqa: S310 -- fixed https host
-                box["v"] = (json.loads(r.read(200_000).decode("utf-8", "replace"))
-                            if r.status == 200 else None)
+            from . import net
+            box["v"] = net.get_json(url, "a Wikipedia / Wiktionary lookup", timeout, headers={"Accept": "application/json"}, limit=200_000)
         except Exception as e:                                         # reported below
             box["e"] = e
 
