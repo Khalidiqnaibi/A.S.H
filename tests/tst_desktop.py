@@ -262,6 +262,16 @@ def d7_verify():
     check("with checking off it is as it was", d.hear("open Outlook") == "Opening Outlook.")
 
 
+def d9_split_names():
+    print("\n=== D9. A name the microphone split in two (28 Nov: 'which took this cord' for 'switch to discord') ===")
+    d = drig()
+    check("'open this cord' is Discord", d.hear("open this cord") == "Opening Discord.", str(d.hear("open this cord")))
+    d = drig()
+    check("'open out look' is Outlook", d.hear("open out look") == "Opening Outlook.", "")
+    d = drig()
+    check("two real words are not an app ('chrome tabs', 'the readme')", d.hear("open chrome tabs") is None and d.hear("open the readme") is None)
+
+
 def d8_pick_window():
     print("\n=== D8. Which of a program's windows is brought forward ===")
     from src.daemon.desktop import pick_window
@@ -273,7 +283,7 @@ def d8_pick_window():
 
 
 if __name__ == "__main__":
-    for fn in (d0_variety, d1_open, d2_switch, d3_close, d4_routines, d5_runtime, d6_executor, d7_verify, d8_pick_window):
+    for fn in (d0_variety, d1_open, d2_switch, d3_close, d4_routines, d5_runtime, d6_executor, d7_verify, d9_split_names, d8_pick_window):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
