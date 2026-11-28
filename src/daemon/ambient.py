@@ -3608,7 +3608,7 @@ class AmbientRuntime:
                 sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
                 me._capture = []
                 try:
-                    for name in ("_media_request", "_control_request", "_desktop_request"):
+                    for name in ("_media_request", "_booth_request", "_control_request", "_desktop_request", "_reminder_request", "_weather_request"):
                         if getattr(me, name)(sub, me.clock()):
                             break
                     said = " ".join(x for x in (me._capture or []) if x)
@@ -3673,6 +3673,15 @@ class AmbientRuntime:
         p = pipeline.parse(text)
         if p is None:
             return False
+        if all(st.name == "act" for g in p["parallel"] for st in g):
+            # A run of the verbs the task planner knows (open, close, set a timer, remind ...) is a PLAN: it is read back and runs on a yes (tasks.py).
+            # Commands for the computer it does not know (switch to X and make it full screen, press space, scroll) just run, as a pipe.
+            try:
+                from . import tasks as tasks_mod
+                if getattr(self, "tasks", None) is not None and tasks_mod.split_steps(text):
+                    return False
+            except Exception:
+                logger.debug("task plan check failed", exc_info=True)
         for g in p["parallel"]:
             bad = pipeline.check_types(g)
             if bad:
