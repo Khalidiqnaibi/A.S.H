@@ -132,6 +132,22 @@ def main():
     rt._learn_history = type(rt)._learn_history.__get__(rt)
     rt.notes = None
     check("the request that started it is not 'your own history'", rt._learn_history("linux") == [], str(rt._learn_history("linux")))
+    print("\n=== L6. No connection, and it still knows something: the offline knowledge pack ===")
+    check("the pack holds a concept by its title or an alias, whole words", "output of one command" in lw.pack_lookup("use linux pipes") and lw.pack_lookup("pipes") and not lw.pack_lookup("photoshop") and not lw.pack_lookup("gitar lessons"))
+    st3 = lw.Store(None)
+    out = lw.learn("how to use linux pipes", st3, None, lambda c: [], None)
+    check("offline, a concept in the pack is learned from it and also queued for the web", out["from_pack"] == ["use linux pipes"] and "use linux pipes" in st3.queue and st3.items["use linux pipes"]["source"] == "my offline knowledge pack", str(out))
+    check("and said so", "from my offline knowledge pack: use linux pipes" in lw.say(out), lw.say(out))
+    out = lw.learn("rigging in blender", lw.Store(None), None, lambda c: [], None)
+    check("a concept it knows nothing of is still only queued", out["queued"] and not out["from_pack"], str(out))
+    rt = rig(down)
+    used, said = rt.say("learn how to use linux pipes")
+    import time as _t
+    for _ in range(40):
+        if "use linux pipes" in rt._learn_store().items:
+            break
+        _t.sleep(0.1)
+    check("in the runtime, offline: learned from the pack, by rule, no model", not used and rt._learn_store().items.get("use linux pipes", {}).get("source") == "my offline knowledge pack", f"{used} {said} {rt._learn_store().items}")
     from src.daemon import ambient
     src = inspect.getsource(ambient.AmbientRuntime._social_step)
     check("the life-presence step is on the tick (it was shadowed by the camera step of the same name)", "_life_presence_step" in src and "_learn_step" in src)

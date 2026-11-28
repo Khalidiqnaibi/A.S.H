@@ -120,6 +120,8 @@ You do not need exact wording: ASH reads what you *mean* (it asks “Did you mea
 * **Pipes** (`src/daemon/pipeline.py`): steps (find, search, read, summarize, note, ...) are chained; each stage declares what it takes and gives; a plan that changes something is read back once.
 * **The face** (`src/face/`): an animated face that reacts to what is happening. `python ashctl.py face happy` triggers one.
 
+* **Offline knowledge pack** (`knowledge/*.json`): when there is no internet (or a search comes back empty), “learn how to ...” falls back on short entries that ship with ASH -- add your own as `[{"title", "aliases", "text"}]` in that folder, or point `ASH_KNOWLEDGE_DIR` at another.
+
 Deeper reading: [documentation/ASH-reference.md](documentation/ASH-reference.md) -- every feature, with its settings and tests.
 
 ---
