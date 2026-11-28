@@ -250,6 +250,7 @@ class AmbientConfig:
     # language models, and keeps quiet (gamemode.py). On in the daemon; a bare test runtime leaves it off.
     game_mode: bool = False
     game_cfg: Optional[Dict[str, Any]] = None
+    unload_mem_pct: float = 0.0              # memory at or over this percent with the model idle for two minutes: it is let go and ASH says so (0: never; the daemon sets 90)
     unload_idle_s: float = 0.0               # the language model is unloaded after this long with no question (0: never); Ollama's own keep_alive is hours
     search_engine: str = "google"            # "look up X" opens this engine in the default browser (websearch.py)
     define: bool = False                     # "define X", "what does X mean": a Wiktionary definition (define.py); only the word leaves the machine
@@ -4362,7 +4363,7 @@ class AmbientRuntime:
             self.desktop._pending = None                 # ...nor "Close Word?"
         tk = self.tasks
         acts = (watch_req(t) is not None or research_req(t) is not None
-                or (ctl is not None and ctl.name not in ("face", "faces", "status"))
+                or (ctl is not None and ctl.name not in ("face", "faces", "face_mix", "status"))
                 or clipboard_mod.parse(t) is not None
                 or (browsing_mod.parse(t) is not None and self.browsing._on())
                 or uxreport.parse(t) is not None
@@ -6932,11 +6933,33 @@ class AmbientRuntime:
         if light:
             unload_ollama(light, str(getattr(llm, "_ollama_url", "") or ""))
 
+    def _memory_percent(self) -> float:
+        import psutil
+        return float(psutil.virtual_memory().percent)
+
     def _unload_when_idle(self, now: float):
         """No question for a long while: let Ollama drop the model (it reloads on the next one, a few seconds). Ollama keeps it for hours by
         default, which is gigabytes of RAM held for nobody -- on a machine that sits at 95% memory."""
         limit = float(getattr(self.cfg, "unload_idle_s", 0.0) or 0.0)
         last = getattr(self, "_last_model_at", 0.0)
+        pct = float(getattr(self.cfg, "unload_mem_pct", 0.0) or 0.0)
+        if pct > 0 and last and not getattr(self, "_model_unloaded", False) and now - last >= 120.0 and now - getattr(self, "_pressure_at", 0.0) >= 600.0:
+            try:
+                used = float(self._memory_percent())
+            except Exception:
+                used = 0.0
+            if used >= pct:
+                # 28 Nov: memory sat at 93-94% and 15 model calls were cancelled; a model nobody is asking anything of is gigabytes held for nobody
+                self._pressure_at, self._model_unloaded = now, True
+                logger.info("Memory at %.0f%% with the model idle: asking it to unload", used)
+                threading.Thread(target=self._safe_unload, daemon=True, name="ash-pressure-unload").start()
+                self.stats["pressure_unloads"] = self.stats.get("pressure_unloads", 0) + 1
+                try:
+                    self.response_sink(f"Memory is at {used:.0f}%, so I let the language model go. It comes back by itself when a question needs it.",
+                                       {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+                except Exception:
+                    logger.exception("Could not say the memory notice")
+                return
         if limit <= 0 or not last or getattr(self, "_model_unloaded", False) or now - last < limit:
             return
         self._model_unloaded = True
@@ -8571,6 +8594,27 @@ class AmbientRuntime:
             else:
                 self._last_face = (cmd.arg, now)
                 say = "Like this." if cmd.arg != "wink" else "\U0001F609"
+        elif name == "face_mix":
+            # 28 Nov: "try a mix of faces" got one face and "Like this." three times. Four different ones, one after another.
+            import random as _random
+            player = getattr(getattr(self, "face", None), "player", None)
+            hidden = {"boot", "shutdown", "idle", "blink", "double_blink", "speaking", "listening", "processing", "error", "sleeping"}
+            lib = [n for n in sorted(getattr(player, "library", {}) or {}) if n not in hidden]
+            if player is None or not lib:
+                say = "My face isn't running right now."
+            else:
+                picks = _random.sample(lib, min(4, len(lib)))
+
+                def _run_mix():
+                    for n in picks:
+                        try:
+                            player.play(n, force=True)
+                        except Exception:
+                            pass
+                        time.sleep(1.8)
+                threading.Thread(target=_run_mix, daemon=True, name="ash-face-mix").start()
+                self._last_face = (picks[0], now)
+                say = "Here goes: " + ", ".join(n.replace("_", " ") for n in picks) + "."
         elif name == "faces":
             player = getattr(getattr(self, "face", None), "player", None)
             lib = sorted(getattr(player, "library", {}) or {})
