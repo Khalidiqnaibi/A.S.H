@@ -28,9 +28,21 @@ _ASK = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?)[,\s]+)?
                   r"(?:what\s+are|list)\s+(?:the\s+|your\s+)?(?:failures|mistakes))(?:\s+(?:today|yesterday|this\s+week))?\s*[.!?]*\s*$", re.I)
 
 
+_ASK_LOOSE_A = re.compile(r"(?:went|go|goes|had\s+to\s+go|did\s+you\s+(?:send|take|ask)|did\s+i\s+(?:send|have))", re.I)
+_ASK_LOOSE_B = re.compile(r"(?:language\s+model|the\s+model|llm|ollama|the\s+brain)", re.I)
+_ASK_LOOSE_C = re.compile(r"(?:today|yesterday|lately|this\s+(?:week|evening|morning)|so\s+far|all\s+day)", re.I)
+_ASK_LOOSE_D = re.compile(r"(?:which|what|how\s+many|list|show|tell\s+me)", re.I)
+
+
 def asks_digest(text: str) -> bool:
     t = (text or "").strip()
-    return bool(t) and len(t) <= 70 and bool(_ASK.match(t))
+    if not t or len(t) > 90:
+        return False
+    if _ASK.match(t):
+        return True
+    # "which questions went to the model today?", "what did you send to the language model", "what did you have to ask the model today": the same report, any wording
+    to_model = re.search(r"(?:to|ask(?:ed)?|asking)\s+(?:the\s+)?(?:language\s+model|model|llm|ollama|brain)", t, re.I)
+    return bool(_ASK_LOOSE_D.search(t) and _ASK_LOOSE_B.search(t) and (_ASK_LOOSE_A.search(t) or to_model) and (to_model or _ASK_LOOSE_C.search(t)))
 
 
 def _rows(path: Optional[str], lo: float, hi: float) -> List[Dict[str, Any]]:
@@ -70,6 +82,14 @@ def summary(failures_path: Optional[str], unrouted_path: Optional[str], now: Opt
     return {"failures": fails, "model_lines": model, "by_why": by_why, "slow": slow, "repeated": repeated, "since": lo}
 
 
+def _near(rows: List[Dict[str, Any]]) -> str:
+    """" -- closest to <feature> (0.41)": the feature the line was nearest to when it went to the model; the wording to teach."""
+    for r in rows:
+        if r.get("near"):
+            return f" -- closest to {r['near']} ({float(r.get('near_score') or 0):.2f})"
+    return ""
+
+
 def render(s: Dict[str, Any], day: str) -> str:
     lines = [f"# ASH digest -- {day}", "",
              f"{len(s['failures'])} failures kept, {len(s['model_lines'])} lines went to the language model "
@@ -89,7 +109,7 @@ def render(s: Dict[str, Any], day: str) -> str:
         lines += ["## Slow (15 s or more)", ""] + [f"- {float(r.get('took_s') or 0):.0f} s -- “{str(r.get('text') or '')[:90]}”" + (f" -- {r['note']}" if r.get("note") else "") for r in s["slow"][:10]] + [""]
     if s["repeated"]:
         lines += ["## Said more than once and still sent to the model (the next rules)", ""]
-        lines += [f"- {len(v)} x “{str(v[0].get('text') or '')[:90]}”" for _, v in s["repeated"][:12]] + [""]
+        lines += [f"- {len(v)} x “{str(v[0].get('text') or '')[:90]}”" + _near(v) for _, v in s["repeated"][:12]] + [""]
     if len(lines) <= 4:
         lines.append("Nothing went wrong that was kept.")
     return "\n".join(lines).rstrip() + "\n"
@@ -123,4 +143,9 @@ def say(failures_path: Optional[str], unrouted_path: Optional[str], now: Optiona
     if nm:
         bits.append(f"{nm} lines I had to ask the language model about" + (f", {ns} of them slow" if ns else ""))
     top = s["repeated"][0][1][0].get("text") if s["repeated"] else ""
-    return "In the last day: " + "; ".join(bits) + "." + (f" The one that kept coming back: “{str(top)[:80]}”." if top else "") + " The full list is in the digest file."
+    near = ""
+    for r in s["model_lines"][-30:][::-1]:
+        if r.get("near") and float(r.get("near_score") or 0) >= 0.3:
+            near = f" The latest one close to a feature of mine: “{str(r.get('text') or '')[:60]}” (closest to {r['near']}) -- say “that should have been ...” if I got it wrong."
+            break
+    return "In the last day: " + "; ".join(bits) + "." + (f" The one that kept coming back: “{str(top)[:80]}”." if top else "") + near + " The full list is in the digest file."
