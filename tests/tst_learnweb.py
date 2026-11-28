@@ -113,6 +113,23 @@ def main():
     check("offline it queues and says so", not used and said and "queued" in said[-1], f"{used} {said}")
     used, said = rt.say("what are you learning")
     check("the queue is listed", said and "rigging" in said[-1], f"{said}")
+    print("\n=== L5. What it found, said with substance; a link and a comparison are not concepts (28 Nov) ===")
+    check("a link is read, not googled as a phrase", lw.concepts("from this video: https://youtu.be/7PjAXqTPYPg?si=abc") == [], str(lw.concepts("from this video: https://youtu.be/7PjAXqTPYPg?si=abc")))
+    check("'how they are similar to your pipe feature' is about ASH, not something to look up", lw.concepts("use linux pipes, how they are similar to your pipe feature") == ["use linux pipes"], str(lw.concepts("use linux pipes, how they are similar to your pipe feature")))
+    st = lw.Store(None)
+    st.items["linux pipes"] = {"summary": "A pipe sends the output of one command to the next.", "source": "the web", "at": 1}
+    check("the status says what each concept is and where it came from", "linux pipes (the web): A pipe sends" in st.status(), st.status())
+    for t in ["what did you find", "what concepts did you learn", "what did you learn", "anything new you picked up"]:
+        check(f"{t!r} asks for what was learned (once something was)", lw.asks_status(t, active=True))
+    check("but not before anything was, and not a file search or a how", not lw.asks_status("what did you find", active=False) and not lw.asks_status("what files did you find", active=True) and not lw.asks_status("how did you learn that", active=True))
+    rt = rig(lambda c: "A pipe sends one command's output to the next, as in " + c + ".")
+    used, said = rt.say("learn how to use linux pipes")
+    used, said = rt.say("what did you find")
+    check("in the runtime 'what did you find' is answered from what it learned, no model", not used and said and "linux pipes" in said[-1] and "A pipe sends" in said[-1], f"{used} {said}")
+    rt = rig(lambda c: "")
+    rt._learn_history = type(rt)._learn_history.__get__(rt)
+    rt.notes = None
+    check("the request that started it is not 'your own history'", rt._learn_history("linux") == [], str(rt._learn_history("linux")))
     from src.daemon import ambient
     src = inspect.getsource(ambient.AmbientRuntime._social_step)
     check("the life-presence step is on the tick (it was shadowed by the camera step of the same name)", "_life_presence_step" in src and "_learn_step" in src)

@@ -46,8 +46,18 @@ def parse(text: str) -> Optional[str]:
     return m.group("p").strip() if m else None
 
 
-def asks_status(text: str) -> bool:
-    return bool(_STATUS.match((text or "").strip()))
+_ASKING_AFTER = re.compile(r"\b(?:what|which|anything|tell\s+me)\b", re.I)
+_RESULT_WORD = re.compile(r"\b(?:learn(?:ed|t|ing)?|found|find|discover(?:ed)?|got|picked\s+up|came\s+up\s+with|know\s+now)\b", re.I)
+
+
+def asks_status(text: str, active: bool = False) -> bool:
+    """'What have you learned' in the fixed wordings -- and, once ASH has learned or queued anything (`active`), any wording that asks what it found out
+    ('what did you find?', 'what concepts did you learn?', 'anything new you picked up?'): 28 Nov, four such lines went to the model, which made up 'I'm just looking into Linux concepts'."""
+    t = (text or "").strip()
+    if _STATUS.match(t):
+        return True
+    return bool(active and 3 <= len(t.split()) <= 9 and re.search(r"\byou\b", t, re.I) and _ASKING_AFTER.search(t) and _RESULT_WORD.search(t)
+                and not re.search(r"\b(?:how|why|where|file|files|document|documents)\b", t, re.I))
 
 
 def asks_method(text: str) -> bool:
@@ -60,6 +70,10 @@ def concepts(problem: str) -> List[str]:
     out: List[str] = []
     for piece in _SPLIT.split(p):
         piece = re.sub(r"^(?:the|a|an|my|some)\s+", "", piece.strip(" .,'\""), flags=re.I)
+        if re.search(r"https?://|www\.", piece, re.I) or re.match(r"^(?:from\s+)?(?:this|that)\s+(?:video|page|link|article)\b", piece, re.I):
+            continue                                   # a link is read, not googled as a phrase
+        if re.search(r"\b(?:similar|compare[ds]?|comparison|relate[ds]?|related|different|differs?|difference)\b", piece, re.I) and re.search(r"\b(?:your|you|ash)\b", piece, re.I):
+            continue                                   # "how they are similar to your pipe feature" is about ASH, not something to look up
         if len(piece) >= 3 and piece.lower() not in _STOP and piece.lower() not in [o.lower() for o in out]:
             out.append(piece)
     return out[:MAX_CONCEPTS]
@@ -91,10 +105,14 @@ class Store:
     def status(self) -> str:
         bits = []
         if self.items:
-            bits.append("I've learned " + ", ".join(list(self.items)[-6:]) + (f" (and {len(self.items) - 6} more)" if len(self.items) > 6 else ""))
+            def line(k: str) -> str:
+                v = self.items[k]
+                s = " ".join(str(v.get("summary", "")).split())
+                return f"{k} ({v.get('source', 'the web')})" + (f": {s[:90]}{'...' if len(s) > 90 else ''}" if s else "")
+            bits.append("I've learned " + "; ".join(line(k) for k in list(self.items)[-4:]) + (f" (and {len(self.items) - 4} more)" if len(self.items) > 4 else ""))
         if self.queue:
             bits.append("waiting for a connection: " + ", ".join(self.queue[:6]))
-        return ("; ".join(bits) + ".") if bits else "Nothing learned from the web yet -- say “learn how to ...”."
+        return ("; ".join(bits).rstrip(".") + ".") if bits else "Nothing learned from the web yet -- say “learn how to ...”."
 
 
 def snippet_from_html(html: str, n: int = 2) -> str:

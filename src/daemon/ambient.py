@@ -3455,6 +3455,13 @@ class AmbientRuntime:
             for ep in (store.all() if store is not None else []):
                 sm = str(getattr(ep, "summary", ""))
                 if sm.startswith(("Immortal:", "User:", "Khalid:")) or "spent" in sm:
+                    said_line = re.sub(r"^[A-Za-z]+:\s*", "", sm)
+                    from src.concepts.candidates import is_request_like
+                    from .learnweb import parse as _learnweb_parse
+                    # Not the request that started this ("learn how to use linux"), a question or an order, or ASH's own answer to one -- that is not something the user has done
+                    if (is_request_like(said_line) or _learnweb_parse(said_line) is not None or sm.startswith("ASH:")
+                            or re.search(r"\b(?:I broke it into|I've learned|Learned from)\b", sm)):
+                        continue
                     if all(w in sm.lower() for w in words):
                         out.append(sm)
         except Exception:
@@ -3516,7 +3523,7 @@ class AmbientRuntime:
             return False
         if learnweb.asks_method(text):
             return say("Here's how I learn something new: " + "; ".join(f"{i}) {s}" for i, s in enumerate(learnweb.METHOD, 1)) + ".")
-        if learnweb.asks_status(text):
+        if learnweb.asks_status(text, active=bool(st.items or st.queue)):
             return say(st.status())
         problem = learnweb.parse(text)
         if problem is None:
