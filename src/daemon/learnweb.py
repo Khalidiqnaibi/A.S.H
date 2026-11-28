@@ -210,10 +210,53 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
     return got
 
 
+_PACK: Dict[str, List[Dict[str, Any]]] = {}
+
+
+def pack_dirs() -> List[str]:
+    """Where knowledge packs live: knowledge/ beside the code, and ASH_KNOWLEDGE_DIR if set (a folder of .json files: [{"title", "aliases", "text"}])."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "knowledge")
+    extra = os.environ.get("ASH_KNOWLEDGE_DIR", "").strip()
+    return [d for d in (here, extra) if d and os.path.isdir(d)]
+
+
+def _pack_entries(dirs: List[str]) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for d in dirs:
+        if d not in _PACK:
+            rows: List[Dict[str, Any]] = []
+            try:
+                for f in sorted(os.listdir(d)):
+                    if f.lower().endswith(".json"):
+                        try:
+                            data = json.load(open(os.path.join(d, f), encoding="utf-8"))
+                            rows += [r for r in data if isinstance(r, dict) and r.get("text") and (r.get("title") or r.get("aliases"))]
+                        except Exception:
+                            continue
+            except OSError:
+                pass
+            _PACK[d] = rows
+        out += _PACK[d]
+    return out
+
+
+def pack_lookup(concept: str, dirs: Optional[List[str]] = None) -> str:
+    """What the offline knowledge pack says about a concept ("" when it holds nothing): its title or one of its aliases appears in the concept as whole words; the longest such name wins.
+    No network, no model -- what 'learn' falls back on with no connection, or when a search comes back empty."""
+    c = " " + re.sub(r"[^a-z0-9+#. ]+", " ", (concept or "").lower()).strip() + " "
+    best, best_len = "", 0
+    for e in _pack_entries(pack_dirs() if dirs is None else dirs):
+        for name in [e.get("title", "")] + list(e.get("aliases") or []):
+            n = str(name).lower().strip()
+            if len(n) >= 3 and f" {n} " in c and len(n) > best_len:
+                best, best_len = str(e["text"]), len(n)
+    return best
+
+
 def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None) -> Dict[str, Any]:
     """Run the method. Returns {"concepts": [...], "from_history": [...], "from_web": [...], "queued": [...], "saved": [...]} -- what was done with each."""
     cs = concepts(problem)
-    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": []}
+    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": []}
     for c in cs:
         mine = history(c) or []
         if mine:
@@ -234,6 +277,13 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             _save(store, c, got[:300], "google", teach)
             out["from_web"].append(c)
             out["saved"].append(c)
+        elif pack_lookup(c):
+            # offline, or the search had nothing: what the knowledge pack that ships with ASH says. Offline it is also queued, so the web can add to it when it is back.
+            _save(store, c, pack_lookup(c)[:300], "my offline knowledge pack", teach)
+            out["from_pack"].append(c)
+            out["saved"].append(c)
+            if offline and c not in store.queue:
+                store.queue.append(c)
         elif offline:
             if c not in store.queue:
                 store.queue.append(c)
@@ -291,6 +341,8 @@ def say(out: Dict[str, Any]) -> str:
         bits.append("from what you've done yourself: " + ", ".join(out["from_history"]))
     if out["from_web"]:
         bits.append("from the web: " + ", ".join(out["from_web"]))
+    if out.get("from_pack"):
+        bits.append("from my offline knowledge pack: " + ", ".join(out["from_pack"]))
     if out["queued"]:
         bits.append("no connection for " + ", ".join(out["queued"]) + " -- queued for when I'm online")
     if out.get("empty"):
