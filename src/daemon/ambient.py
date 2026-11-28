@@ -5615,6 +5615,28 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    def _repeat_learn(self, ev, handled: bool, now: float):
+        """A short line no rule took, then within half a minute the same line with one word changed that a rule DID take: the changed word is a mishearing, kept
+        (misheard.py) without being told. 'Switch to Obra' (nothing) ... 'Switch to Opera' (done) teaches Obra -> Opera."""
+        try:
+            if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+                return
+            text = " ".join(str(getattr(ev, "text", "") or "").split())
+            if not text or len(text.split()) > 8:
+                return
+            last = getattr(self, "_unrouted_line", None)
+            if handled:
+                if last is not None and now - last[0] <= 30.0 and last[1] != text:
+                    got = self.misheard.from_repeat(last[1], text)
+                    if got:
+                        self.stats["misheard_learned"] = self.stats.get("misheard_learned", 0) + 1
+                        logger.info("Learned a mishearing from the repeat: %r -> %r", got[0], got[1])
+                self._unrouted_line = None
+            else:
+                self._unrouted_line = (now, text)
+        except Exception:
+            logger.debug("repeat learning failed", exc_info=True)
+
     def _misheard_request(self, ev, now: float) -> bool:
         """"I said Opera, not Obra": kept, and every later transcript has it put right (misheard.py)."""
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -6954,7 +6976,9 @@ class AmbientRuntime:
         # never by the model. See src/daemon/commands.py.
         if self._did_you_mean_step(ev, now):
             return
-        if self._rules(ev, now):
+        handled = self._rules(ev, now)
+        self._repeat_learn(ev, bool(handled), now)
+        if handled:
             return
         if self._loose_command(ev, now):
             return
