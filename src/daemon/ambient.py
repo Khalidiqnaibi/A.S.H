@@ -3668,6 +3668,21 @@ class AmbientRuntime:
                 me._learn_pending = ([title], me.clock())
                 return f"I learned “{title}” from {src}: {' '.join(text.split())[:150]}... Is that right?"
 
+            def ask(self, text):
+                """One of ASH's own read-only answers, as the words it would say -- the same rules as when it is asked alone, their reply kept instead of spoken."""
+                from src.senses.base import Modality, SensorEvent
+                sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
+                if re.match(r"^\W*(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|(?:what(?:'s|\s+is)\s+)?the\s+time(?:\s+now)?)\W*$", text, re.I):
+                    return time.strftime("It's %H:%M.", time.localtime(me.clock()))
+                me._capture = []
+                try:
+                    for name in me._PIPE_ASKS:
+                        if getattr(me, name)(sub, me.clock()):
+                            break
+                    return " ".join(x for x in (me._capture or []) if x)
+                finally:
+                    me._capture = None
+
             def act(self, text):
                 """One command for the computer, through the same rules as when it is said alone (desktop, control, media) -- without the plan's automatic
                 'yes': a command that asks first (Delete, close a window) stops the pipe with its question."""
@@ -3688,12 +3703,36 @@ class AmbientRuntime:
                 return said
         return Real()
 
+    # ASH's own read-only answers a pipe stage can ask for: what it is running on, what it can do, the machine (memory, specs), what it learned, how clean its memory is
+    _PIPE_ASKS = ("_selfknow_request", "_capability_request", "_machine_request", "_learn_request", "_hygiene_request", "_about_me_request")
+    _PIPE_READONLY = {"memory", "slow", "internet", "yesterday", "update", "capabilities", "skills", "away"}      # meaning.py labels that only look or say
+
+    def _pipe_askable(self, clause: str):
+        """The words to ask ASH itself when a pipe clause is one of its own read-only questions -- found by the same readers as when it is asked alone (selfknow, capabilities, machine,
+        learnweb, hygiene) and, for any other wording, by the sentence encoder (meaning.py) -- else None. A clause that changes something is never taken here."""
+        c = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|then|please)\s+)*(?:(?:can|could)\s+you\s+)?(?:please\s+)?", "", (clause or "").strip()).strip(" .,!?")
+        if not c or len(c) > 90:
+            return None
+        try:
+            from . import selfknow, capabilities, machine, learnweb, hygiene
+            if re.match(r"^(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|the\s+time)\b", c, re.I):
+                return c
+            if selfknow.asks(c) or capabilities.match(c) or machine.parse(c) is not None or learnweb.asks_status(c) or hygiene.asks(c) == "check":
+                return c
+            route = self._meaning_route(c)
+            if route is not None and route.sure and route.label in self._PIPE_READONLY:
+                return route.phrase
+        except Exception:
+            logger.debug("pipe askable failed", exc_info=True)
+        return None
+
     def _pipeline_request(self, ev, now: float) -> bool:
         """Things ASH can do, chained like a Unix pipe (pipeline.py): "find the lease, summarize it, and tell me what it says about pets"; "...in the background"; "what are you doing?"; "stop that".
         The plan is read back once, before the first stage that changes something; read-only pipes just run."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         from . import pipeline, yesno
+        pipeline.ASK_HOOK = self._pipe_askable                  # ASH's own read-only answers are stages too
         text = str(getattr(ev, "text", "") or "").strip()
         runs = getattr(self, "_pipes", None)
         if runs is None:
