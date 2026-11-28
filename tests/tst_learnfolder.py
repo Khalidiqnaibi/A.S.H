@@ -1,0 +1,57 @@
+"""tst_learnfolder.py -- "learn from my documents folder": each readable file becomes a concept with its gist, kept beside what was learned from the web; only reads, offline, no model.
+A temporary folder of files; nothing real is read. Run:  PYTHONIOENCODING=utf-8 python tests/tst_learnfolder.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+from src.daemon import learnfolder as lf  # noqa: E402
+from src.daemon import learnweb as lw  # noqa: E402
+from src.daemon import pipeline as pl  # noqa: E402
+
+check = tw.check
+
+
+def main():
+    print("\n=== F1. Asking ===")
+    for t, want in [("learn from my documents folder", "documents"), ("Ash, learn from the folder C:\\work\\notes", "C:\\work\\notes"), ("study this file C:\\a\\lease.pdf", "C:\\a\\lease.pdf"),
+                    ("learn from my projects folder", "projects"), ("learn from google", None), ("learn how to make a thumbnail", None), ("learn from the web", None)]:
+        got = lf.parse(t)
+        check(f"{t!r} -> {want!r}", got == want, str(got))
+    print("\n=== F2. Learning a folder ===")
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "sub"))
+    open(os.path.join(d, "lease_agreement.txt"), "w", encoding="utf-8").write("The tenant may keep one cat. Pets are allowed with a deposit of two hundred dollars. The lease runs twelve months from the first of March.")
+    open(os.path.join(d, "sub", "pipes.md"), "w", encoding="utf-8").write("A pipe sends the output of one command to the next command so small tools can be combined into one job without temporary files.")
+    open(os.path.join(d, "tiny.txt"), "w", encoding="utf-8").write("hi")
+    open(os.path.join(d, "photo.png"), "wb").write(b"\x89PNG....")
+    store = lw.Store(None)
+    out = lf.learn(d, store, lambda p, n: open(p, encoding="utf-8").read(n), pl.summarize)
+    check("each readable file is one concept, named by the file", sorted(out["learned"]) == ["lease agreement", "pipes"], str(out))
+    check("a tiny file is skipped, a picture is not even looked at", out["skipped"] == 1, str(out))
+    check("the gist and the source are kept", "cat" in store.items["lease agreement"]["summary"] and "your folder" in store.items["lease agreement"]["source"], str(store.items))
+    check("and said, asking if it is right", lf.say(out).startswith("I read 2 files in") and lf.say(out).endswith("Is that right?"), lf.say(out))
+    check("one file works too", lf.learn(os.path.join(d, "lease_agreement.txt"), lw.Store(None), lambda p, n: open(p, encoding="utf-8").read(n), pl.summarize)["learned"] == ["lease agreement"])
+    check("an empty folder is said plainly", "couldn't read anything" in lf.say({"learned": [], "skipped": 0, "folder": "x"}))
+    print("\n=== F3. Finding the folder ===")
+    check("a plain name is looked up under the home folder", lf.resolve("documents", os.path.dirname(d), lambda p: p.endswith("Documents")) .endswith("Documents"))
+    check("a full path is used as it is, when it exists", lf.resolve(d, "~") == d and lf.resolve("C:\\nowhere\\x", "~", lambda p: False) == "")
+    print("\n=== F4. In the runtime ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    used, said = rt.say("learn from the folder " + d)
+    check("it reads the folder, by rule, no model", not used and said and "tell you what I kept" in said[0], f"{used} {said}")
+    check("and what it kept is in the learned list", set(rt._learn_store().items) >= {"lease agreement", "pipes"}, str(list(rt._learn_store().items)))
+    used, said = rt.say("what did you learn")
+    check("'what did you learn' says it, with where it came from", not used and said and "lease agreement" in said[-1] and "your folder" in said[-1], f"{used} {said}")
+    used, said = rt.say("learn from the folder C:\\definitely\\not\\here")
+    check("a folder that is not there is said", not used and said and "couldn't find" in said[-1], f"{used} {said}")
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()

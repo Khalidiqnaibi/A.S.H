@@ -3558,6 +3558,25 @@ class AmbientRuntime:
             return say("Here's how I learn something new: " + "; ".join(f"{i}) {s}" for i, s in enumerate(learnweb.METHOD, 1)) + ".")
         if learnweb.asks_status(text, active=bool(st.items or st.queue)):
             return say(st.status())
+        from . import learnfolder
+        spec = learnfolder.parse(text)
+        if spec is not None:
+            # "Learn from my documents folder": read, never changed; offline; one concept per file (learnfolder.py)
+            path = learnfolder.resolve(spec, os.path.expanduser("~"))
+            if not path:
+                return say(f"I couldn't find a folder or file called {spec}.")
+            from . import pipeline as _pl
+            from .filesearch import _read_text
+
+            def work_folder():
+                return learnfolder.learn(path, st, getattr(self, "_folder_reader", _read_text), _pl.summarize)
+
+            def done_folder(out):
+                if out["learned"]:
+                    self._learn_pending = (list(out["learned"]), self.clock())
+                return learnfolder.say(out)
+            ack = self.jobs.start("reading " + spec[:30], work_folder, done_folder, ack="Reading it -- I'll tell you what I kept.")
+            return say(ack) if ack else True
         problem = learnweb.parse(text)
         if problem is None:
             return False

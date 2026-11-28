@@ -32,7 +32,7 @@ def _c(name: str, heads: str, extras: str, says: str) -> Capability:
 CAPS: List[Capability] = [
     _c("teach", "teach learn learning study train concept concepts skill skills", "new thing things google web internet read",
        "Yes. Say “from Google, learn how to <something>” and I break it into concepts, check your own notes and history first, read what the web says about each, and keep every concept as a skill. "
-       "Or just tell me (“remember ...”). “What did you learn?” lists what I kept. Offline, I queue the lookup and do it when the internet is back."),
+       "Say “learn from my documents folder” (or a path) and I read the files in it and keep what each says. Or just tell me (“remember ...”). “What did you learn?” lists what I kept. Offline, I queue the lookup and do it when the internet is back."),
     _c("watch", "watch watching demonstrate demonstration observe imitate copy", "show shows learn teach skill me do how",
        "Yes -- say “watch me”, open the programs and pages you use for the job, then say “that's how you <name>”. I keep the programs and addresses that opened as a skill (never keystrokes, never window titles) and "
        "read it back before I run it the first times. You can also write one: “to search google for X means: go to google.com, type X, press enter”."),
