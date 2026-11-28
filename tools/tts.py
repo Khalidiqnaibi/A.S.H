@@ -156,6 +156,38 @@ class TTSEngine:
         except Exception:
             return []
 
+    def _say_span(self, span: str, voice: str, speed: float):
+        """One span through Kokoro. The phonemizer under it sometimes raises ("words count mismatch") on a span with a symbol or an odd mix in it; that cost the whole reply its
+        voice on 28 Nov. So the span is tried again with only plain letters and punctuation, then in halves -- and only a part that still fails is skipped, not the reply."""
+        def once(t):
+            try:
+                return self.engine.create(t, voice=voice, speed=speed, lang="en-us")
+            except Exception:
+                return None, None
+        samples, rate = once(span)
+        if samples is not None:
+            return samples, rate
+        plain = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9\s.,!?'-]", " ", span)).strip()
+        if plain and plain != span:
+            samples, rate = once(plain)
+            if samples is not None:
+                logger.warning("Kokoro failed on a span; said it as plain text")
+                return samples, rate
+        words = plain.split() if plain else span.split()
+        if len(words) >= 6:
+            mid = len(words) // 2
+            parts = []
+            for half in (" ".join(words[:mid]), " ".join(words[mid:])):
+                a, r = once(half)
+                if a is not None and len(a):
+                    parts.append(a)
+                    rate = r
+            if parts:
+                logger.warning("Kokoro failed on a span; said it in two halves")
+                return (parts[0] if len(parts) == 1 else np.concatenate(parts)), rate
+        logger.error("Kokoro failed on a %d-char span; skipped", len(span))
+        return None, None
+
     def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.0):
         """The whole reply as one WAV, or None if there is nothing to say.
 
@@ -172,12 +204,8 @@ class TTSEngine:
 
         chunks, rate = [], None
         for span in spans:
-            try:
-                samples, sample_rate = self.engine.create(
-                    span, voice=voice, speed=speed, lang="en-us"
-                )
-            except Exception:
-                logger.exception("Kokoro failed on a %d-char span", len(span))
+            samples, sample_rate = self._say_span(span, voice, speed)
+            if samples is None:
                 continue
             if samples is None or len(samples) == 0:
                 continue
