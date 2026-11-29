@@ -1718,9 +1718,26 @@ class AmbientRuntime:
         except Exception:
             logger.debug("could not say I'm back", exc_info=True)
 
+    def _welcome_if_new(self) -> None:
+        """The first time ASH runs with nothing remembered (a fresh clone: the repository ships no memory), it says hello once and how to start. A machine that already has a memory is marked, silently."""
+        if not getattr(self.cfg, "notices_path", None) or self._notices().get("welcomed"):
+            return
+        self._notices(welcomed=time.time())
+        try:
+            store = getattr(getattr(getattr(self.ash, "episodic_memory", None), "store", None), "episodes", None) or {}
+            ents = getattr(getattr(getattr(self.ash, "entity_memory", None), "store", None), "entities", None) or {}
+            if len(store) > 3 or len(ents) > 1 or self.gate.muted or self.privacy.paused:
+                return
+            from .welcome import text as _welcome
+            self.response_sink(_welcome(str(getattr(self.brain, "user", "") or "")), {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+            self.stats["welcomed"] = self.stats.get("welcomed", 0) + 1
+        except Exception:
+            logger.debug("welcome failed", exc_info=True)
+
     def _social_step(self, now: float, idle_s: Optional[float] = None):
         if not getattr(self, "_restart_checked", False):
             self._restart_checked = True
+            self._welcome_if_new()
             self._back_from_restart()
             self._apply_dial()
             self._apply_voice()
