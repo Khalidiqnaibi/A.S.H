@@ -3533,6 +3533,21 @@ class AmbientRuntime:
         self._last_why = {"kind": "self", "about": "dry run"}
         return True
 
+    def _doctor_request(self, ev, now: float) -> bool:
+        """'Check your setup' / 'is everything installed' -- what is missing here and how to fix it (doctor.py)."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import doctor
+        if not doctor.asks(str(getattr(ev, "text", "") or "")):
+            return False
+        try:
+            ans = doctor.say(getattr(self, "_doctor_checks", None) or doctor.run())
+        except Exception:
+            logger.exception("doctor failed")
+            return False
+        self._wonder_say(ev, type("R", (), {"say": ans, "outcome": "answered"})())
+        return True
+
     def _followup_request(self, ev, now: float) -> bool:
         """"What about now?" asks the last question again; "what does that mean?" looks up the terms in the last answer in what ASH learned and its knowledge pack (followup.py)."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -7680,6 +7695,8 @@ class AmbientRuntime:
         if self._selfknow_request(ev, now):
             return True
         if self._should_have_been_request(ev, now):
+            return True
+        if self._doctor_request(ev, now):
             return True
         if self._followup_request(ev, now):
             return True
