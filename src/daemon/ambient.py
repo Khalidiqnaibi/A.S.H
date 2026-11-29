@@ -3512,6 +3512,27 @@ class AmbientRuntime:
         except Exception:
             logger.debug("corpus note failed", exc_info=True)
 
+    def _dryrun_request(self, ev, now: float) -> bool:
+        """'How would you search a youtube video?' / 'what would you do if I said open chrome?' -- what ASH would do, said by its own readers (pipe stages, command rules, the encoder's features, its
+        capability list) and never run (dryrun.py). 28 Nov that went to the model, which described a browser's address bar."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import dryrun, pipeline, capabilities
+        x = dryrun.parse(str(getattr(ev, "text", "") or ""))
+        if not x:
+            return False
+        pipeline.ASK_HOOK = self._pipe_askable
+
+        def stage(t):
+            st = pipeline.match_stage(t)
+            if st is None and voicectl.parse(t) is not None:
+                st = types.SimpleNamespace(name="act", arg=t, say=t)
+            return st
+        ans = dryrun.describe(x, pipeline.parse, stage, self._meaning_route, capabilities.closest)
+        self._wonder_say(ev, type("R", (), {"say": ans, "outcome": "answered"})())
+        self._last_why = {"kind": "self", "about": "dry run"}
+        return True
+
     def _followup_request(self, ev, now: float) -> bool:
         """"What about now?" asks the last question again; "what does that mean?" looks up the terms in the last answer in what ASH learned and its knowledge pack (followup.py)."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -7661,6 +7682,8 @@ class AmbientRuntime:
         if self._should_have_been_request(ev, now):
             return True
         if self._followup_request(ev, now):
+            return True
+        if self._dryrun_request(ev, now):
             return True
         if self._selftest_request(ev, now):
             return True
