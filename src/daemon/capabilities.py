@@ -87,6 +87,8 @@ def match(text: str) -> Optional[Capability]:
         return None
     if _RECALL.search(t):
         return None                    # "what did you learn about X" asks for the content, not for whether it can
+    if re.search(r"\b(?:teach|train|coach)\s+(?:me|us|him|her|them|my|our)\b", t, re.I) and not re.search(r"\b(?:teach|train|coach)\s+you\b|\byou\s+(?:to\s+)?(?:learn|know)\b", t, re.I):
+        return None                    # "can you teach me guitar" asks ASH to teach, not how ASH is taught
     toks = _tokens(t)
     command_like = bool(re.search(r"\b(?:the|a|an|my|this|that|it|them|for\s+me|please)\b", t, re.I))      # "can you pause the music for me" is an order, not a question about ability
     best, best_score = None, 0

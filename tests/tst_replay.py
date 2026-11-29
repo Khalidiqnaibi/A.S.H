@@ -28,6 +28,10 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 STATE = tempfile.mkdtemp()
 os.environ["ASH_BRAIN_STATE"] = os.path.join(STATE, "brain")
+# The brain starts from a FRESH memory, as the header says: not whatever files the runner copied in. With the shipped core memory and nothing else, "list the files in my documents" scores 0.055 against a bar
+# of 0.1 and goes to the model (found 30 Nov, and the same on the commit before it); what had made it pass was memory that earlier runs had piled up in the working folder. That request is a daemon rule now
+# (tst_meaning2, listfolder) and no longer depends on this score.
+os.environ["ASH_MEMORY_DIR"] = tempfile.mkdtemp(prefix="ash-replay-mem-")
 os.environ["ASH_LLM_MODE"] = "local"
 
 import logging  # noqa: E402
