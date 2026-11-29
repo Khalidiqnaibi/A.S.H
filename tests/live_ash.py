@@ -28,7 +28,7 @@ SWITCHED_OFF = ["ui", "face", "speech", "desktop", "media", "email", "smarthome"
 
 def stage(dest: str) -> None:
     """A copy of the repository as it is on disk now (committed and not), without any memory or state: a fresh install."""
-    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.splitlines()     # new files not yet committed too
     skip = ("entities.json", "episodic_memory.json", "episodic_memory.jsonl", "state/", "logs/", "documentation/")
     for f in files:
         if f.startswith(skip) or not os.path.exists(os.path.join(ROOT, f)):
@@ -60,6 +60,9 @@ class Live:
             if not _port_free(p):
                 raise RuntimeError(f"port {p} is in use -- something else is running there; not starting")
         stage(self.dir)
+        if getattr(self, "seed_lessons", None):
+            os.makedirs(os.path.join(self.dir, "state", "life"), exist_ok=True)
+            json.dump({"items": self.seed_lessons, "queue": []}, open(os.path.join(self.dir, "state", "life", "learned.json"), "w", encoding="utf-8"))
         env = dict(os.environ, PYTHONIOENCODING="utf-8", ASH_MEMORY_DIR=self.dir, ASH_BRAIN_STATE=os.path.join(self.dir, "state", "brain"), ASH_CONCEPT_STATE=os.path.join(self.dir, "state", "concepts"))
         out = open(os.path.join(self.dir, "live.out"), "w", encoding="utf-8")
         self.proc = subprocess.Popen([sys.executable, "ashd.py", "--dry", "--config", "daemon.json"], cwd=self.dir, env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -126,6 +129,14 @@ class Live:
                 shutil.rmtree(self.dir, ignore_errors=True)
 
 
+    def lessons(self):
+        """What ASH has kept as lessons, read from its own file."""
+        try:
+            return json.load(open(os.path.join(self.dir, "state", "life", "learned.json"), encoding="utf-8")).get("items", {})
+        except Exception:
+            return {}
+
+
 def used_model(r) -> bool:
     return str(r.get("pathway") or "").lower() in ("slow", "escalated")
 
@@ -168,6 +179,39 @@ CASES = [
 ]
 
 
+# 29 Nov, as it really happened: the junk the old learner kept (taken from the real learned.json), your own skill file, then the questions and the forgetting that failed.
+JUNK = {"use linux pipes ad an ai agent": {"summary": "Watch Netflix movies & TV shows online or stream right to your smart TV, game console, PC, Mac, mobile, tablet and more.", "source": "google", "at": 5.0},
+        "how pipes work": {"summary": "Pipes of Peace is the fifth solo album by the English singer-songwriter Paul McCartney, released on 31 October 1983 through Parlophone and Columbia Records.", "source": "google", "at": 4.0},
+        "Linux": {"summary": "Immortal: and this is me : KHALID IQNAIBI AI Software Engineer Backend & GenAI Developer khalidqnabi@gmail.com", "source": "your own history", "at": 3.0}}
+
+
+def run_scenario(live: Live, kbfile: str):
+    """Multi-turn, with the state read back from the file after each step. Returns the number of failures."""
+    bad = 0
+
+    def step(said, ok, what, wait=90.0, model_ok=False):
+        nonlocal bad
+        r = live.say(said, settle=wait)
+        t = str(r.get("text") or "")
+        L = live.lessons()
+        good = bool(ok(t, L)) and (model_ok or not used_model(r))
+        bad += 0 if good else 1
+        print(f"{'PASS' if good else 'FAIL'}  {said[:50]!r}  [{r.get('pathway') or '?'}]  {what}  ->  {t[:130]!r}  lessons={sorted(L)}")
+    step("learn from this : " + kbfile, lambda t, L: "linux pipes" in t.lower() and "Algorithmic guide" in t, "reads the file and says what it kept")
+    step("yes", lambda t, L: "linux pipes" in L, "keeps it")
+    step("what are pipes", lambda t, L: "Netflix" not in t and "McCartney" not in t and ("pipeline" in t.lower() or "Algorithmic" in t), "answers from YOUR file, not the advertisement or the album")
+    step("nope forget that", lambda t, L: "Forgot" in t and "linux pipes" not in L, "forgets the lesson just answered (no regex had 'nope')")
+    step("undo", lambda t, L: "linux pipes" in L, "brings it back")
+    step("forget linux pipes", lambda t, L: "I have" in t and "Linux" in L, "names the two lessons that hold those words, and does not touch the lesson 'Linux'")
+    step("yes", lambda t, L: "linux pipes" not in L and "use linux pipes ad an ai agent" not in L and "how pipes work" in L, "forgets exactly those")
+    junk = ("Netflix", "McCartney", "Pipes of Peace", "KHALID", "Parlophone")
+    step("what are pipes", lambda t, L: not any(j in t for j in junk), "no junk lesson is given as an answer (the album still sits in the store, and is never said)")
+    step("how do I use a pipe", lambda t, L: not any(j in t for j in junk), "nor to a question in other words (nothing is known now, so the model may answer it, but never with the junk)", model_ok=True)
+    step("clean up what you learned", lambda t, L: "how pipes work" in t and "Forget them?" in t, "names what does not look like what it says, and asks")
+    step("yes", lambda t, L: "how pipes work" not in L and "Linux" not in L, "and forgets exactly that")
+    return bad
+
+
 def run_cases(live: Live, kb: str):
     bad = 0
     for said, ok, model_ok in CASES:
@@ -198,7 +242,9 @@ def replay_journal(live: Live, path: str, limit: int = 60):
 def main(argv):
     keep = "--keep" in argv
     live = Live(keep=keep)
+    live.seed_lessons = JUNK
     kb = tempfile.mkdtemp(prefix="ash-kb-")
+    open(os.path.join(kb, "linux-pipes.md"), "w", encoding="utf-8").write("---|name: linux-pipes|description: Algorithmic guide to building, checking, and debugging Linux pipelines, followed by a reference description of pipes and common pipe-stage tools.|---|# Linux Pipes: Algorithm|Build a pipeline one stage at a time. Add a stage, run it with head, check the output, then add the next.|".replace("|", chr(10)))
     md1 = "---|name: coverage-check|description: Before saying a task is done, list what was asked and check each item against the result.|---|# Coverage check||Write the checklist of what was asked, then tick each item with evidence. Anything unticked is said plainly.|"
     md2 = "---|name: connector-discovery|description: Find and use the user's connected apps before answering.|---|When a task needs an app, search the connector list first, then pick the best match.|"
     open(os.path.join(kb, "01_coverage_check.md"), "w", encoding="utf-8").write(md1.replace("|", chr(10)))
@@ -207,7 +253,9 @@ def main(argv):
         print("starting a real ASH (fresh copy, empty memory, nothing acting on this machine) ...", flush=True)
         live.start()
         print("up. running the cases ...\n", flush=True)
-        bad = run_cases(live, kb)
+        bad = 0 if "--scenario" in argv else run_cases(live, kb)          # --scenario: only the turn-by-turn part
+        print("\n--- 29 Nov, turn by turn ---")
+        bad += run_scenario(live, os.path.join(kb, "linux-pipes.md"))
         for i, a in enumerate(argv):
             if a == "--journal" and i + 1 < len(argv):
                 replay_journal(live, argv[i + 1])

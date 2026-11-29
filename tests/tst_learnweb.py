@@ -31,7 +31,7 @@ def main():
     st = lw.Store(os.path.join(d, "learned.json"), clock=lambda: 1000.0)
     taught = []
     hist = lambda c: ["you wrote: photoshop layers, then export as png"] if c == "photoshop" else []
-    web = lambda c: "Open the canvas, add text, and export." if "thumbnail" in c else ""
+    web = lambda c: "A thumbnail is made by opening the canvas, adding text, and exporting it." if "thumbnail" in c else ""
     out = lw.learn("make a thumbnail in photoshop", st, web, hist, teach=taught.append)
     check("your own history comes first, the web fills the rest", out["from_history"] == ["photoshop"] and out["from_web"] == ["make a thumbnail"] and not out["queued"], str(out))
     check("each concept is saved with where it came from", st.items["photoshop"]["source"] == "your own history" and st.items["make a thumbnail"]["source"] == "google")

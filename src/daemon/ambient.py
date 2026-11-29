@@ -3676,16 +3676,9 @@ class AmbientRuntime:
         try:
             for ep in (store.all() if store is not None else []):
                 sm = str(getattr(ep, "summary", ""))
-                if sm.startswith(("Immortal:", "User:", "Khalid:")) or "spent" in sm:
-                    said_line = re.sub(r"^[A-Za-z]+:\s*", "", sm)
-                    from src.concepts.candidates import is_request_like
-                    from .learnweb import parse as _learnweb_parse
-                    # Not the request that started this ("learn how to use linux"), a question or an order, or ASH's own answer to one -- that is not something the user has done
-                    if (is_request_like(said_line) or _learnweb_parse(said_line) is not None or sm.startswith("ASH:")
-                            or re.search(r"\b(?:I broke it into|I've learned|Learned from)\b", sm)):
-                        continue
-                    if all(w in sm.lower() for w in words):
-                        out.append(sm)
+                # What the user DID (the activity records: "spent 40 minutes in ..."). Not what they typed to ASH, a request, a pasted CV, or ASH's own answers: 29 Nov, a lesson "Linux" held the user's CV.
+                if "spent" in sm and not sm.startswith(("ASH:", "Immortal:", "User:", "Khalid:")) and len(sm) <= 240 and all(w in sm.lower() for w in words):
+                    out.append(sm)
         except Exception:
             pass
         return out[:3]
@@ -3709,12 +3702,116 @@ class AmbientRuntime:
         def bg():
             from . import learnweb
             try:
-                done = learnweb.drain(st, fetch, teach=lambda l: self._skills_obj().teach(l, source="learned"))
+                done = learnweb.drain(st, fetch, teach=lambda l: self._skills_obj().teach(l, source="learned"), embed=getattr(self.cfg, "chooser_embed", None))
                 if done:
                     self.stats["learned_queued"] = self.stats.get("learned_queued", 0) + len(done)
             except Exception:
                 logger.debug("learn drain failed", exc_info=True)
         _th.Thread(target=bg, daemon=True).start()
+
+    def _learn_undo_push(self, names) -> None:
+        """What a lesson just kept can be undone ("undo that")."""
+        from . import kept
+        try:
+            st, sk = self._learn_store(), self._skills_obj()
+            keep = [n for n in names if n in st.items]
+
+            def undo():
+                kept.forget([kept.Cand("lesson", n) for n in keep if n in st.items], st, sk)
+            self.undo.push("learning " + ", ".join(keep[:3]), undo, self.clock())
+        except Exception:
+            logger.debug("could not note the lesson for undo", exc_info=True)
+
+    def _kept_request(self, ev, now: float) -> bool:
+        """What ASH has learned, asked about or forgotten by MEANING (intents.py: the encoder says what the line is; the words only say what it is about).
+        'forget linux pipes', 'nope forget that', 'delete the lesson about pipes' / 'how do pipes chain commands', 'what are pipes' -- from the lessons, never a Netflix advertisement."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import intents, kept, learnweb, yesno
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        st, sk = self._learn_store(), self._skills_obj()
+        pend = getattr(self, "_forget_pending", None)
+        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._forget_pending = None
+            if now - pend[1] > 120.0:
+                return False
+            if yesno.is_no(text):
+                return say("Okay, I'll leave them.")
+            return say(self._forget_kept(pend[0], now))
+        embed = getattr(self.cfg, "chooser_embed", None)
+        ch = self.chooser("intents", intents.seeds(), accept=0.6, margin=0.04)
+        v = ch.classify(text) if ch is not None else None
+        if v is not None and v.label == "forget":
+            sub = intents.subject(text)
+            if sub:
+                cands = kept.candidates(sub, st, sk)
+                if not cands:
+                    return False                              # not a lesson or a skill of that name: the other forgetting rules (people, notes, rules, faces) go on as before
+                if len(cands) > 1:
+                    self._forget_pending = (cands, now)
+                    return say("I have " + str(len(cands)) + " about that: " + "; ".join(kept.describe(c) for c in cands[:4]) + ". Forget all of them?")
+                return say(self._forget_kept(cands, now))
+            last = getattr(self, "_last_lesson", None)
+            pl = getattr(self, "_learn_pending", None)
+            names = []
+            if last and now - last[1] <= 180.0 and last[0] in st.items:
+                names = [last[0]]
+            if pl and now - pl[1] <= 180.0 and (not last or pl[1] >= last[1] or not names):
+                names = [n for n in pl[0] if n in st.items] or names
+            if names:
+                return say(self._forget_kept([kept.Cand("lesson", n, str(st.items[n].get("source", ""))) for n in names], now))
+            return False                                      # nothing to forget here ("forget that" with no lesson near it): the undo stack and the rest take it
+        if v is not None and v.label == "tidy":
+            if not st.items:
+                return say("I haven't learned anything yet, so there's nothing to tidy.")
+            bad = learnweb.audit(st, embed)
+            if not bad:
+                return say("Everything I've learned looks like what it says.")
+            cands = [kept.Cand("lesson", n, str(st.items[n].get("source", ""))) for n in bad if n in st.items]
+            self._forget_pending = (cands, now)
+            return say("These don't look like what they say: " + "; ".join(kept.describe(c) for c in cands[:5]) + ". Forget them?")
+        if v is not None and v.label in ("compare", "status"):
+            return False                                      # a comparison with ASH's own features, or "what have you learned": learnweb's own rules answer those
+        if st.items and embed is not None and intents.question_like(text):
+            hit = learnweb.find_semantic(self._sound_lessons(), text, embed, floor=0.55)
+            if hit is not None:
+                self._last_lesson = (hit[0], now)
+                return say(learnweb.answer_topic(*hit, how=bool(re.match(r"^\W*(?:(?:so|and|ok(?:ay)?)[,\s]+)*(?:how|what\s+(?:are|were)\s+the\s+steps|walk\s+me)", text, re.I))))
+        return False
+
+    def _sound_lessons(self):
+        """The lessons that may be given as answers (learnweb.sound): what an old learner kept that is not about its name -- an advertisement, an album -- is never said."""
+        from . import learnweb
+        st = self._learn_store()
+        embed = getattr(self.cfg, "chooser_embed", None)
+        cache = self.__dict__.setdefault("_sound_cache", {})
+        ok = {}
+        for k, v in st.items.items():
+            key = (k, str(v.get("summary", "")), str(v.get("source", "")))
+            if key not in cache:
+                cache[key] = learnweb.sound(k, v, embed)
+            if cache[key]:
+                ok[k] = v
+        return type("SoundLessons", (), {"items": ok, "queue": []})()
+
+    def _forget_kept(self, cands, now: float) -> str:
+        from . import kept
+        st, sk = self._learn_store(), self._skills_obj()
+        gone, undo = kept.forget(cands, st, sk)
+        if not gone:
+            return "I don't have that any more."
+        self.undo.push("forgetting " + ", ".join(c.name for c in cands[:2]), undo, now)
+        pl = getattr(self, "_learn_pending", None)
+        if pl and any(c.name in pl[0] for c in cands):
+            self._learn_pending = None
+        self._last_lesson = None
+        return "Forgot " + ", ".join(gone) + ". Say “undo” to bring it back."
 
     def _learn_request(self, ev, now: float) -> bool:
         """'Learn how to make a thumbnail in Photoshop' (learnweb.py): the problem broken into concepts; each checked against what the user has done, else googled (or queued with no
@@ -3749,8 +3846,9 @@ class AmbientRuntime:
             return say(st.status())
         topic = learnweb.topic_of(text)
         if topic:
-            hit = learnweb.find_learned(st, topic)
+            hit = learnweb.find_learned(self._sound_lessons(), topic)
             if hit is not None:
+                self._last_lesson = (hit[0], now)
                 return say(learnweb.answer_topic(*hit))                # "how to use linux pipes" when linux pipes was learned: from what was kept, no model
         cmp_ = learnweb.parse_compare(text)
         if cmp_ is not None and st.items:
@@ -3788,21 +3886,41 @@ class AmbientRuntime:
             def done_folder(out):
                 if out["learned"]:
                     self._learn_pending = (list(out["learned"]), self.clock())
+                    self._learn_undo_push(list(out["learned"]))
                 return learnfolder.say(out)
             ack = self.jobs.start("reading " + spec[:30], work_folder, done_folder, ack="Reading it -- I'll tell you what I kept.")
             return say(ack) if ack else True
         problem = learnweb.parse(text)
         if problem is None:
             return False
+        from . import learnlink
+        url = learnlink.url_in(text)
+        if url:
+            # A link handed over is READ (its title and description), not googled as a phrase (29 Nov: a YouTube link got "I couldn't find a thing to learn in that").
+            if self._learn_fetch() is None:
+                return say("Privacy is on, so I won't open pages right now.")
+            getter = getattr(self, "_link_get", None) or learnweb._get
+
+            def work_link():
+                return learnlink.learn(url, st, getter)
+
+            def done_link(out):
+                if out.get("learned"):
+                    self._learn_pending = (list(out["learned"]), self.clock())
+                    self._learn_undo_push(list(out["learned"]))
+                return learnlink.say(out)
+            ack = self.jobs.start("reading a page", work_link, done_link, ack="Reading it -- I'll tell you what I kept.")
+            return say(ack) if ack else True
         fetch = self._learn_fetch()
 
         def work():
-            return learnweb.learn(problem, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
+            return learnweb.learn(problem, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"), embed=getattr(self.cfg, "chooser_embed", None))
 
         def done(out):
             self._learn_last = (out, self.clock())              # "why?" afterwards is answered from this
             if out["saved"]:
                 self._learn_pending = (list(out["saved"]), self.clock())
+                self._learn_undo_push(list(out["saved"]))
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
             return learnweb.say(out)
         # Offline or private (no fetch) is instant; going to the web takes seconds, so it runs beside the loop (28 Nov: ASH heard nothing while it looked).
@@ -7665,6 +7783,9 @@ class AmbientRuntime:
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
             return True
 
+        # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._kept_request(ev, now):
+            return True
         # "Privacy mode", "turn off the mic", "smile", "what's your status":
         # done by rule, and said as done -- never handed to the model.
         if self._voice_command(ev, now):
