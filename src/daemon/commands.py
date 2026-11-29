@@ -304,4 +304,8 @@ EXTRA_VOCAB = (
     "calendar meetings schedule email emails inbox briefing brief notepad calculator chrome firefox edge word excel "
     "outlook spotify discord teams explorer settings photo picture selfie lights light lamp brightness forget remember "
     "holding look around who what where when which time date today convert miles kilometers note notes park parked "
-    "password birthday").split()
+    "password birthday "
+    # the words of the features added since (29 Nov: "chek my memory", "claen up my memory", "how to tecah you a new conecpt", "what did you lern about linux pipes" all reached the model or the wrong rule)
+    "check clean cleanup tidy setup install installed concept concepts teach learn learned learning know known model models running relationship relationships relatives degree family tree graph "
+    "similar similarity similarities difference differences compare pipe pipes pipeline tools features folder folders documents document summarize summary update latest wrong mistakes tests test "
+    "specs hardware battery laptop computer explain mean meaning faces expression expressions angry happy sleepy confused curious surprised wink").split()

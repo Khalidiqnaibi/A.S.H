@@ -144,6 +144,12 @@ def main():
         used, out = rt.say(said)
         reply = out[-1] if out else ""
         check(f"{said[:62]!r} -> {want!r}, nothing run, no model", not used and "_dryrun_request" in took and want in reply, f"model={used} took={took} {reply[:200]!r}")
+    print("\n=== R7. Typos and mishearings, real encoder (they reached the model or the wrong rule) ===")
+    for said, want in [("chek my memory", "_hygiene_request"), ("claen up my memory", "_hygiene_request"), ("how to tecah you a new conecpt", "_capability_request"),
+                       ("what did you lern about linux pipes", "_learn_request"), ("wat model are you runing", "_selfknow_request")]:
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said!r} -> {want}, no model", not used and want in took, f"model={used} took={took} {(out[-1] if out else '')[:100]!r}")
     relations_part()
     knowabout_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
