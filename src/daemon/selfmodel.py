@@ -250,12 +250,21 @@ def say(kind: str, rt) -> str:
         cs = list(getattr(net, "concepts", {}).values()) if net is not None else []
         if not cs:
             return "I don't have any concepts yet."
+        # 29 Nov, on a fresh install: "word_count; rule:A.S.H policy: always priorit..." -- the concepts built in for ASH's own tools and rules are not "what you know". Only grown ones are listed.
+        try:
+            from src.concepts.model import Origin
+            grown = [c for c in cs if getattr(c, "origin", None) == Origin.GROWN]
+        except Exception:
+            grown = cs
+        if not grown:
+            return f"I hold {len(cs)} concepts, all built in for my tools and rules -- none have grown yet from what we've talked about. They grow as the same ideas keep coming up."
+        total, cs = len(cs), grown
         cs.sort(key=lambda c: -int(getattr(c, "activations", 0)))
         top = []
         for c in cs[:6]:
             near = [net.describe(d) for d, _ in net.neighbours(c.id, 2) if d in net.concepts]
             top.append(net.describe(c.id) + (f" (linked to {' and '.join(near)})" if near else ""))
-        return f"I hold {len(cs)} concepts. The ones that come up most: " + "; ".join(top) + ". The Mind page draws the whole graph."
+        return f"I hold {total} concepts: {total - len(cs)} built in for my tools and rules, {len(cs)} grown from what we've talked about. The ones that come up most: " + "; ".join(top) + ". The Mind page draws the whole graph."
     if kind == "model":
         if not f["model"]:
             return "I have no language model loaded right now -- the rules answer what they can."

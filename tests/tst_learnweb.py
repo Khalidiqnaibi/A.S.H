@@ -105,7 +105,12 @@ def main():
         return rt
     rt = rig(lambda c: "Something about " + c)
     used, said = rt.say("learn how to make a thumbnail in photoshop")
-    check("learned by rule, no model, and asked if right", not used and said and said[-1].endswith("Is that right?") and sorted(rt._skills_obj().skills) == ["make a thumbnail", "photoshop"], f"{used} {said} {sorted(rt._skills_obj().skills)}")
+    import time as _t1
+    for _ in range(60):                                   # the lookup runs beside the loop and its result follows the acknowledgement
+        if getattr(rt, "_learn_pending", None):
+            break
+        _t1.sleep(0.1)
+    check("learned by rule, no model, and asked if right", not used and getattr(rt, "_learn_last", None) and lw.say(rt._learn_last[0]).endswith("Is that right?") and sorted(rt._skills_obj().skills) == ["make a thumbnail", "photoshop"], f"{used} {said} {sorted(rt._skills_obj().skills)}")
     used, said = rt.say("no")
     check("a no forgets them", said and said[-1].startswith("Okay -- forgot 2"), f"{said}")
     rt = rig(down)
