@@ -3448,6 +3448,21 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
         return True
 
+    def _know_about_request(self, ev, now: float) -> bool:
+        """'What do you know about X?' -- one answer from everything kept about X, each part with its source (knowabout.py). Nothing known: the line goes on to the other rules."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import knowabout
+        topic = knowabout.topic_of(str(getattr(ev, "text", "") or ""))
+        if not topic:
+            return False
+        ans = knowabout.say(topic, knowabout.gather(self, topic))
+        if not ans:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": ans, "outcome": "desktop"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
     def _selftest_request(self, ev, now: float) -> bool:
         """'Test yourself' (selftest.py): the repository's quick checks, run beside the loop in another process with fakes for everything and a temporary memory; what passed and what didn't."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -7536,6 +7551,8 @@ class AmbientRuntime:
         if self._should_have_been_request(ev, now):
             return True
         if self._selftest_request(ev, now):
+            return True
+        if self._know_about_request(ev, now):
             return True
         if self._capability_request(ev, now):
             return True

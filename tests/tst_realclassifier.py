@@ -87,6 +87,30 @@ def relations_part():
         check(f"{said!r} is answered from the people ASH was told about, no model", len(rt.ash.calls) == n and ("Two steps" in reply or "Nobody beyond" in reply or "only know" in reply or "Khalid" in reply or "Linda" in reply), f"{reply[:140]!r}")
 
 
+def knowabout_part():
+    print("\n=== R4. 'What do you know about X' across everything kept, real encoder ===")
+    import tst_effects as te
+    from tools.shared_model import load
+    from tools.classification import EMBEDDING_MODEL_NAME
+    m = load(EMBEDDING_MODEL_NAME)
+    d = tempfile.mkdtemp()
+    rt = te.rig(wonder=True, notes=True, notes_path=os.path.join(d, "n.json"), knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
+    rt.cfg.chooser_embed = lambda texts: m.encode(list(texts), normalize_embeddings=True)
+    rt.cfg.chooser_dir = tempfile.mkdtemp()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    rt.brain.user = "Khalid"
+    rt.say("remember linda is my sister", source="console")
+    rt.say("remember that Linda likes green tea", source="console")
+    rt._learn_store().items["linda's tea shop"] = {"summary": "A small shop Linda wants to open selling green tea.", "source": "your notes", "at": 1}
+    n, before = len(rt.ash.calls), len(rt.out)
+    rt.say("what do you know about linda", source="console")
+    reply = rt.out[-1] if len(rt.out) > before else ""
+    check("'what do you know about linda' merges the people, the notes and what was learned, no model", len(rt.ash.calls) == n and reply.startswith("About linda:") and "sister" in reply and "green tea" in reply and "learned" in reply, f"{reply[:300]!r}")
+    n, before = len(rt.ash.calls), len(rt.out)
+    rt.say("tell me everything about omar", source="console")
+    check("nothing known about omar: it does not make something up (the line goes on to the other rules)", not (rt.out[-1] if len(rt.out) > before else "").startswith("About omar:"))
+
+
 def main():
     print("\n=== R1. Real lines, real encoder ===")
     rt, took = rig_with_encoder()
@@ -102,6 +126,7 @@ def main():
         reply = out[-1] if out else ""
         check(f"{said[:60]!r} -> a comparison with what they share, no model", not used and "_learn_request" in took and "my pipes" in reply and "What they share:" in reply and "output" in reply, f"model={used} {reply[:260]!r}")
     relations_part()
+    knowabout_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
