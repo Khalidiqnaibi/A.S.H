@@ -250,6 +250,7 @@ class AmbientConfig:
     # language models, and keeps quiet (gamemode.py). On in the daemon; a bare test runtime leaves it off.
     game_mode: bool = False
     game_cfg: Optional[Dict[str, Any]] = None
+    defer_mem_pct: float = 0.0               # memory at or over this percent: a question for the language model is kept and answered when memory frees up, not sent (0: off; the daemon sets 92)
     unload_mem_pct: float = 0.0              # memory at or over this percent with the model idle for two minutes: it is let go and ASH says so (0: never; the daemon sets 90)
     unload_idle_s: float = 0.0               # the language model is unloaded after this long with no question (0: never); Ollama's own keep_alive is hours
     search_engine: str = "google"            # "look up X" opens this engine in the default browser (websearch.py)
@@ -1786,6 +1787,7 @@ class AmbientRuntime:
             self._step("life presence", self._life_presence_step, now)
             self._step("learning", self._learn_step, now)
             self._step("scheduled pipes", self._pipe_schedule_step, now)
+            self._step("deferred questions", self._deferred_step, now)
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
             self._step("guard", self._guard_step, now)
@@ -3447,6 +3449,49 @@ class AmbientRuntime:
             return False
         self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
         return True
+
+    def _defer_for_memory(self, prompt: str, ev) -> Optional[str]:
+        """With memory at or over `defer_mem_pct` (the daemon sets 92) a line that would go to the language model is not sent: 29 Nov, at 95% the model failed ("cancelled") after two minutes of
+        "One sec" and "Still working on it". It is kept, and answered by `_deferred_step` when memory is back under; what to say now is returned (None: not deferred)."""
+        pct = float(getattr(self.cfg, "defer_mem_pct", 0.0) or 0.0)
+        if pct <= 0 or (getattr(ev, "meta", None) or {}).get("deferred"):
+            return None
+        try:
+            used = float(self._memory_percent())
+        except Exception:
+            return None
+        if used < pct:
+            return None
+        q = self.__dict__.setdefault("_deferred", [])
+        if len(q) >= 3:
+            return (f"Memory is at {used:.0f}% and I'm already holding three questions for it -- ask again in a few minutes. Rules and memory still work: try “what can you do”.")
+        q.append({"text": prompt, "at": self.clock(), "source": str(getattr(ev, "source", "console") or "console")})
+        self.stats["deferred"] = self.stats.get("deferred", 0) + 1
+        return (f"Memory is at {used:.0f}%, too low to think that through right now. I've kept your question and I'll answer it when memory frees up. "
+                "Meanwhile the rules and my memory still work -- try “what can you do”.")
+
+    def _deferred_step(self, now: float) -> None:
+        """Once memory is clearly back under (five points below the limit) and nothing is being said, the oldest kept question is asked, with a line saying so; two hours old, it is dropped."""
+        q = self.__dict__.get("_deferred")
+        pct = float(getattr(self.cfg, "defer_mem_pct", 0.0) or 0.0)
+        if not q or pct <= 0 or self.privacy.paused:
+            return
+        q[:] = [d for d in q if now - d["at"] < 7200.0]
+        if not q or getattr(self, "_thinking", False):
+            return
+        try:
+            if float(self._memory_percent()) > pct - 5.0:
+                return
+        except Exception:
+            return
+        d = q.pop(0)
+        try:
+            from src.senses.base import Modality, SensorEvent
+            self.response_sink(f"You asked me earlier: “{d['text'][:80]}” -- memory has freed up, so here's the answer.",
+                               {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+            self.submit(SensorEvent(source=d["source"], modality=Modality.TEXT, text=d["text"], addressed=True, salience=0.9, urgency=0.4, meta={"deferred": True}))
+        except Exception:
+            logger.exception("Could not ask a kept question")
 
     def _followup_request(self, ev, now: float) -> bool:
         """"What about now?" asks the last question again; "what does that mean?" looks up the terms in the last answer in what ASH learned and its knowledge pack (followup.py)."""
@@ -8154,6 +8199,8 @@ class AmbientRuntime:
                     cached = None
                     if to_ash and self._user_source(ev) and not meta.get("guest") and image is None and not context.strip():
                         cached = self._answers().get(prompt)
+                    if cached is None and to_ash and self._user_source(ev) and not meta.get("guest") and image is None:
+                        cached = self._defer_for_memory(prompt, ev)           # memory critical: the question is kept and answered when it frees up (no two-minute wait for nothing)
                     if cached is not None:
                         # The same factual question within a day: the same answer, at once (speedups.py).
                         response = types.SimpleNamespace(text=cached, pathway=types.SimpleNamespace(value="cache"), tool_used=None, intent=None, trace=None)
