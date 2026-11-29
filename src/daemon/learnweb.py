@@ -99,9 +99,31 @@ _RELATE = re.compile(_Q + r"(?:how|what)\s+(?:does|do|is|are|did)\s+(?:that|it|t
                      r"(?:\s+(?:to|with|and|from))?\s+(?:what\s+you\s+(?:have|do|know)|your\s+[\w/ ]{2,30}|you|me|my\s+[\w ]{2,20})\W*$", re.I)
 
 
+_Y = r"(?P<y>what\s+you\s+(?:have|do|know)|your\s+[\w/ ]{2,30}?|you|me|my\s+[\w ]{2,20}?)"
+_CMP = [re.compile(_Q + r"(?:how|what)\s+(?:does|do|is|are|did)\s+(?P<x>that|it|this|they|those|these|[\w ]{3,40}?)\s+(?:map|relate|compare|connect|fit|match|line\s+up|similar|differ)\w*"
+                   r"(?:\s+(?:to|with|and|from))?\s+" + _Y + r"\W*$", re.I),
+        re.compile(_Q + r"(?:what\s+(?:is|are)\s+the\s+(?:similarit\w+|differences?|commonalit\w+)\s+(?:between|of)\s+(?P<x>[\w ]{2,40}?)\s+and\s+" + _Y + r")\W*$", re.I),
+        re.compile(_Q + r"compare\s+(?P<x>[\w ]{2,40}?)\s+(?:to|with|and)\s+" + _Y + r"\W*$", re.I)]
+
+
+def parse_compare(text: str):
+    """(what, with) for a request to set something learned beside ASH's own feature -- ("", "") for 'how does that map to what you have', ("", "pipe tool") for 'what are the similarity between
+    them and your pipe tool', ("linux pipes", "pipes") for 'how are linux pipes similar to your pipes'; None for anything else. 29 Nov: three attempts at this."""
+    t = (text or "").strip()
+    for rx in _CMP:
+        m = rx.match(t)
+        if m:
+            x = m.group("x").strip() if m.groupdict().get("x") else ""
+            y = re.sub(r"^(?:your|my)\s+", "", m.group("y").strip(), flags=re.I)
+            if re.match(r"^(?:what\s+you|you$|me$)", y, re.I):
+                y = ""
+            return ("" if x.lower() in _PRON else x), y
+    return None
+
+
 def asks_relate(text: str) -> bool:
-    """'How does that map to what you have?' / 'how is it similar to your pipes?' after a lesson (28-29 Nov: both went to the model, which made up a story about the conversation)."""
-    return bool(_RELATE.match((text or "").strip()))
+    """'How does that map to what you have?' / 'how is it similar to your pipes?' / 'what are the similarities between them and your pipe tool' after a lesson (28-29 Nov: they went to the model, which made up a story)."""
+    return parse_compare(text) is not None
 
 
 def _words(t: str) -> List[str]:
