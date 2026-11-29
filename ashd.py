@@ -332,6 +332,8 @@ def main() -> int:
         print(periphery.report(), flush=True)
 
         if args.check:
+            from src.daemon import doctor
+            print(doctor.report(doctor.run()), flush=True)
             logger.info("--check: exiting after capability report")
             lock.release()
             return 0
