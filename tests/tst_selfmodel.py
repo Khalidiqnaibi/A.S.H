@@ -52,6 +52,8 @@ def s1_parse():
     class _C:
         def __init__(s, i, a):
             s.id, s.activations = i, a
+            from src.concepts.model import Origin
+            s.origin = Origin.GROWN
 
     class _Net:
         concepts = {1: _C(1, 9), 2: _C(2, 5)}
@@ -62,7 +64,7 @@ def s1_parse():
         def neighbours(s, i, n):
             return [(2 if i == 1 else 1, 0.5)]
     said = selfmodel.say("concepttree", NS(brain=NS(concepts=NS(net=_Net()))))
-    check("the concept tree is read from the real graph: count, the busiest, and what they link to", said.startswith("I hold 2 concepts. The ones that come up most: NoSQL (linked to documents)"), said)
+    check("the concept tree is read from the real graph: count, the busiest, and what they link to", said.startswith("I hold 2 concepts: 0 built in for my tools and rules, 2 grown from what we've talked about. The ones that come up most: NoSQL (linked to documents)"), said)
     check("how to teach it says the real ways", "from Google, learn how to" in selfmodel.say("how:teach", NS()))
     for t in ["how do you open chrome", "how do you spell necessary", "what is a hash map", "how do i use my memory better"]:
         check(f"not a how-do-you-work question: {t!r}", selfmodel.parse(t) is None, str(selfmodel.parse(t)))

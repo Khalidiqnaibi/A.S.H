@@ -136,7 +136,15 @@ CASES = [
     ("what can you do with concepts", lambda t: "from Google" in t, False),
     ("what model are you running", lambda t: "thinking with" in t, False),
     ("what is 12 times 7", lambda t: "84" in t, False),
-    ("learn from this : {kb}", lambda t: "I read" in t or "couldn't read" in t, False),
+    ("what do you know", lambda t: t.startswith("I know "), False),
+    ("what concepts do you know", lambda t: "concept" in t and "Say “from Google" not in t, False),
+    ("show me the concept tree for you", lambda t: "concept" in t, False),
+    ("learn from this : {kb}", lambda t: "I read 2 files" in t, False),
+    ("ye thats right", lambda t: "keep" in t.lower(), False),
+    ("what did you learn", lambda t: "coverage check" in t and "---" not in t and "name:" not in t, False),
+    ("how do you make a coverage check", lambda t: "coverage check" in t and "checklist" in t.lower() or "list what was asked" in t.lower(), False),
+    ("show me the relationship tree for khalid", lambda t: len(t) > 10 and "don't know the relationship tree" not in t, False),
+    ("show me the 2nd degree relatives for immortal", lambda t: len(t) > 10 and "don't know the 2nd degree" not in t, False),
     ("learn how to use linux pipes", lambda t: len(t) > 20, False),
     ("what did your learn about linux pipes", lambda t: "process" in t.lower() and "Say “from Google" not in t, False),
     ("how to use linux pipes", lambda t: "process" in t.lower() and len(t) > 60, False),
@@ -180,7 +188,10 @@ def main(argv):
     keep = "--keep" in argv
     live = Live(keep=keep)
     kb = tempfile.mkdtemp(prefix="ash-kb-")
-    open(os.path.join(kb, "lease.txt"), "w", encoding="utf-8").write("The tenant may keep one cat. Pets are allowed with a deposit of two hundred dollars. The lease runs twelve months.")
+    md1 = "---|name: coverage-check|description: Before saying a task is done, list what was asked and check each item against the result.|---|# Coverage check||Write the checklist of what was asked, then tick each item with evidence. Anything unticked is said plainly.|"
+    md2 = "---|name: connector-discovery|description: Find and use the user's connected apps before answering.|---|When a task needs an app, search the connector list first, then pick the best match.|"
+    open(os.path.join(kb, "01_coverage_check.md"), "w", encoding="utf-8").write(md1.replace("|", chr(10)))
+    open(os.path.join(kb, "02_connector_discovery.md"), "w", encoding="utf-8").write(md2.replace("|", chr(10)))
     try:
         print("starting a real ASH (fresh copy, empty memory, nothing acting on this machine) ...", flush=True)
         live.start()
