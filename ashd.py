@@ -470,6 +470,7 @@ def main() -> int:
                 reminders_path=os.path.join(os.getcwd(), "state", "reminders.json"),
                 focus_path=os.path.join(os.getcwd(), "state", "focus.json"),
                 unrouted_path=os.path.join(os.getcwd(), "state", "unrouted.jsonl"),
+                corpus_path=os.path.join(os.getcwd(), "state", "corpus.jsonl"),
                 smarthome=bool(cfg.get("smarthome", {}).get("enabled", True)),
                 smarthome_cfg=cfg.get("smarthome", {}),
                 timetable=bool(cfg.get("timetable", {}).get("enabled", True)),

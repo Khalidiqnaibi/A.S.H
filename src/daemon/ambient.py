@@ -402,6 +402,7 @@ class AmbientConfig:
     reminders_path: Optional[str] = None     # state/reminders.json
     focus_path: Optional[str] = None         # state/focus.json: a focus still running survives a restart
     misheard_path: Optional[str] = None      # state/misheard.json: 'I said Opera, not Obra' learned, and put right in every later transcript
+    corpus_path: Optional[str] = None        # state/corpus.jsonl: the lines really said to ASH and how each was answered (rule or model), replayed by tests/replay_corpus.py (corpus.py)
     unrouted_path: Optional[str] = None      # state/unrouted.jsonl: the lines that reached the language model, and why (unrouted.py)
     # Play (play.py): quick games on request, and at a free moment ASH may
     # say it is bored, or offer an evening story. Off on a bare runtime.
@@ -671,6 +672,8 @@ class AmbientRuntime:
         self.misheard = Misheard(self.cfg.misheard_path)
         from .unrouted import Unrouted
         self.unrouted = Unrouted(self.cfg.unrouted_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
+        from .corpus import Corpus
+        self.corpus = Corpus(self.cfg.corpus_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
         self.reminders: Optional[Reminders] = None
         self._reminder_pending: List[str] = []
         if self.cfg.reminders:
@@ -1345,6 +1348,10 @@ class AmbientRuntime:
         except Exception:
             logger.warning("Consolidation on stop failed", exc_info=True)
         self._save_learning()
+        try:
+            self.corpus.flush()
+        except Exception:
+            logger.debug("corpus flush failed", exc_info=True)
         self.periphery.close_all()
         logger.info("Ambient runtime stopped. %s", self.stats)
 
@@ -3492,6 +3499,18 @@ class AmbientRuntime:
             self.submit(SensorEvent(source=d["source"], modality=Modality.TEXT, text=d["text"], addressed=True, salience=0.9, urgency=0.4, meta={"deferred": True}))
         except Exception:
             logger.exception("Could not ask a kept question")
+
+    def _corpus_note(self, ev, via: str, text: str = "") -> None:
+        """A line really said to ASH, and how it was answered, for the replay corpus (never a guest, never when privacy is on)."""
+        try:
+            if not self._user_source(ev) or self.privacy.paused or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+                return
+            t = text or str((getattr(ev, "meta", None) or {}).get("heard_as") or getattr(ev, "text", "") or "")
+            if self._SHOULD.match(t):
+                return                                  # a correction is not a line to replay
+            self.corpus.add(t, via)
+        except Exception:
+            logger.debug("corpus note failed", exc_info=True)
 
     def _followup_request(self, ev, now: float) -> bool:
         """"What about now?" asks the last question again; "what does that mean?" looks up the terms in the last answer in what ASH learned and its knowledge pack (followup.py)."""
@@ -7463,8 +7482,10 @@ class AmbientRuntime:
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
         if handled:
+            self._corpus_note(ev, "rule")
             return
         if self._loose_command(ev, now):
+            self._corpus_note(ev, "rule")
             return
 
         self._unclaimed_instruction(ev)
@@ -7969,6 +7990,7 @@ class AmbientRuntime:
         if route is None:
             return say("I can't tell which of my features that is. Say it the way I'd know it, like “what's using my memory”, and I'll learn the wording.")
         self._teach_meaning(last[0], route.label)
+        self.corpus.expect(last[0], route.label)
         self.stats["should_have_taught"] = self.stats.get("should_have_taught", 0) + 1
         if self._rules(self._as_said(ev, route.phrase, "taught"), now):
             return True
@@ -8230,6 +8252,7 @@ class AmbientRuntime:
                                        "timings": dict(getattr(getattr(response, "trace", None), "timings_ms", None) or {})}
                     from .unrouted import reason_of
                     if pathway in ("slow", "escalated"):
+                        self._corpus_note(ev, "model", prompt)
                         self.unrouted.model_turn(prompt, reason_of(response), time.time() - t_model, bool(self._last_tool_used),
                                                  guest=bool(meta.get("guest")), note=self._slow_note(cold), **self._nearest_feature(prompt))
                     else:
