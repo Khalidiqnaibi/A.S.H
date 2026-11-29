@@ -154,6 +154,17 @@ CASES = [
     ("check my memory", lambda t: "looks clean" in t or "episodes" in t, False),
     ("clean up my memory", lambda t: "clean" in t.lower() or "Go ahead" in t, False),
     ("which questions went to the model today", lambda t: len(t) > 10, False),
+    ("what do you know about linux pipes", lambda t: t.startswith("About linux pipes"), False),
+    ("what are the similarity between them and your pipe tool", lambda t: "What they share:" in t and "my pipes" in t, False),
+    ("what did you learn", lambda t: len(t) > 20, False),
+    ("what does that mean", lambda t: len(t) > 15, False),
+    ("how would you search a youtube video", lambda t: "Google search" in t, False),
+    ("what model are you running", lambda t: "thinking with" in t, False),
+    ("what about now", lambda t: "thinking with" in t, False),
+    ("check your setup", lambda t: "setup" in t.lower() or "issing" in t or "complete" in t, False),
+    ("chek my memory", lambda t: "looks clean" in t or "episodes" in t or "memory" in t.lower(), False),
+    ("claen up my memory", lambda t: "clean" in t.lower() or "Go ahead" in t, False),
+    ("how to tecah you a new conecpt", lambda t: "from Google" in t, False),
 ]
 
 
