@@ -54,6 +54,7 @@ CAPS: List[Capability] = [
 _ACTION = {"apps", "music", "files", "reminders"}          # things ASH does on an order: with an object or a "please" the line is for the command rules
 _BY_NAME: Dict[str, Capability] = {c.name: c for c in CAPS}
 
+_RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find|found)", re.I)
 _WORDS = re.compile(r"[a-z']+")
 _ME = re.compile(r"\b(?:you|your|yours|ash|yourself|u)\b", re.I)
 _ASKING = re.compile(r"\b(?:can|could|will|would|do|does|did|how|what|which|able|possible|should|is\s+it|are\s+you|ways?)\b", re.I)
@@ -84,6 +85,8 @@ def match(text: str) -> Optional[Capability]:
         return None                    # a question about ASH starts as one; "remember that when I tell you ... watching ..." is a statement, and is somebody else's
     if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:open|close|play|pause|switch|remind|set|find|search|learn|remember|forget|call|run)\b", t, re.I) and not re.search(r"\b(?:can|could|how|what|do|does)\b", t, re.I):
         return None
+    if _RECALL.search(t):
+        return None                    # "what did you learn about X" asks for the content, not for whether it can
     toks = _tokens(t)
     command_like = bool(re.search(r"\b(?:the|a|an|my|this|that|it|them|for\s+me|please)\b", t, re.I))      # "can you pause the music for me" is an order, not a question about ability
     best, best_score = None, 0

@@ -1,0 +1,199 @@
+"""live_ash.py -- a REAL ASH, started for the test: the real daemon, the real sentence encoder and classifier, the real rules, the real concept network and memory code, the real Ollama model and the real web
+for learning -- in a fresh copy of the repository, with its own empty memory, its own ports, and everything that would act on the machine switched off (apps, media keys, mail, smart home, speech, the
+face, the console window, the microphone, the camera, the screen). It never touches your ASH, your memory, your Ollama or any process but its own.
+
+    PYTHONIOENCODING=utf-8 python tests/live_ash.py                       the built-in cases (the lines that failed on real use)
+    PYTHONIOENCODING=utf-8 python tests/live_ash.py --journal state/journal/2026-11-29.jsonl   also replay the lines said to ASH in a journal, and report which reached the model
+    PYTHONIOENCODING=utf-8 python tests/live_ash.py --keep                keep the temporary copy (and its logs) afterwards
+
+Cases are (what is said, a check on what comes back). A case fails when the reply is wrong OR when the language model answered it ("pathway" slow) and it should not have.
+"""
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+PORT, UIPORT, TABPORT = 18787, 18788, 18831
+SWITCHED_OFF = ["ui", "face", "speech", "desktop", "media", "email", "smarthome", "samsung_notes", "phone", "photobooth", "vision", "filesearch", "calendar", "weather", "free_moments", "remarks",
+                "play", "kids", "voice", "watch", "briefings", "routines", "research"]
+
+
+def stage(dest: str) -> None:
+    """A copy of the repository as it is on disk now (committed and not), without any memory or state: a fresh install."""
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
+    skip = ("entities.json", "episodic_memory.json", "episodic_memory.jsonl", "state/", "logs/", "documentation/")
+    for f in files:
+        if f.startswith(skip) or not os.path.exists(os.path.join(ROOT, f)):
+            continue
+        d = os.path.join(dest, f)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, f), d)
+    for extra in ("knowledge",):
+        if os.path.isdir(os.path.join(ROOT, extra)) and not os.path.isdir(os.path.join(dest, extra)):
+            shutil.copytree(os.path.join(ROOT, extra), os.path.join(dest, extra))
+    cfg = {k: {"enabled": False} for k in SWITCHED_OFF}
+    cfg["control"] = {"enabled": True, "host": "127.0.0.1", "port": PORT, "require_token": True}
+    cfg["ui"] = {"enabled": False, "port": UIPORT, "open_on_start": False, "open_on_message": False}
+    cfg["sensors"] = {"browser_tabs": {"enabled": False, "port": TABPORT}}
+    json.dump(cfg, open(os.path.join(dest, "daemon.json"), "w"), indent=1)
+
+
+def _port_free(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+class Live:
+    def __init__(self, keep: bool = False):
+        self.keep, self.dir, self.proc, self.token = keep, tempfile.mkdtemp(prefix="ash-live-"), None, None
+
+    def start(self, timeout: float = 420.0) -> None:
+        for p in (PORT, UIPORT, TABPORT):
+            if not _port_free(p):
+                raise RuntimeError(f"port {p} is in use -- something else is running there; not starting")
+        stage(self.dir)
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", ASH_MEMORY_DIR=self.dir, ASH_BRAIN_STATE=os.path.join(self.dir, "state", "brain"), ASH_CONCEPT_STATE=os.path.join(self.dir, "state", "concepts"))
+        out = open(os.path.join(self.dir, "live.out"), "w", encoding="utf-8")
+        self.proc = subprocess.Popen([sys.executable, "ashd.py", "--dry", "--config", "daemon.json"], cwd=self.dir, env=env, stdout=out, stderr=subprocess.STDOUT)
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if self.proc.poll() is not None:
+                raise RuntimeError("ASH exited while starting -- see " + os.path.join(self.dir, "live.out"))
+            try:
+                tp = os.path.join(self.dir, "state", "control.token")
+                if os.path.exists(tp):
+                    self.token = open(tp, encoding="utf-8").read().strip()
+                    if self._ctl("status", 5.0).get("ok"):
+                        return
+            except Exception:
+                pass
+            time.sleep(3)
+        raise RuntimeError("ASH did not come up in time")
+
+    def _ctl(self, cmd: str, timeout: float):
+        from src.daemon.service import control_client
+        return control_client(cmd, port=PORT, timeout=timeout, token=self.token)
+
+    def answers(self):
+        """Everything ASH has said so far, from its own log (a lookup that runs beside the loop answers later than the reply to the line)."""
+        try:
+            rows = open(os.path.join(self.dir, "logs", "ashd.log"), encoding="utf-8", errors="replace").read().splitlines()
+        except OSError:
+            return []
+        return [l.split("[ANSWER via speak] ", 1)[1] for l in rows if "[ANSWER via speak] " in l]
+
+    def say(self, text: str, timeout: float = 240.0, settle: float = 90.0):
+        """What a person typing `text` to ASH gets: {"text", "pathway", ...}. The words are read from ASH's own log (the control reply can arrive one answer late after a lookup that
+        ran beside the loop); a first reply that is only "looking that up" is waited past, to the answer that follows."""
+        n0 = len(self.answers())
+        try:
+            r = self._ctl("say " + text, timeout)
+        except Exception as e:
+            return {"ok": False, "error": type(e).__name__, "text": ""}
+        ack = re.compile(r"^(?:Looking that up|Reading it|Checking myself|One sec|Give me a second|On it|Working on it|Let me see|Hmm, let me chew|Beep boop)")
+        t0, got = time.time(), []
+        while time.time() - t0 < settle:
+            got = self.answers()[n0:]
+            if got and not ack.match(got[-1]):
+                break
+            if not got and time.time() - t0 > 10:
+                break
+            time.sleep(1.0)
+        real = [g for g in got if not ack.match(g)]
+        return dict(r, text=(real[-1] if real else got[-1]) if got else str(r.get("text") or ""))
+
+    def stop(self) -> None:
+        try:
+            if self.proc is not None and self.proc.poll() is None:
+                try:
+                    self._ctl("shutdown", 10.0)
+                except Exception:
+                    pass
+                try:
+                    self.proc.wait(timeout=30)
+                except Exception:
+                    self.proc.terminate()                  # our own process, and only that one
+        finally:
+            if not self.keep:
+                shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def used_model(r) -> bool:
+    return str(r.get("pathway") or "").lower() in ("slow", "escalated")
+
+
+# (said, check on the reply text, may the model answer it?)
+CASES = [
+    ("how to teach you a new concept", lambda t: "from Google" in t, False),
+    ("what can you do with concepts", lambda t: "from Google" in t, False),
+    ("what model are you running", lambda t: "thinking with" in t, False),
+    ("what is 12 times 7", lambda t: "84" in t, False),
+    ("learn from this : {kb}", lambda t: "I read" in t or "couldn't read" in t, False),
+    ("learn how to use linux pipes", lambda t: len(t) > 20, False),
+    ("what did your learn about linux pipes", lambda t: "process" in t.lower() and "Say “from Google" not in t, False),
+    ("how to use linux pipes", lambda t: "process" in t.lower() and len(t) > 60, False),
+    ("test them", lambda t: len(t) > 20, False),
+    ("why", lambda t: len(t) > 20, False),
+    ("try a mix of faces", lambda t: True, False),
+    ("check my memory", lambda t: "looks clean" in t or "episodes" in t, False),
+    ("clean up my memory", lambda t: "clean" in t.lower() or "Go ahead" in t, False),
+    ("which questions went to the model today", lambda t: len(t) > 10, False),
+]
+
+
+def run_cases(live: Live, kb: str):
+    bad = 0
+    for said, ok, model_ok in CASES:
+        said = said.replace("{kb}", kb)
+        r = live.say(said)
+        t = str(r.get("text") or "")
+        good = bool(r.get("ok", True)) and ok(t) and (model_ok or not used_model(r))
+        bad += 0 if good else 1
+        print(f"{'PASS' if good else 'FAIL'}  {said[:60]!r}  [{r.get('pathway') or r.get('error') or '?'}]  {t[:150]!r}")
+    return bad
+
+
+def replay_journal(live: Live, path: str, limit: int = 60):
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import replay_journal as rj
+    texts = rj.lines(path)[:limit]
+    went = []
+    for t in texts:
+        r = live.say(t)
+        if used_model(r):
+            went.append((t, str(r.get("text") or "")[:100]))
+    print(f"\n{len(texts)} lines replayed on the live instance; {len(went)} reached the language model")
+    for t, a in went:
+        print(f"  model <- {t}   -> {a!r}")
+    return len(went)
+
+
+def main(argv):
+    keep = "--keep" in argv
+    live = Live(keep=keep)
+    kb = tempfile.mkdtemp(prefix="ash-kb-")
+    open(os.path.join(kb, "lease.txt"), "w", encoding="utf-8").write("The tenant may keep one cat. Pets are allowed with a deposit of two hundred dollars. The lease runs twelve months.")
+    try:
+        print("starting a real ASH (fresh copy, empty memory, nothing acting on this machine) ...", flush=True)
+        live.start()
+        print("up. running the cases ...\n", flush=True)
+        bad = run_cases(live, kb)
+        if "--journal" in argv:
+            replay_journal(live, argv[argv.index("--journal") + 1])
+        print(f"\n{len(CASES) - bad}/{len(CASES)} cases passed.  (copy kept at {live.dir})" if keep else f"\n{len(CASES) - bad}/{len(CASES)} cases passed.")
+        return 1 if bad else 0
+    finally:
+        live.stop()
+        shutil.rmtree(kb, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

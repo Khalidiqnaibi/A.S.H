@@ -22,8 +22,8 @@ MAX_FILES = 25
 MAX_BYTES = 2_000_000
 READABLE = {".txt", ".md", ".rst", ".csv", ".log", ".json", ".py", ".docx", ".pdf"}
 
-_ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:go\s+(?:and\s+)?)?(?:learn|study|read\s+up|get\s+smart)(?:\s+(?:from|on|about|in))?\s+(?:(?:the|my|this)\s+)?"
-                  r"(?:(?P<k>folder|directory|file)\s+)?(?P<spec>[A-Za-z]:[\\/][^\"]*?|\"[^\"]+\"|(?:documents|downloads|desktop|notes|pictures)(?:\s+(?:folder|directory))?|[\w .-]+?\s+(?:folder|directory))\W*$", re.I)
+_ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:go\s+(?:and\s+)?)?(?:learn|study|read\s+up|get\s+smart)(?:\s+(?:from|on|about|in))?\s*(?:(?:the|my|this|that)\s*)?"
+                  r"(?:(?P<k>folder|directory|file)\s*)?[:=-]?\s*(?P<spec>[A-Za-z]:[\\/][^\"]*?|\"[^\"]+\"|(?:documents|downloads|desktop|notes|pictures)(?:\s+(?:folder|directory))?|[\w .-]+?\s+(?:folder|directory))\W*$", re.I)
 
 
 def parse(text: str) -> Optional[str]:

@@ -17,7 +17,7 @@ check = tw.check
 def main():
     print("\n=== F1. Asking ===")
     for t, want in [("learn from my documents folder", "documents"), ("Ash, learn from the folder C:\\work\\notes", "C:\\work\\notes"), ("study this file C:\\a\\lease.pdf", "C:\\a\\lease.pdf"),
-                    ("learn from my projects folder", "projects"), ("learn from google", None), ("learn how to make a thumbnail", None), ("learn from the web", None)]:
+                    ("learn from my projects folder", "projects"), ("learn from this : C:\\Users\\MSI\\Desktop\\KB\\ASH\\kb", "C:\\Users\\MSI\\Desktop\\KB\\ASH\\kb"), ("learn from this: C:\\work\\notes", "C:\\work\\notes"), ("learn this folder : C:\\work", "C:\\work"), ("learn from google", None), ("learn how to make a thumbnail", None), ("learn from the web", None)]:
         got = lf.parse(t)
         check(f"{t!r} -> {want!r}", got == want, str(got))
     print("\n=== F2. Learning a folder ===")

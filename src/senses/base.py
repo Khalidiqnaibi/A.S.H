@@ -237,6 +237,12 @@ class Sensor(ABC):
                 self.errored_at = time.time()
                 logger.error("Sensor %s paused after %d failures; it will be tried again in %.0fs",
                              self.name, self.error_count, self.RETRY_AFTER_S)
+                cb = getattr(self, "on_pause", None)
+                if cb is not None:
+                    try:
+                        cb(self.name)                   # the runtime tells the user once ("my camera stopped giving me anything")
+                    except Exception:
+                        logger.exception("Sensor %s pause notice failed", self.name)
             return []
 
     def close(self):
