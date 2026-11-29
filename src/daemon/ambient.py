@@ -3456,7 +3456,10 @@ class AmbientRuntime:
         topic = knowabout.topic_of(str(getattr(ev, "text", "") or ""))
         if not topic:
             return False
-        ans = knowabout.say(topic, knowabout.gather(self, topic))
+        parts = knowabout.gather(self, topic)
+        if len(parts) <= 1 and (not parts or parts[0][0].startswith("people")):
+            return False                     # nothing, or only a person: the people rules answer that better (who is X, what they are to you)
+        ans = knowabout.say(topic, parts)
         if not ans:
             return False
         self._wonder_say(ev, type("R", (), {"say": ans, "outcome": "desktop"})())
