@@ -95,6 +95,12 @@ def main():
         took.clear()
         used, out = rt.say(said)
         check(f"{said[:55]!r} -> {want}, no model", not used and want in took, f"model={used} took={took} said={(out[-1] if out else '')[:100]!r}")
+    print("\n=== R3. A learned concept beside ASH's own feature (29 Nov: asked three times) ===")
+    for said in ["what are the similarity between them and your pipe tool", "how are linux pipes similar to your pipe tool", "compare linux pipes with your pipes"]:
+        took.clear()
+        used, out = rt.say(said)
+        reply = out[-1] if out else ""
+        check(f"{said[:60]!r} -> a comparison with what they share, no model", not used and "_learn_request" in took and "my pipes" in reply and "What they share:" in reply and "output" in reply, f"model={used} {reply[:260]!r}")
     relations_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)

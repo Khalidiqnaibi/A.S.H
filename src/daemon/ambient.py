@@ -3582,14 +3582,19 @@ class AmbientRuntime:
             hit = learnweb.find_learned(st, topic)
             if hit is not None:
                 return say(learnweb.answer_topic(*hit))                # "how to use linux pipes" when linux pipes was learned: from what was kept, no model
-        if learnweb.asks_relate(text) and st.items:
-            from . import capabilities
-            name = list(st.items)[-1]
-            mine = capabilities.closest(name + " " + str(st.items[name].get("summary", "")))
+        cmp_ = learnweb.parse_compare(text)
+        if cmp_ is not None and st.items:
+            from . import capabilities, compare
+            what, with_ = cmp_
+            hit = learnweb.find_learned(st, what) if what else None
+            name = hit[0] if hit else list(st.items)[-1]
+            summary = str((hit[1] if hit else st.items[name]).get("summary", ""))
+            mine = capabilities.closest(with_) if with_ else None
+            if mine is None:
+                mine = capabilities.closest(name + " " + summary)
             if mine is None:
                 return say(f"Nothing I do is close to {name} yet -- it's new to me. Tell me how you'd use it and I'll keep that.")
-            first = re.split(r"(?<=[.!?])\s+", re.sub(r"^Yes[.,]?\s*(?:--\s*)?", "", mine.says.strip()))[0][:220]
-            return say(f"{name} is closest to my {mine.name}: {first}")
+            return say(compare.compare(name, summary, mine.name, mine.says, getattr(self.cfg, "chooser_embed", None)))
         if learnweb.asks_test(text) and st.items:
             return say(learnweb.test_say(st))
         last = getattr(self, "_learn_last", None)
