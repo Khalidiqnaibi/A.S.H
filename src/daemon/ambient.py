@@ -8862,8 +8862,12 @@ class AmbientRuntime:
         on the real classifier, 29 Nov, ASH answered both with the machine's numbers instead of checking and cleaning its memory. The rules that know a wording come first."""
         try:
             from . import hygiene, selftest, capabilities, learnweb, digest as _digest
-            return bool(hygiene.asks(text) or hygiene.asks_undo(text) or selftest.asks(text) or capabilities.match(text) or learnweb.topic_of(text)
-                        or _digest.asks_digest(text) or learnweb.asks_status(text, active=True))
+            fixed = self._commands.spelled(text) if self._commands is not None else text            # "claen up my memory" is owned too
+            for t in dict.fromkeys((text, fixed)):
+                if (hygiene.asks(t) or hygiene.asks_undo(t) or selftest.asks(t) or capabilities.match(t) or learnweb.topic_of(t)
+                        or _digest.asks_digest(t) or learnweb.asks_status(t, active=True)):
+                    return True
+            return False
         except Exception:
             return False
 
