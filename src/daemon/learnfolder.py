@@ -66,6 +66,33 @@ def _files(path: str, listdir=os.listdir, isdir=os.path.isdir, isfile=os.path.is
     return out
 
 
+def readable(raw: str):
+    """(title, plain text) of a file's text: a front-matter block (--- name: ... description: ... ---) gives the title and the description and is not part of the text; markdown marks are dropped.
+    29 Nov: a folder of skill files was learned as "--- name: connector-discovery-selection description: Find and use the user's connected app..."."""
+    t = str(raw or "")
+    title = ""
+    m = re.match(r"^\s*---\s*\n(?P<fm>.*?)\n---\s*\n?(?P<body>.*)$", t, re.S)
+    if m:
+        fm, t = m.group("fm"), m.group("body")
+        desc = ""
+        for line in fm.splitlines():
+            k, _, v = line.partition(":")
+            if k.strip().lower() == "name":
+                title = v.strip().strip("\"'")
+            elif k.strip().lower() == "description" and not desc:
+                desc = v.strip().strip("\"'")
+        if desc:
+            t = desc + ". " + t
+    t = re.sub(r"```.*?```", " ", t, flags=re.S)
+    t = re.sub(r"^\s{0,3}#{1,6}\s*", "", t, flags=re.M)
+    t = re.sub(r"[*_`>]+", "", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    if not title:
+        h = re.search(r"^\s{0,3}#{1,6}\s*(.+)$", str(raw or ""), re.M)
+        title = h.group(1).strip() if h else ""
+    return title.replace("-", " ").replace("_", " ").strip(), " ".join(t.split())
+
+
 def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable[[str], str], getsize: Callable[[str], int] = os.path.getsize) -> Dict[str, Any]:
     from . import learnweb
     files = _files(path)
@@ -82,12 +109,15 @@ def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable
             text = read(f, 20000)
         except Exception:
             text = ""
-        text = " ".join((text or "").split())
+        title, text = readable(text)
         if len(text) < 40:
             out["skipped"] += 1
             continue
-        concept = os.path.splitext(os.path.basename(f))[0].replace("_", " ").replace("-", " ").strip()[:60]
+        stem = os.path.splitext(os.path.basename(f))[0]
+        concept = re.sub(r"^\d+[\s_.-]*", "", stem).replace("_", " ").replace("-", " ").strip()[:60] or stem[:60]        # "01_tool_availability_check" -> "tool availability check"
         gist = " ".join(summarize(text).split())[:300] or text[:300]
+        if title and title.lower() not in gist.lower()[:80]:
+            gist = (title + ": " + gist)[:300]
         learnweb._save(store, concept, gist, f"your {'file' if os.path.isfile(path) else 'folder'} {name}", None)
         out["learned"].append(concept)
     if out["learned"]:

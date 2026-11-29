@@ -54,7 +54,7 @@ CAPS: List[Capability] = [
 _ACTION = {"apps", "music", "files", "reminders"}          # things ASH does on an order: with an object or a "please" the line is for the command rules
 _BY_NAME: Dict[str, Capability] = {c.name: c for c in CAPS}
 
-_RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find|found)", re.I)
+_RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find|found)|(?:what|which)\s+(?:\w+\s+)?(?:do|did|have)\s+(?:you|your|u)\s+(?:know|have|hold|keep)\b|show\s+me\s+(?:your|the)\s+\w+\s+(?:tree|graph|map|list)", re.I)
 _WORDS = re.compile(r"[a-z']+")
 _ME = re.compile(r"\b(?:you|your|yours|ash|yourself|u)\b", re.I)
 _ASKING = re.compile(r"\b(?:can|could|will|would|do|does|did|how|what|which|able|possible|should|is\s+it|are\s+you|ways?)\b", re.I)

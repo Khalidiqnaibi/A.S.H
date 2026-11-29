@@ -19,6 +19,10 @@ REAL = [
     ("how to teach you a new concept", "_capability_request"),
     ("what can you do with concepts", "_capability_request"),
     ("what model are you running", "_selfknow_request"),
+    ("what concepts do you know", "_selfmodel_request"),
+    ("what do you know", "_selfmodel_request"),
+    ("show me the concept tree for you", "_selfmodel_request"),
+    ("how do you make a coverage check", "_learn_request"),
     ("learn from this : C:\\no-such-folder\\kb", "_learn_request"),
     ("what did your learn about linux pipes", "_learn_request"),
     ("how to use linux pipes", "_learn_request"),
@@ -47,6 +51,7 @@ def rig_with_encoder():
     rt._memory_percent = lambda: 40.0
     rt._selftest_runner = lambda *a, **k: type("P", (), {"stdout": "1/1 files passed in 1s", "stderr": ""})()
     st = rt._learn_store()
+    st.items["coverage check"] = {"summary": "Before saying a task is done, list what was asked and check each item against the result.", "source": "your folder kb", "at": 2}
     st.items["use linux pipes"] = {"summary": "A pipeline chains processes so the output of each feeds the next.", "source": "wikipedia", "at": 1}
     took = []
     for name in [n for n in dir(rt) if n.endswith("_request") or n in ("_voice_command", "_loose_command")]:
@@ -63,6 +68,25 @@ def rig_with_encoder():
     return rt, took
 
 
+def relations_part():
+    print("\n=== R2. People and relationships, real encoder (29 Nov: 'show me the relationship tree for khalid' -> \"I don't know the relationship tree for Khalid\") ===")
+    import tst_effects as te
+    from tools.shared_model import load
+    from tools.classification import EMBEDDING_MODEL_NAME
+    m = load(EMBEDDING_MODEL_NAME)
+    d = tempfile.mkdtemp()
+    rt = te.rig(wonder=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
+    rt.cfg.chooser_embed = lambda texts: m.encode(list(texts), normalize_embeddings=True)
+    rt.cfg.chooser_dir = tempfile.mkdtemp()
+    rt.brain.user = "Khalid"
+    rt.say("remember linda is my sister", source="console")
+    for said in ["show me the relationship tree for khalid", "show me the 2nd degree relatives for immortal", "show me the relationship tree", "show me the family tree of linda"]:
+        n, before = len(rt.ash.calls), len(rt.out)
+        rt.say(said, source="console")
+        reply = rt.out[-1] if len(rt.out) > before else ""
+        check(f"{said!r} is answered from the people ASH was told about, no model", len(rt.ash.calls) == n and ("Two steps" in reply or "Nobody beyond" in reply or "only know" in reply or "Khalid" in reply or "Linda" in reply), f"{reply[:140]!r}")
+
+
 def main():
     print("\n=== R1. Real lines, real encoder ===")
     rt, took = rig_with_encoder()
@@ -71,6 +95,7 @@ def main():
         took.clear()
         used, out = rt.say(said)
         check(f"{said[:55]!r} -> {want}, no model", not used and want in took, f"model={used} took={took} said={(out[-1] if out else '')[:100]!r}")
+    relations_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

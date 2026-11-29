@@ -134,8 +134,16 @@ def y4_others():
         pass
 
 
+def y5_confirmations():
+    print("\n=== Y5. The answer to 'Is that right?' (29 Nov: 'ye thats right' went to the model) ===")
+    for t in ["ye thats right", "yes that's right", "thats right", "that is correct", "exactly", "yep thats it", "yes keep them"]:
+        check(f"{t!r} is a yes", is_yes(t))
+    for t in ["yes but not now", "no thats wrong", "not right", "yes tell me about the weather"]:
+        check(f"{t!r} is not a plain yes", not is_yes(t))
+
+
 if __name__ == "__main__":
-    for fn in (y1_words, y2_strong, y3_shutdown, y4_others):
+    for fn in (y1_words, y2_strong, y3_shutdown, y4_others, y5_confirmations):
         fn()
     print("\nALL PASS" if tw.OK else "\nFAILED")
     sys.exit(0 if tw.OK else 1)

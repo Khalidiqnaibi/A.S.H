@@ -49,7 +49,9 @@ _RULES = [
                  r"|what(?:'s|\s+is|\s+was)?\s+(?:the\s+|your\s+)?(?:latest|newest|last|most\s+recent)\s+update(?:\s+(?:for|on|to)\s+(?:you|ash|yourself))?"),
     ("self", r"what\s+do\s+you\s+know\s+about\s+yourself|describe\s+yourself|what\s+do\s+you\s+know\s+about\s+(?:you|ash)"
              r"|what\s+(?:all\s+)?do\s+you\s+know\s+(?:of|about)\s+(?:yourself|your\s+own\s+(?:self|system))"),   # ("who are you" / "tell me about yourself": honest.py)
-    ("concepttree", r"(?:show|list|give)\s+me\s+(?:all\s+)?(?:of\s+)?(?:your|the)\s+concepts?(?:\s+(?:tree|graph|map|list|network))?|(?:what|which)\s+concepts?\s+do\s+you\s+(?:have|know)|list\s+(?:your|the)\s+concepts?|show\s+(?:me\s+)?(?:your|the)\s+concept\s+(?:tree|graph|map|list|network)"),
+    ("concepttree", r"(?:show|list|give)\s+me\s+(?:all\s+)?(?:of\s+)?(?:your|the)\s+concepts?(?:\s+(?:tree|graph|map|list|network))?(?:\s+for\s+(?:you|yourself|ash))?|(?:what|which)\s+concepts?\s+do\s+you\s+(?:have|know)|list\s+(?:your|the)\s+concepts?|show\s+(?:me\s+)?(?:your|the)\s+concept\s+(?:tree|graph|map|list|network)"),
+    # 29 Nov 12:50: a bare "what do you know" went to the model at 95% memory and nothing came back for two minutes.
+    ("knowledge", r"what(?:'s|\s+is)?\s+(?:all\s+)?(?:do|things\s+do|else\s+do)\s+you\s+know(?:\s+(?:so\s+far|now|already|at\s+the\s+moment|right\s+now))?"),
     ("size", r"how\s+(?:much|many\s+things)\s+do\s+you\s+(?:remember|know)|how\s+big\s+is\s+your\s+memory|how\s+much\s+(?:is\s+)?(?:in\s+)?your\s+memory"
              r"|what\s+(?:have\s+you\s+)?learn(?:ed|t)\s+(?:today|lately|recently|so\s+far)|what\s+did\s+you\s+learn\s+(?:today|lately|recently)"),
 ]
@@ -278,6 +280,17 @@ def say(kind: str, rt) -> str:
         if not subs:
             return "I can't see my own update history from here."
         return "Lately: " + "; ".join(s[:1].lower() + s[1:] if i else s for i, s in enumerate(subs)) + "."
+    if kind == "knowledge":
+        learned = []
+        try:
+            learned = list(rt._learn_store().items)
+        except Exception:
+            pass
+        bits = [f"{f.get('people', 0)} people you told me about", f"{f.get('entities', 0)} things and places", f"{f.get('concepts', 0)} concepts", f"{f.get('episodes', 0)} remembered moments"]
+        s = "I know " + ", ".join(bits[:-1]) + " and " + bits[-1] + "."
+        if learned:
+            s += f" I've also learned {len(learned)} thing{'s' if len(learned) != 1 else ''} from the web and your folders -- say “what did you learn”."
+        return s + " Ask “what concepts do you know”, “who is <name>” or “what did you learn about <topic>” for the details."
     if kind == "size":
         return (f"I hold {f.get('episodes', 0)} remembered moments, {f.get('entities', 0)} things and places, {f.get('people', 0)} people you told me "
                 f"about and {f.get('concepts', 0)} concepts. I've been up {_span(f['uptime_s'])}.")

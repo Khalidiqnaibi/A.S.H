@@ -91,9 +91,23 @@ def j3_runtime():
     check("and the answer is spoken when it is ready", any(o.startswith("Probably not: Cyberpunk 2077") for o in h.out), str(h.out[-2:]))
 
 
+def j4_ack_first():
+    print("\n=== J4. The acknowledgement is spoken before a quick result (29 Nov: a 10 ms job said its result first) ===")
+    order = []
+    j = jobs.Jobs(say=lambda t: order.append(("result", t)))
+    ack = j.start("reading a folder", lambda: 1, lambda r: "I read 17 files.", ack="Reading it.")
+    order.append(("ack", ack))
+    for _ in range(40):
+        if len(order) >= 2:
+            break
+        time.sleep(0.05)
+    check("the ack comes first, then the result", [o[0] for o in order] == ["ack", "result"], str(order))
+
+
 if __name__ == "__main__":
     j1_jobs()
     j2_cancel_and_fail()
     j3_runtime()
+    j4_ack_first()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

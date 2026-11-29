@@ -23,14 +23,26 @@ _TREE = re.compile(_A + r"(?:draw|show|make|sketch|give)\s+(?:me\s+)?(?:a\s+|the
 _SECOND = re.compile(_A + r"(?:what|which|who)\s+(?:are\s+)?(?:the\s+)?(?:second[\s-]degree|2nd[\s-]degree|indirect|friends?\s+of\s+friends?)\s*(?:relationships?|relations|"
                      r"connections|people)?\s*(?:you\s+can\s+see\s+)?(?:related\s+to|of|for|around|connected\s+to|to)\s+(?P<who>[\w.' -]{2,30}?)" + _Z, re.I)
 
+_WHO = r"(?P<who>[\w.' -]{2,30}?)"
+# 29 Nov: "show me the relationship tree for khalid" and "show me the 2nd degree relatives for immortal" matched nothing here and ended as "I don't know the relationship tree for Khalid."
+_TREE_FOR = re.compile(_A + r"(?:draw|show|make|sketch|give|list)\s+(?:me\s+)?(?:a\s+|the\s+|my\s+)?(?:relationship|relation|family|people|connection|friend)s?\s+(?:tree|graph|diagram|map|web)"
+                       r"(?:\s+(?:for|of|around|about)\s+" + _WHO + r")?" + _Z, re.I)
+_SECOND_SHOW = re.compile(_A + r"(?:show|list|give|tell|draw)\s+me\s+(?:all\s+)?(?:the\s+)?(?:second|2nd)[\s-]degree\s+(?:relationships?|relations|relatives|connections|people|friends|contacts)\s*"
+                          r"(?:for|of|to|around|related\s+to|connected\s+to)\s+" + _WHO + _Z, re.I)
+_ME = {"me", "myself", "you", "yourself", "ash", "my", "us", "everyone", "everybody", "all", "the", "it"}
+
 
 def parse(text: str) -> Optional[Tuple[str, str]]:
     t = (text or "").strip()
     if not t or len(t) > 120:
         return None
-    m = _SECOND.match(t)
+    m = _SECOND.match(t) or _SECOND_SHOW.match(t)
     if m:
         return "second", m.group("who").strip()
+    m = _TREE_FOR.match(t)
+    if m:
+        who = (m.group("who") or "").strip()
+        return ("tree", "") if not who or who.lower() in _ME else ("second", who)      # a tree "for" a person is their ties, two steps out
     if _TREE.match(t):
         return "tree", ""
     if _LIST.match(t):

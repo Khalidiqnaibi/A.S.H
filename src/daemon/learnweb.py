@@ -67,7 +67,9 @@ def asks_method(text: str) -> bool:
 # -- using what was learned: "what did you learn about linux pipes", "how to use linux pipes", "what is X", "test them", "why" (29 Nov: all four went to the model, or to a canned answer) --
 _Q = r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but)[,\s]+)*"
 _TOPIC = [re.compile(_Q + r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find(?:\s+out)?|found)\s+(?:about|on|of)\s+(?P<t>.{2,60}?)\W*$", re.I),
-          re.compile(_Q + r"(?:how\s+(?:do\s+(?:i|you|we)\s+use|to\s+use|does|do)|what\s+(?:is|are)|tell\s+me\s+about|explain|what\s+do\s+you\s+know\s+about)\s+(?P<t>.{2,60}?)(?:\s+work)?\W*$", re.I)]
+          re.compile(_Q + r"(?:how\s+(?:do\s+(?:i|you|we)\s+use|to\s+use|does|do(?!\s+(?:i|you|we)\b))|what\s+(?:is|are)|tell\s+me\s+about|explain|what\s+do\s+you\s+know\s+about)\s+(?P<t>.{2,60}?)(?:\s+work)?\W*$", re.I),
+          # 29 Nov: "how do you make a coverage check" -- a concept from the user's own KB -- was answered by another feature. Any "how do/would/can I|you|we <do> X".
+          re.compile(_Q + r"(?:how\s+(?:do|would|can|could|should|did)\s+(?:i|you|we)|how\s+to)\s+(?:make|build|create|run|write|do|set\s*up|check|perform|handle|prepare|apply|follow|choose|pick|find|discover|select)\s+(?:a\s+|an\s+|the\s+|my\s+|your\s+)?(?P<t>.{2,60}?)\W*$", re.I)]
 _TEST = re.compile(_Q + r"(?:test|try|check|run|verify)\s+(?:them|those|it|these|what\s+you\s+(?:learned|learnt|know)|(?:the|your|all\s+(?:the|your))\s+(?:new\s+)?(?:skills?|concepts?|lessons?))\W*$", re.I)
 _WHY = re.compile(_Q + r"(?:why(?:\s+(?:is\s+that|was\s+that|not|did\s+that\s+happen))?|what\s+happened|how\s+come|what\s+went\s+wrong)\W*$", re.I)
 _PRON = {"it", "this", "that", "they", "them", "these", "those", "something", "anything", "everything", "you", "me", "i", "we"}
@@ -197,7 +199,7 @@ class Store:
                 v = self.items[k]
                 s = " ".join(str(v.get("summary", "")).split())
                 return f"{k} ({v.get('source', 'the web')})" + (f": {s[:90]}{'...' if len(s) > 90 else ''}" if s else "")
-            bits.append("I've learned " + "; ".join(line(k) for k in list(self.items)[-4:]) + (f" (and {len(self.items) - 4} more)" if len(self.items) > 4 else ""))
+            bits.append("I've learned " + "; ".join(line(k) for k in sorted(self.items, key=lambda k: -float(self.items[k].get('at', 0) or 0))[:4]) + (f" (and {len(self.items) - 4} more)" if len(self.items) > 4 else ""))
         if self.queue:
             bits.append("waiting for a connection: " + ", ".join(self.queue[:6]))
         return ("; ".join(bits).rstrip(".") + ".") if bits else "Nothing learned from the web yet -- say “learn how to ...”."
