@@ -100,6 +100,17 @@ def match(text: str) -> Optional[Capability]:
     return best if best is not None and best_score >= 2 else None
 
 
+def closest(text: str) -> Optional[Capability]:
+    """The thing ASH can do that a piece of text is nearest to, by the words that carry each idea (heads count double); None when nothing is near."""
+    toks = _tokens(text)
+    best, best_score = None, 0
+    for c in CAPS:
+        score = 2 * len(toks & _HEADS[c.name]) + len(toks & _EXTRAS[c.name])
+        if score > best_score:
+            best, best_score = c, score
+    return best if best_score >= 2 else None
+
+
 def denies(reply: str) -> Optional[Capability]:
     """A model answer that says ASH can't (or doesn't) do what it does: "You can't teach me new concepts; I don't learn". The capability it denied, else None."""
     r = reply or ""

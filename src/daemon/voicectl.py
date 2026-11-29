@@ -152,6 +152,9 @@ _FACE = re.compile(_A + r"(?:(?P<smile>smile|wink|nod)" + _FACE_FOR +
                    r"|(?:show\s+me|make|give\s+me|do)\s+(?:a\s+)?(?P<c>big\s+smile|smile|wink))" + _Z, re.I)
 
 
+_BARE_FACE = re.compile(_A + r"(?:(?:a|an|the|your)\s+)?(?P<w>[a-z ]{3,15}?)\s+(?:face|look|expression)" + _FACE_FOR + _Z, re.I)
+
+
 @dataclass
 class Command:
     name: str                  # privacy_on, mic_off, face, ...
@@ -193,6 +196,9 @@ def parse(text: str) -> Optional[Command]:
     for name, rx in _COMPILED:
         if rx.match(t):
             return Command(name)
+    mb = _BARE_FACE.match(t)
+    if mb and mb.group("w").lower().strip() in FACES:
+        return Command("face", FACES[mb.group("w").lower().strip()])         # "angry face", "a sad look": 28 Nov, 'angry face' went to the model, which said 'Yes.'
     m = _FACE.match(t)
     if m:
         word = (m.group("smile") or m.group("v") or m.group("a") or m.group("b") or m.group("c") or "").lower().strip()
