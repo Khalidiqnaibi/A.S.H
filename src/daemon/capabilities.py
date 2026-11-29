@@ -38,7 +38,7 @@ CAPS: List[Capability] = [
        "read it back before I run it the first times. You can also write one: “to search google for X means: go to google.com, type X, press enter”."),
     _c("pipes", "chain chains pipe pipes pipeline pipelines combine compose sequence sequentially", "commands tools steps stages multiple several together then",
        "Yes. Join steps with “then” or “|”: “find the lease, summarize it, then save it as a note”. Say “… in the background” to keep working meanwhile, “… at the same time as …” for two at once, “call that <name>” keeps a pipe and “run <name>” runs it again; “run <name> every morning at 9” schedules one that only reads. A pipe can start from your clipboard or the screen and go on “only if it mentions X”."),
-    _c("faces", "face faces expression expressions emotion emotions wink smile", "make show mix several different",
+    _c("faces", "face faces expression expressions wink smile", "make show mix several different",
        "Yes -- say “wink”, “smile”, “look surprised”, or “look sad”. My face also reacts on its own to how things are going."),
     _c("apps", "open launch close switch minimize maximize start app apps program programs", "windows window desktop control computer pc",
        "Yes -- “open chrome”, “switch to discord”, “close that”, “minimize it”. I check that it actually started and tell you if I don't see it."),
@@ -80,6 +80,8 @@ def match(text: str) -> Optional[Capability]:
     t = (text or "").strip()
     if not t or len(t) > 140 or not _ME.search(t) or not _ASKING.search(t):
         return None
+    if not re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but)[,\s]+)*(?:can|could|do|does|did|how|what|is|are|will|would|which|am|may|should|ways)\b", t, re.I):
+        return None                    # a question about ASH starts as one; "remember that when I tell you ... watching ..." is a statement, and is somebody else's
     if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:open|close|play|pause|switch|remind|set|find|search|learn|remember|forget|call|run)\b", t, re.I) and not re.search(r"\b(?:can|could|how|what|do|does)\b", t, re.I):
         return None
     toks = _tokens(t)

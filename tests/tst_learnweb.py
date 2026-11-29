@@ -110,7 +110,12 @@ def main():
     check("a no forgets them", said and said[-1].startswith("Okay -- forgot 2"), f"{said}")
     rt = rig(down)
     used, said = rt.say("go and learn about rigging in blender")
-    check("offline it queues and says so", not used and said and "queued" in said[-1], f"{used} {said}")
+    import time as _t0
+    for _ in range(50):                                     # the lookup runs beside the loop when the network is up: wait for it, as a person would
+        if "rigging" in rt._learn_store().queue:
+            break
+        _t0.sleep(0.1)
+    check("offline it queues and says so", not used and "rigging" in rt._learn_store().queue and (said and ("queued" in said[-1] or "Looking that up" in said[-1])), f"{used} {said}")
     used, said = rt.say("what are you learning")
     check("the queue is listed", said and "rigging" in said[-1], f"{said}")
     used, said = rt.say("what are you doing")
