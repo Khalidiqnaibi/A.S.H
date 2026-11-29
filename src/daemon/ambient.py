@@ -3582,6 +3582,14 @@ class AmbientRuntime:
             hit = learnweb.find_learned(st, topic)
             if hit is not None:
                 return say(learnweb.answer_topic(*hit))                # "how to use linux pipes" when linux pipes was learned: from what was kept, no model
+        if learnweb.asks_relate(text) and st.items:
+            from . import capabilities
+            name = list(st.items)[-1]
+            mine = capabilities.closest(name + " " + str(st.items[name].get("summary", "")))
+            if mine is None:
+                return say(f"Nothing I do is close to {name} yet -- it's new to me. Tell me how you'd use it and I'll keep that.")
+            first = re.split(r"(?<=[.!?])\s+", re.sub(r"^Yes[.,]?\s*(?:--\s*)?", "", mine.says.strip()))[0][:220]
+            return say(f"{name} is closest to my {mine.name}: {first}")
         if learnweb.asks_test(text) and st.items:
             return say(learnweb.test_say(st))
         last = getattr(self, "_learn_last", None)
@@ -8737,6 +8745,8 @@ class AmbientRuntime:
                                                               if why == "privacy mode is on" else f"I couldn't switch the {label} {direction}: {why}."))
             self.stats["voice_commands"] = self.stats.get("voice_commands", 0) + 1
             return self._control_say(ev, " ".join(parts))
+        if cmd is None and getattr(self, "_last_face", None) and now - self._last_face[1] <= 120.0 and text.strip(" .!?").lower() in voicectl.FACES:
+            cmd = voicectl.Command("face", voicectl.FACES[text.strip(" .!?").lower()])      # a bare "angry" right after a face is the next face
         if cmd is None and voicectl.AGAIN.match(text) and getattr(self, "_last_face", None) and now - self._last_face[1] <= 90.0:
             cmd = voicectl.Command("face", self._last_face[0])        # "Again." after a face: the same face
         if cmd is None and not self._owned_elsewhere(text) and self._feel_or_status(text) == "status":

@@ -186,8 +186,9 @@ def main(argv):
         live.start()
         print("up. running the cases ...\n", flush=True)
         bad = run_cases(live, kb)
-        if "--journal" in argv:
-            replay_journal(live, argv[argv.index("--journal") + 1])
+        for i, a in enumerate(argv):
+            if a == "--journal" and i + 1 < len(argv):
+                replay_journal(live, argv[i + 1])
         print(f"\n{len(CASES) - bad}/{len(CASES)} cases passed.  (copy kept at {live.dir})" if keep else f"\n{len(CASES) - bad}/{len(CASES)} cases passed.")
         return 1 if bad else 0
     finally:

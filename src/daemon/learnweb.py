@@ -93,6 +93,15 @@ def asks_why(text: str) -> bool:
     return bool(_WHY.match((text or "").strip()))
 
 
+_RELATE = re.compile(_Q + r"(?:how|what)\s+(?:does|do|is|are|did)\s+(?:that|it|this|they|those|these)\s+(?:map|relate|compare|connect|fit|match|line\s+up|similar|differ)\w*"
+                     r"(?:\s+(?:to|with|and|from))?\s+(?:what\s+you\s+(?:have|do|know)|your\s+[\w/ ]{2,30}|you|me|my\s+[\w ]{2,20})\W*$", re.I)
+
+
+def asks_relate(text: str) -> bool:
+    """'How does that map to what you have?' / 'how is it similar to your pipes?' after a lesson (28-29 Nov: both went to the model, which made up a story about the conversation)."""
+    return bool(_RELATE.match((text or "").strip()))
+
+
 def _words(t: str) -> List[str]:
     return [w for w in re.findall(r"[a-z0-9+#]{3,}", (t or "").lower()) if w not in _STOP and w not in ("how", "use", "using", "work", "works", "what", "about", "the")]
 
