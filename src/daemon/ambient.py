@@ -250,6 +250,7 @@ class AmbientConfig:
     # language models, and keeps quiet (gamemode.py). On in the daemon; a bare test runtime leaves it off.
     game_mode: bool = False
     game_cfg: Optional[Dict[str, Any]] = None
+    welcome: bool = False                    # the first run with an empty memory says hello once (welcome.py); the daemon turns it on, a bare runtime leaves it off
     defer_mem_pct: float = 0.0               # memory at or over this percent: a question for the language model is kept and answered when memory frees up, not sent (0: off; the daemon sets 92)
     unload_mem_pct: float = 0.0              # memory at or over this percent with the model idle for two minutes: it is let go and ASH says so (0: never; the daemon sets 90)
     unload_idle_s: float = 0.0               # the language model is unloaded after this long with no question (0: never); Ollama's own keep_alive is hours
@@ -1720,7 +1721,7 @@ class AmbientRuntime:
 
     def _welcome_if_new(self) -> None:
         """The first time ASH runs with nothing remembered (a fresh clone: the repository ships no memory), it says hello once and how to start. A machine that already has a memory is marked, silently."""
-        if not getattr(self.cfg, "notices_path", None) or self._notices().get("welcomed"):
+        if not getattr(self.cfg, "welcome", False) or not getattr(self.cfg, "notices_path", None) or self._notices().get("welcomed"):
             return
         self._notices(welcomed=time.time())
         try:

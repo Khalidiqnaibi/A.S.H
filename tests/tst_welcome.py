@@ -17,6 +17,7 @@ check = tw.check
 def fresh(episodes=0, entities=0):
     rt = tm.rig()
     rt.cfg.notices_path = os.path.join(tempfile.mkdtemp(), "notices.json")
+    rt.cfg.welcome = True
     rt.ash.episodic_memory = NS(store=NS(episodes={str(i): 1 for i in range(episodes)}))
     rt.ash.entity_memory = NS(store=NS(entities={str(i): 1 for i in range(entities)}))
     said = []
@@ -43,6 +44,7 @@ def main():
     rt._welcome_if_new()
     check("not with privacy on", not said)
     rt = tm.rig()
+    rt.cfg.welcome = True
     said2 = []
     rt.response_sink = lambda t, m: said2.append(t)
     rt._welcome_if_new()
