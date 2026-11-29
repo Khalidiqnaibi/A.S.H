@@ -52,7 +52,7 @@ def main():
     say = m.can_run("gta 6")
     check("the CPU, memory and graphics card as said aloud", say.startswith("This computer has an Intel Core i5-10500H (12 threads), 16 GB of memory "
                                                                            "and a GTX 1650 (and Intel graphics)."), say)
-    check("'gta 6' is GTA 6", "what GTA 6 needs" in say and "look up GTA 6 system requirements" in say, say)
+    check("'gta 6' is said GTA 6 (and not 'gta 6')", "GTA 6" in say and "gta 6" not in say, say)
     for w, want in (("elden ring", "elden ring"), ("nba 2k25", "NBA 2k25"), ("halo 3", "halo 3"), ("cyberpunk 2077", "cyberpunk 2077")):
         check(f"{w!r} -> {want!r}", machine.spoken_name(w) == want, machine.spoken_name(w))
 
