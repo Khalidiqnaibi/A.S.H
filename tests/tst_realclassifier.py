@@ -137,6 +137,13 @@ def main():
     took.clear()
     used, out = rt.say("what about now")
     check("'what about now' asks the last question again, no model", not used and out and "84" in out[-1], f"model={used} took={took} {(out[-1] if out else '')[:120]!r}")
+    print("\n=== R6. 'How would you ...' said without doing it (28 Nov: the model described a browser's address bar) ===")
+    for said, want in [("how would you search a youtube video", "search for"), ("what would you do if I said open chrome", "directly"), ("what happens if I say shutdown", "directly"),
+                       ("how would you find my lease, summarize it and save it as a note", "wait for your yes"), ("how would you teleport to mars", "language model")]:
+        took.clear()
+        used, out = rt.say(said)
+        reply = out[-1] if out else ""
+        check(f"{said[:62]!r} -> {want!r}, nothing run, no model", not used and "_dryrun_request" in took and want in reply, f"model={used} took={took} {reply[:200]!r}")
     relations_part()
     knowabout_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
