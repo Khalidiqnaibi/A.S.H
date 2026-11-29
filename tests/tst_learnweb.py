@@ -117,7 +117,7 @@ def main():
     used, said = rt.say("go and learn about rigging in blender")
     import time as _t0
     for _ in range(50):                                     # the lookup runs beside the loop when the network is up: wait for it, as a person would
-        if "rigging" in rt._learn_store().queue:
+        if "rigging" in rt._learn_store().queue and not rt.jobs.active():
             break
         _t0.sleep(0.1)
     check("offline it queues and says so", not used and "rigging" in rt._learn_store().queue and (said and ("queued" in said[-1] or "Looking that up" in said[-1])), f"{used} {said}")
