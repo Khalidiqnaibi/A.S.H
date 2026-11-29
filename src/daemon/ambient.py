@@ -5542,7 +5542,7 @@ class AmbientRuntime:
                 self._last_run_what = got[1]
             if got[0] == "run" and (m.online or net_mod.online)():
                 # the requirements come from the web (up to three requests): beside the loop, said when found
-                what = got[1]
+                what = machine.spoken_name(got[1])                    # "gta 6" is said "GTA 6"
                 ack = self.jobs.start(f"checking what {what} needs", lambda: m.answer(*got), lambda r: r, ack=f"Checking what {what} needs...")
                 if not ack:
                     return True
