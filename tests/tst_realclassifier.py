@@ -125,6 +125,18 @@ def main():
         used, out = rt.say(said)
         reply = out[-1] if out else ""
         check(f"{said[:60]!r} -> a comparison with what they share, no model", not used and "_learn_request" in took and "my pipes" in reply and "What they share:" in reply and "output" in reply, f"model={used} {reply[:260]!r}")
+    print("\n=== R5. Follow-ups that need the last answer (27-29 Nov: 'what about now', 'what does that mean/eman') ===")
+    took.clear()
+    rt.say("what did you learn")
+    used, out = rt.say("what does that mean")
+    reply = out[-1] if out else ""
+    check("'what does that mean' looks up a term of the last answer in what was learned, no model", not used and "_followup_request" in took and ("pipeline" in reply.lower() or "pipe" in reply.lower()), f"model={used} took={took} {reply[:200]!r}")
+    used, out = rt.say("what does that eman")
+    check("a mis-typed 'eman' is the same question", not used and out and ("pipeline" in out[-1].lower() or "pipe" in out[-1].lower() or "Which part" in out[-1]), f"model={used} {(out[-1] if out else '')[:160]!r}")
+    rt.say("what is 6 times 7 then double that")
+    took.clear()
+    used, out = rt.say("what about now")
+    check("'what about now' asks the last question again, no model", not used and out and "84" in out[-1], f"model={used} took={took} {(out[-1] if out else '')[:120]!r}")
     relations_part()
     knowabout_part()
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))

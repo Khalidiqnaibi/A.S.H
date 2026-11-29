@@ -3448,6 +3448,40 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
         return True
 
+    def _followup_request(self, ev, now: float) -> bool:
+        """"What about now?" asks the last question again; "what does that mean?" looks up the terms in the last answer in what ASH learned and its knowledge pack (followup.py)."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import followup
+        k = followup.kind(str(getattr(ev, "text", "") or ""))
+        prev = getattr(self, "_prev_line", None)
+        out_ = str(getattr(self, "_last_out", "") or "")
+        last = (prev[0], out_, prev[1]) if prev else None
+        if k is None or last is None or now - last[2] > 900.0:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+            return True
+        if k == "again":
+            self.stats["followup_again"] = self.stats.get("followup_again", 0) + 1
+            if self._rules(self._as_said(ev, last[0], "again"), now):
+                return True
+            # not a rule (a sum, a fact the brain answers): the line becomes the last question, and goes on from here as that
+            ev.meta = dict(getattr(ev, "meta", None) or {}, heard_as=str(getattr(ev, "text", "") or ""), read_as="again")
+            ev.text = last[0]
+            return False
+        from . import learnweb
+        st = self._learn_store()
+        for term in followup.terms(last[1]):
+            hit = learnweb.find_learned(st, term)
+            if hit:
+                return say(f"{term}: " + learnweb.answer_topic(*hit))
+            pk = learnweb.pack_lookup(term)
+            if pk:
+                return say(f"{term}: {pk[:260]}")
+        return say("Which part do you mean? Say the word and I'll look it up -- “what is <word>” -- or I'll learn it if you say “learn how to <word>”.")
+
     def _know_about_request(self, ev, now: float) -> bool:
         """'What do you know about X?' -- one answer from everything kept about X, each part with its source (knowabout.py). Nothing known: the line goes on to the other rules."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -7374,6 +7408,13 @@ class AmbientRuntime:
         # never by the model. See src/daemon/commands.py.
         if self._did_you_mean_step(ev, now):
             return
+        try:
+            from . import followup as _fu
+            _t0 = str(getattr(ev, "text", "") or "").strip()
+            if _t0 and self._user_source(ev) and _fu.kind(_t0) is None and (getattr(ev, "meta", None) or {}).get("read_as") != "again":
+                self._prev_line = (_t0, now)               # what "what about now" and "what does that mean" refer to (with the last thing said)
+        except Exception:
+            pass
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
         if handled:
@@ -7552,6 +7593,8 @@ class AmbientRuntime:
         if self._selfknow_request(ev, now):
             return True
         if self._should_have_been_request(ev, now):
+            return True
+        if self._followup_request(ev, now):
             return True
         if self._selftest_request(ev, now):
             return True
