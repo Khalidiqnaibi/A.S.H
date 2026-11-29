@@ -130,22 +130,117 @@ def _words(t: str) -> List[str]:
     return [w for w in re.findall(r"[a-z0-9+#]{3,}", (t or "").lower()) if w not in _STOP and w not in ("how", "use", "using", "work", "works", "what", "about", "the")]
 
 
+_TRUST = (("your file", 5), ("your folder", 5), ("your notes", 4), ("wikipedia", 3), ("my offline", 2), ("google", 1), ("your own history", 0))
+
+
+def trust(item: Dict[str, Any]) -> int:
+    """How far to believe a lesson, by where it came from: what you wrote yourself first, the encyclopedia next, a search snippet last (29 Nov: a Netflix advertisement outranked your own file)."""
+    src = str((item or {}).get("source", "")).lower()
+    for key, n in _TRUST:
+        if key in src:
+            return n
+    return 1
+
+
 def find_learned(store: "Store", topic: str):
-    """(concept, item) for what was learned about `topic` -- every word of it in the concept's name, else in what it says; None when nothing matches."""
+    """(concept, item) for what was learned about `topic` -- every word of it in the concept's name, else in what it says; the best-sourced one when several match; None when nothing matches."""
     ws = _words(topic)
     if not ws:
         return None
-    best = None
+    named, said = [], []
     for k, v in store.items.items():
         name, hay = k.lower(), (k + " " + str(v.get("summary", ""))).lower()
         if all(w in name for w in ws):
-            return k, v
-        if best is None and all(w in hay for w in ws):
-            best = (k, v)
-    return best
+            named.append((k, v))
+        elif all(w in hay for w in ws):
+            said.append((k, v))
+    pool = named or said
+    return max(pool, key=lambda kv: (trust(kv[1]), float(kv[1].get("at", 0) or 0))) if pool else None
 
 
-def answer_topic(k: str, v: Dict[str, Any]) -> str:
+_GENERIC = frozenset("how what why use using make work works about with from that this have has the and for are you your".split())
+
+
+def content_words(text: str) -> List[str]:
+    return [w for w in re.findall(r"[a-z0-9+#]{3,}", (text or "").lower()) if w not in _GENERIC and w not in _STOP]
+
+
+def overlap(topic: str, text: str) -> float:
+    """The share of the topic's own words (by their first five letters) that the text uses."""
+    ws = content_words(topic)
+    if not ws:
+        return 1.0
+    low = (text or "").lower()
+    return sum(1 for w in ws if w[:5] in low) / len(ws)
+
+
+def relevant(topic: str, text: str, embed=None) -> bool:
+    """Is `text` about `topic`? Measured on 29 Nov's real lessons: a Netflix advertisement for 'use linux pipes', a McCartney album for 'pipes', and Google's own blurb for 'search a youtube video' were
+    all kept. A snippet is kept when the encoder puts it close to the topic (>= 0.5), or reasonably close (>= 0.35) AND it uses most of the topic's words. No encoder (offline, a bare runtime): the words alone."""
+    if not (text or "").strip():
+        return False
+    ov = overlap(topic, text)
+    if embed is None:
+        return ov >= 0.6
+    try:
+        import numpy as np
+        v = np.asarray(embed([" ".join(content_words(topic)) or topic, (text or "")[:300]]), dtype=float)
+        v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        sim = float(v[0] @ v[1])
+    except Exception:
+        return ov >= 0.6
+    if len(content_words(topic)) <= 1:
+        return sim >= 0.5                      # one ambiguous word ("pipes", "python", "java"): only a text the encoder puts close to it, not one that merely contains it
+    return sim >= 0.5 or (sim >= 0.35 and ov >= 0.6)
+
+
+def find_semantic(store: "Store", question: str, embed, floor: float = 0.55):
+    """(concept, item) whose name and summary the encoder puts closest to a QUESTION, whatever its wording ("how do pipes chain commands" -> "linux pipes"); None under `floor`."""
+    if embed is None or not store.items:
+        return None
+    try:
+        import numpy as np
+        names = list(store.items)
+        docs = [(k + ". " + " ".join(str(store.items[k].get("summary", "")).split())[:240]) for k in names]
+        v = np.asarray(embed([question] + docs), dtype=float)
+        v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        sims = v[1:] @ v[0]
+    except Exception:
+        return None
+    order = sorted(range(len(names)), key=lambda i: (-float(sims[i]), -trust(store.items[names[i]])))
+    top = order[0]
+    if float(sims[top]) < floor:
+        return None
+    close = [i for i in order if float(sims[i]) >= float(sims[top]) - 0.04]
+    best = max(close, key=lambda i: (trust(store.items[names[i]]), float(sims[i])))
+    return names[best], store.items[names[best]]
+
+
+def sound(name: str, item: Dict[str, Any], embed=None) -> bool:
+    """May this lesson be given as an answer? Your own files and folders always; anything else only if what it says is about its name, and never what was made from your own chat history."""
+    if trust(item) >= 4:
+        return True
+    if str(item.get("source", "")).lower().startswith("your own history"):
+        return False
+    return relevant(name, str(item.get("summary", "")), embed)
+
+
+def audit(store: "Store", embed=None) -> List[str]:
+    """Lessons whose summary is not about their name (what the old learner kept: advertisements, albums, a person's CV). Your own files and folders are never doubted."""
+    bad = []
+    for k, v in store.items.items():
+        if trust(v) >= 4:
+            continue
+        s = str(v.get("summary", ""))
+        if not relevant(k, s, embed) or str(v.get("source", "")).lower().startswith("your own history"):
+            bad.append(k)
+    return bad
+
+
+def answer_topic(k: str, v: Dict[str, Any], how: bool = False) -> str:
+    st = [str(x) for x in (v.get("steps") or [])]
+    if how and st:
+        return f"{k}: " + " ".join(f"{i}) {x}." for i, x in enumerate(st[:6], 1)) + (f" ({len(st) - 6} more in {v.get('source', 'the file')}.)" if len(st) > 6 else f" (from {v.get('source', 'what I learned')})")
     s = " ".join(str(v.get("summary", "")).split())
     return f"{k}: {s[:280]}{'...' if len(s) > 280 else ''} (from {v.get('source', 'what I learned')})" if s else f"I learned {k} but kept nothing about it."
 
@@ -420,10 +515,10 @@ def pack_lookup(concept: str, dirs: Optional[List[str]] = None) -> str:
     return best
 
 
-def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None) -> Dict[str, Any]:
+def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None, embed=None) -> Dict[str, Any]:
     """Run the method. Returns {"concepts": [...], "from_history": [...], "from_web": [...], "queued": [...], "saved": [...]} -- what was done with each."""
     cs = concepts(problem)
-    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": []}
+    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": [], "rejected": []}
     for c in cs:
         mine = history(c) or []
         if mine:
@@ -440,6 +535,9 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
                 offline = True
             except Exception:
                 offline = not is_online() if fetch is web_fetch else True
+        if got and not relevant(c, got, embed):
+            out["rejected"].append(c)          # a result that is not about it (an advertisement, an album) is not kept
+            got = ""
         if got:
             _save(store, c, got[:300], "google", teach)
             out["from_web"].append(c)
@@ -455,7 +553,7 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             if c not in store.queue:
                 store.queue.append(c)
             out["queued"].append(c)
-        else:
+        elif c not in out["rejected"]:
             out["empty"].append(c)             # the network answered and the search had nothing usable: not 'offline', and not worth queueing
     store.save()
     return out
@@ -472,7 +570,7 @@ def _save(store: Store, concept: str, summary: str, source: str, teach) -> None:
             pass
 
 
-def drain(store: Store, fetch: Callable[[str], str], teach=None) -> List[str]:
+def drain(store: Store, fetch: Callable[[str], str], teach=None, embed=None) -> List[str]:
     """When the network is back: the queued concepts, done."""
     done = []
     for c in list(store.queue):
@@ -482,7 +580,7 @@ def drain(store: Store, fetch: Callable[[str], str], teach=None) -> List[str]:
             break
         except Exception:
             continue
-        if got:
+        if got and relevant(c, got, embed):
             _save(store, c, got[:300], "google", teach)
             done.append(c)
     store.save()
@@ -514,6 +612,8 @@ def say(out: Dict[str, Any]) -> str:
         bits.append("no connection for " + ", ".join(out["queued"]) + " -- queued for when I'm online")
     if out.get("empty"):
         bits.append("I reached the web but the search had nothing usable for " + ", ".join(out["empty"]))
+    if out.get("rejected"):
+        bits.append("what the web gave for " + ", ".join(out["rejected"]) + " was not about it, so I didn't keep it")
     head = "I broke it into " + ", ".join(out["concepts"]) + ". "
     if not out["saved"]:
         return head + bits[0][0].upper() + bits[0][1:] + "."

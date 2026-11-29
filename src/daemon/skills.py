@@ -447,7 +447,9 @@ class Skills:
         for k, sk in self.skills.items():
             if _n(k) == t or any(_n(a) == t for a in sk.get("aliases", [])):
                 return k
-        for k in self.skills:
+        for k, sk in self.skills.items():
+            if not sk.get("slots"):
+                continue                      # a skill with nothing to fill in is named by its whole phrase: "linux pipes" is not the skill "linux" (29 Nov: it was deleted)
             base = _n(re.sub(r"\b(?:x|y|z|something|anything)\b", "", k, flags=re.I))
             if base and t.startswith(base):
                 return k

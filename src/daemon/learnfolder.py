@@ -95,11 +95,56 @@ def readable(raw: str):
     return title.replace("-", " ").replace("_", " ").strip(), " ".join(t.split())
 
 
+def description(raw: str) -> str:
+    """The description line of a front-matter block ("" when there is none)."""
+    m = re.match(r"^\s*---\s*\n(?P<fm>.*?)\n---", str(raw or ""), re.S)
+    if not m:
+        return ""
+    for line in m.group("fm").splitlines():
+        k, _, v = line.partition(":")
+        if k.strip().lower() == "description" and v.strip():
+            return v.strip().strip("\"'")
+    return ""
+
+
+def steps(raw: str, limit: int = 8):
+    """The numbered steps of a procedure in a file (the first numbered list of three or more under a heading that says algorithm / steps / how / procedure, else the first such list): each cut to
+    its first sentence. A how-question about the lesson is then answered with them."""
+    t = re.sub(r"^\s*---\s*\n.*?\n---\s*\n?", "", str(raw or ""), count=1, flags=re.S)
+    t = re.sub(r"```.*?```", " ", t, flags=re.S)
+    lists, cur, head = [], [], ""
+    for line in t.splitlines():
+        h = re.match(r"^\s{0,3}#{1,6}\s*(.+)$", line)
+        if h:
+            if len(cur) >= 3:
+                lists.append((head, cur))
+            cur, head = [], h.group(1).lower()
+            continue
+        m = re.match(r"^(\d{1,2})[.)]\s+(.+)$", line)
+        if m:
+            cur.append(m.group(2))
+        elif cur and line.strip() and not line.startswith((" ", "	")):
+            if len(cur) >= 3:
+                lists.append((head, cur))
+            cur = []
+    if len(cur) >= 3:
+        lists.append((head, cur))
+    if not lists:
+        return []
+    pick = next((c for h, c in lists if re.search(r"algorithm|steps|how|procedure|process|method", h)), lists[0][1])
+    out = []
+    for item in pick[:limit]:
+        item = re.sub(r"[*_`]+", "", item).strip()
+        item = re.split(r"(?<=[.!?])\s", item, maxsplit=1)[0].strip(" .:")
+        out.append(item[:110])
+    return out
+
+
 def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable[[str], str], getsize: Callable[[str], int] = os.path.getsize) -> Dict[str, Any]:
     from . import learnweb
     files = _files(path)
     name = os.path.basename(path.rstrip("\\/")) or path
-    out: Dict[str, Any] = {"learned": [], "skipped": 0, "folder": name}
+    out: Dict[str, Any] = {"learned": [], "skipped": 0, "folder": name, "single": os.path.isfile(path)}
     for f in files:
         if len(out["learned"]) >= MAX_FILES:
             out["skipped"] += 1
@@ -111,17 +156,22 @@ def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable
             text = read(f, 20000)
         except Exception:
             text = ""
+        desc = description(text)
+        how = steps(text)
         title, text = readable(text)
         if len(text) < 40:
             out["skipped"] += 1
             continue
         stem = os.path.splitext(os.path.basename(f))[0]
         concept = re.sub(r"^\d+[\s_.-]*", "", stem).replace("_", " ").replace("-", " ").strip()[:60] or stem[:60]        # "01_tool_availability_check" -> "tool availability check"
-        gist = " ".join(summarize(text).split())[:300] or text[:300]
+        gist = desc[:300] if desc else (" ".join(summarize(text).split())[:300] or text[:300])      # the author's own one-line description beats a guess at the gist (29 Nov: a middle step of the file was kept)
         if title and title.lower() != concept.lower() and title.lower() not in gist.lower()[:80]:
             gist = (title + ": " + gist)[:300]
         learnweb._save(store, concept, gist, f"your {'file' if os.path.isfile(path) else 'folder'} {name}", None)
+        if how:
+            store.items[concept]["steps"] = how
         out["learned"].append(concept)
+        out.setdefault("gists", {})[concept] = gist
     if out["learned"]:
         store.save()
     return out
@@ -132,4 +182,7 @@ def say(out: Dict[str, Any]) -> str:
     if not n:
         return f"I couldn't read anything useful in {out['folder']} -- I read text, markdown, Word and PDF files."
     shown = ", ".join(out["learned"][:5]) + (f" and {n - 5} more" if n > 5 else "")
+    if n == 1 and out.get("single") and out.get("gists"):
+        what = "; ".join(f"“{c}”: {out['gists'][c][:160].rstrip('. ')}" for c in out["learned"] if c in out["gists"])
+        return f"I read {out['folder']} and kept {what}." + (f" ({out['skipped']} skipped.)" if out["skipped"] else "") + " Is that right?"
     return f"I read {n} file{'s' if n != 1 else ''} in {out['folder']} and kept what each says: {shown}." + (f" ({out['skipped']} skipped: too big or empty.)" if out["skipped"] else "") + " Is that right?"
