@@ -61,6 +61,8 @@ class Jobs:
             self.items.append(job)
             self.items = self.items[-20:]
 
+        started_wall = time.time()
+
         def run():
             try:
                 job.result = work()
@@ -71,6 +73,11 @@ class Jobs:
                 job.state = "failed"
                 text = f"I couldn't finish {label}: {type(e).__name__}."
             if text and not job.cancel.is_set():
+                if not self.sync and job.state == "done":
+                    # 29 Nov: a quick job (reading a folder: 10 ms) said its result BEFORE "Reading it -- I'll tell you what I kept." was spoken. The acknowledgement comes first.
+                    rest = 0.4 - (time.time() - started_wall)
+                    if rest > 0:
+                        time.sleep(rest)
                 try:
                     self.say(text)
                 except Exception:

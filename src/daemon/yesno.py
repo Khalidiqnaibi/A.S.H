@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 _STRONG_YES = {"yes", "yeah", "yea", "yep", "yup", "yeh", "ye", "y", "ya", "yah", "yas", "aye", "sure", "definitely", "absolutely",
                "certainly", "affirmative", "confirm", "confirmed", "proceed", "please", "doit", "goahead", "sendit", "gofor",
-               "ofcourse", "yesplease", "surething", "byallmeans"}
+               "ofcourse", "yesplease", "surething", "byallmeans", "exactly", "indeed", "precisely", "correct"}
 _WEAK_YES = {"ok", "okay", "k", "kk", "okey", "okie", "alright", "aight", "fine", "right", "correct", "mhm", "mmhm", "uhhuh",
              "uhuh", "sounds", "whynot", "gofor", "goon", "thatsfine", "yesok", "okey", "okie",
              "hitme", "bringit", "letsgo", "fireaway", "imin", "imready"}
@@ -34,7 +34,8 @@ _NO_WORDS = {"no", "n", "nope", "nah", "nay", "negative", "cancel", "stop", "don
 _BUT = re.compile(r"\b(?:but|except|unless|however|though|actually|wait|not\s+(?:now|yet|that)|later|instead)\b", re.I)
 _FILLER = {"then", "please", "thanks", "thank", "you", "do", "it", "go", "ahead", "and", "ash", "hey", "just", "now", "yes",
            "that", "one", "sounds", "good", "great", "close", "shut", "down", "send", "run", "start", "open", "turn", "off", "on",
-           "sure", "okay", "ok", "course", "of", "why", "not", "for", "on", "i", "do", "think", "so", "is", "fine", "the"}
+           "sure", "okay", "ok", "course", "of", "why", "not", "for", "on", "i", "do", "think", "so", "is", "fine", "the",
+           "that's", "thats", "right", "correct", "exactly", "true", "perfect", "spot", "it's", "its", "was", "is", "keep", "them", "it", "good"}     # "yes that's right", "ye thats right", "yep keep them": 29 Nov, the answer to "Is that right?" went to the model
 
 
 def _norm(text: str) -> str:
@@ -65,6 +66,7 @@ def _tokens(text: str):
         return []
     t = re.sub(r"^(?:hey )?ash ", "", t)
     t = re.sub(r" ash$", "", t)
+    t = re.sub(r"^(?:that'?s|that is) (?:right|correct|it|true|exactly)\b", "correct", t)               # "thats right" alone is a yes
     t = re.sub(r"\bhit me(?: with (?:it|one|that)| up)?\b", "hitme", t)
     t = re.sub(r"\bbring it(?: on)?\b", "bringit", t)
     t = re.sub(r"\blet'?s (?:go|do it|play)\b", "letsgo", t)
