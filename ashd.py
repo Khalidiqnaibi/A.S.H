@@ -433,6 +433,7 @@ def main() -> int:
                 define_cfg=cfg.get("define", {}),
                 unload_idle_s=float(cfg.get("llm", {}).get("unload_when_idle_min", 30)) * 60.0,
                 unload_mem_pct=float(cfg.get("llm", {}).get("unload_at_memory_pct", 90)),
+                defer_mem_pct=float(cfg.get("llm", {}).get("defer_at_memory_pct", 92)),
                 governor=bool(cfg.get("governor", {}).get("enabled", True)),
                 governor_cfg=cfg.get("governor", {}),
                 corrections=bool(cfg.get("corrections", {}).get("enabled", True)),
