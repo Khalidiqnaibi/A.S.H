@@ -147,6 +147,11 @@ def _search(text: str) -> Optional[str]:
     return f"look up {t}" if t and len(t.split()) <= 8 else None
 
 
+def _listfolder(text: str) -> Optional[str]:
+    m = re.search(r"\b(documents|downloads|desktop|pictures|music|videos)\b", (text or "").lower())
+    return f"list the files in my {m.group(1)}" if m else None
+
+
 def _note(text: str) -> Optional[str]:
     t = strip_lead(text)
     t = re.sub(r"^(?:make\s+a\s+note\s+that|keep\s+in\s+mind\s+(?:that\s+)?|don'?t\s+forget\s+(?:that\s+)?|note\s+(?:down\s+)?(?:that\s+)?|remember\s+(?:that\s+)?)", "", t, flags=re.I)
@@ -180,6 +185,15 @@ SEEDS: Dict[str, List[str]] = {
     "note": ["remember that I parked on level 3", "I parked on level three, don't forget", "make a note that the car is on three", "keep in mind my passport is in the top drawer"],
     "skills": ["what have I taught you", "what things can you do that I showed you", "list the skills I taught you", "which lessons did I give you"],
     "joke": ["tell me a joke", "got anything funny", "make me laugh", "say something amusing"],
+    "doctor": ["is everything installed properly", "am I missing anything you need to run", "do you have all the packages you need", "why aren't you starting, is something not installed", "verify your installation"],
+    "selftest": ["did the update break anything in you", "is anything broken in you", "make sure you still work", "run a self check", "are all your features still working", "test yourself please", "verify that nothing broke"],
+    "hygiene_check": ["is anything wrong with your memory", "look for duplicates in what you remember", "is your memory messy", "scan your memory for problems"],
+    "hygiene_clean": ["fix the mess in your memory", "merge the duplicate people in your memory", "tidy what you remember", "clear the junk out of your memory"],
+    "model": ["which language model do you use", "what ai is behind you", "what llm are you using right now", "which brain are you running on", "what's your model"],
+    "teach_how": ["how can I get you to learn something", "what's the way to teach you a topic", "how do I make you learn new concepts from google", "how can I teach you new concepts", "how to teach you things from videos"],
+    "know_all": ["what's in your head", "tell me what you've picked up", "what knowledge do you have", "what do you know"],
+    "listfolder": ["list the files in my documents", "what's in my downloads folder", "show me what is on my desktop", "what files do I have in pictures", "give me the contents of my documents folder",
+                   "what is inside my music folder"],
     "capabilities": ["what can you do", "what are you able to do", "list your abilities", "what are all your features"],
 }
 NONE: List[str] = [
@@ -189,7 +203,7 @@ NONE: List[str] = [
     "do you think AI will replace programmers", "what does ephemeral mean", "she said she would call me back", "the meeting went really well",
     "I need to buy milk and eggs", "my sister lives in Amman", "this keyboard is so loud", "it was a long day at work", "the sound in that film was amazing",
     # 28 Nov: "How to teach you new concepts" was read as 'what have I taught you' and answered "I haven't been taught anyone or anything yet".
-    "how can I teach you new concepts", "how to teach you things from videos", "how do I teach you something new", "how can you learn from youtube videos",
+    "how can you learn from youtube videos",
 ]
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "memory": _fixed("what's using my memory"), "slow": _fixed("why is my computer slow"), "volume": _volume, "internet": _fixed("is the internet down"),
@@ -197,12 +211,14 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "yesterday": _fixed("what did I do yesterday"), "update": _fixed("what's your latest update"), "away": _fixed("what happened while I was away"),
     "mic_off": _fixed("turn off the mic"), "mic_on": _fixed("turn on the mic"), "quiet": _quiet, "smile": _fixed("smile"), "surprised": _fixed("look surprised"),
     "sad": _fixed("make a sad face"), "wink": _fixed("wink"), "search": _search, "note": _note, "skills": _fixed("what have I taught you"), "joke": _fixed("tell me a joke"),
-    "capabilities": _fixed("what can you do"),
+    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "hygiene_check": _fixed("check my memory"),
+    "listfolder": _listfolder, "hygiene_clean": _fixed("clean up my memory"), "model": _fixed("what model are you running"), "teach_how": _fixed("how to teach you a new concept"), "know_all": _fixed("what do you know"),
 }
 # Things that change something are confirmed when the match is not certain; these only look or say.
 EFFECT = {"awake", "calendar", "downloads", "mic_off", "mic_on", "quiet", "volume", "note"}
 # Features about the same stretch of time are easily confused: close scores between them are asked about, not guessed.
-SIBLINGS = [{"plan", "reflect", "yesterday", "away"}, {"memory", "slow"}, {"mic_off", "quiet"}, {"smile", "surprised", "sad", "wink"}]
+SIBLINGS = [{"plan", "reflect", "yesterday", "away"}, {"memory", "slow"}, {"mic_off", "quiet"}, {"smile", "surprised", "sad", "wink"}, {"hygiene_check", "hygiene_clean"}, {"doctor", "selftest"},
+            {"know_all", "skills", "teach_how", "capabilities"}]
 
 
 @dataclass
@@ -216,9 +232,36 @@ class Route:
     sure: bool = True
 
 
+# The features added after the router was written: wordings by construction (a way of asking x something to ask about), so a new phrasing is near one of them, not near whichever few sentences were
+# written down. (The unit and live tests use other sentences.)
+NEW_FEATURES = {"doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder"}
+_GEN = {
+    "doctor": (["is", "are", "did I install", "check whether you have", "verify"], ["everything installed that you need", "all your packages in place", "anything missing for you to run", "your setup complete", "your dependencies there"]),
+    "selftest": (["run", "do", "make", "check", "verify"], ["a health check on yourself", "a quick self test", "sure all your features still work", "that nothing in you broke", "your own tests"]),
+    "hygiene_check": (["inspect", "scan", "look through", "audit", "is there anything wrong in"], ["your memory for errors", "your memory for duplicates", "what you remember for problems", "your memory, is it healthy"]),
+    "hygiene_clean": (["repair", "fix", "tidy", "declutter", "purge the junk from"], ["your memory", "what you remember", "the duplicates in your memory", "the mess in your memory"]),
+    "know_all": (["show me", "tell me", "list", "describe", "what's in"], ["everything you know", "all your knowledge", "what's stored in your head", "what knowledge you hold", "the things you've picked up"]),
+    "model": (["which", "what", "tell me which", "show me which"], ["model is powering you", "ai model do you run on", "brain do you use", "llm are you running", "language model are you using"]),
+    "listfolder": (["list the files in", "show me what's in", "what's inside", "tell me what's in", "what files are in", "give me everything in", "open up and list", "what do I have in"],
+                   ["my documents", "my downloads folder", "downloads", "my desktop", "the pictures folder", "my music", "my videos folder", "documents"]),
+    "teach_how": (["how do I", "how can I", "what should I say to", "explain how to", "what's the way to"], ["teach you something new", "make you learn a topic", "get you to learn things", "teach you new concepts"]),
+}
+
+
+def generated() -> Dict[str, List[str]]:
+    out: Dict[str, List[str]] = {}
+    for label, (starts, ends) in _GEN.items():
+        out[label] = [f"{a} {b}" for a in starts for b in ends]
+    return out
+
+
 def make_seeds() -> Dict[str, List[str]]:
     s = {k: list(v) for k, v in SEEDS.items()}
-    s["none"] = list(NONE)
+    for k, v in generated().items():
+        s[k] = s.get(k, []) + v
+    s["none"] = list(NONE) + ["can you teach me guitar", "teach me how to cook pasta", "show me how to use excel", "how do I teach my dog to sit", "I want to learn spanish", "I need to test the new build tomorrow",
+                              "I installed a new graphics card", "my memory is terrible, I forget everything", "the model on that poster was gorgeous", "he knows everything about cars",
+                              "what a head of hair she has", "what a nice day", "what a mess this is", "what's in this box", "what's in the fridge", "what's on your mind today", "tell me about your day"]
     return s
 
 

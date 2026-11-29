@@ -6776,6 +6776,38 @@ class AmbientRuntime:
         self._last_why = {"kind": "notes"}
         return True
 
+    _LISTFOLDER = re.compile(r"^\W*list\s+the\s+files\s+in\s+my\s+(?P<f>documents|downloads|desktop|pictures|music|videos)\W*$", re.I)
+
+    def _listfolder_request(self, ev, now: float) -> bool:
+        """'List the files in my documents' (said any way the meaning router reads as that -- meaning.py rewrites it to this one phrase): the person's own folder, listed by the tool, no model."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev):
+            return False
+        m = self._LISTFOLDER.match(str(getattr(ev, "text", "") or ""))
+        if not m:
+            return False
+        name = m.group("f").capitalize()
+        try:
+            lister = getattr(self, "_dir_lister", None)
+            if lister is None:
+                from tools.file_manager import known_folder, list_directory_tool
+                path = known_folder(name)
+                out = list_directory_tool(path) if path else {"error": "no folder"}
+            else:
+                out = lister(name)
+        except Exception:
+            logger.exception("Listing a folder failed")
+            return False
+        entries = [e for e in (out.get("entries") or []) if not str(e.get("name", "")).startswith(".")] if isinstance(out, dict) else []
+        if not isinstance(out, dict) or out.get("error") or (not entries and not out.get("entries")):
+            say = f"I couldn't find your {name} folder."
+        elif not entries:
+            say = f"Your {name} folder is empty."
+        else:
+            shown = ", ".join(str(e["name"]) + ("/" if e.get("is_directory") else "") for e in entries[:8])
+            say = f"{len(entries)} item{'s' if len(entries) != 1 else ''} in your {name}: {shown}" + (f", and {len(entries) - 8} more." if len(entries) > 8 else ".")
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        return True
+
     def _selfmodel_request(self, ev, now: float) -> bool:
         """"What model are you using", "what hardware", "what's new in the update", "what do you know about yourself", "how much do you
         remember": answered from the live runtime (selfmodel.py), not by the model, which has no facts about the machine it runs on."""
@@ -7837,6 +7869,8 @@ class AmbientRuntime:
             return True
         if self._doctor_request(ev, now):
             return True
+        if self._listfolder_request(ev, now):
+            return True
         if self._followup_request(ev, now):
             return True
         if self._dryrun_request(ev, now):
@@ -7923,7 +7957,7 @@ class AmbientRuntime:
             return True
         if not loose and self._who_request(ev, now):
             return True
-        if not loose and self._selfmodel_request(ev, now):
+        if (not loose or (getattr(ev, "meta", None) or {}).get("read_as") == "meaning") and self._selfmodel_request(ev, now):
             return True
         if not loose and self._identity_request(ev, now):
             return True
@@ -8989,6 +9023,11 @@ class AmbientRuntime:
                 if (hygiene.asks(t) or hygiene.asks_undo(t) or selftest.asks(t) or capabilities.match(t) or learnweb.topic_of(t)
                         or _digest.asks_digest(t) or learnweb.asks_status(t, active=True)):
                     return True
+            # ...and by meaning: the sentence encoder knows these features by example (meaning.py), so a wording no rule has still counts as theirs.
+            from . import meaning
+            route = self._meaning_route(text)
+            if route is not None and route.sure and route.label in meaning.NEW_FEATURES:
+                return True
             return False
         except Exception:
             return False

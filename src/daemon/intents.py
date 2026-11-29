@@ -36,6 +36,7 @@ NONE: List[str] = [
     "what did you learn about linux pipes", "how do you make a coverage check", "can you explain recursion to me", "remember that I parked on level 3", "set a timer for ten minutes",
     "what do you know about me", "show me my notes", "what are pipes", "what do you know about linux", "what did you learn", "how do you use what you learned", "how to use linux pipes",
     "from google learn about Linux", "explain how pipes work", "tell me about the coverage check", "what is a coverage check", "thats wrong", "that's not what I asked", "no I meant something else",
+    "what do you know", "what do you have in your knowledge", "show me everything you know", "what's stored in your head", "what knowledge do you have", "tell me what you know",
     "how does that work", "why did you say that", "what have you learned so far", "show me what you know", "forget my voice", "that was great, thanks", "no I meant the other one", "yes that's right", "turn the volume down",
 ]
 

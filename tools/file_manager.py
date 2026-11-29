@@ -310,10 +310,30 @@ def _named_dir(text: str) -> Optional[str]:
     return None
 
 
+KNOWN_FOLDERS = ("documents", "downloads", "desktop", "pictures", "music", "videos")
+_KNOWN_RE = re.compile(r"\b(?:my|the|your)?\s*(documents|downloads|desktop|pictures|music|videos)\b(?:\s+(?:folder|directory))?", re.IGNORECASE)
+
+
+def known_folder(text: str, home: Optional[str] = None) -> Optional[str]:
+    """The person's own Documents / Downloads / Desktop / Pictures / Music / Videos folder when the line names one ("list the files in my documents"), looked for in the home folder and
+    its OneDrive; None when it names none or the folder is not there. (29 Nov: "my documents" listed the folder ASH runs in.)"""
+    m = _KNOWN_RE.search(text or "")
+    if not m:
+        return None
+    name = m.group(1).capitalize()
+    home = home or os.path.expanduser("~")
+    for base in (home, os.path.join(home, "OneDrive")):
+        p = os.path.join(base, name)
+        if os.path.isdir(p):
+            return p
+    return None
+
+
 def list_directory_tool(raw_query: str) -> Dict[str, Any]:
     # Without a named folder this lists the current one; with one that does
     # not exist it says so instead of quietly listing somewhere else.
-    path = os.path.expanduser(_extract_path(raw_query) or _named_dir(raw_query) or ".")
+    explicit = _extract_path(raw_query)
+    path = os.path.expanduser(explicit or known_folder(raw_query) or _named_dir(raw_query) or ".")
     if not os.path.isdir(path):
         return _error("list_directory", path, "That doesn't look like an existing folder.")
     try:
