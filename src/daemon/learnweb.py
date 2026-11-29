@@ -64,16 +64,95 @@ def asks_method(text: str) -> bool:
     return bool(_METHOD.match((text or "").strip()))
 
 
+# -- using what was learned: "what did you learn about linux pipes", "how to use linux pipes", "what is X", "test them", "why" (29 Nov: all four went to the model, or to a canned answer) --
+_Q = r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but)[,\s]+)*"
+_TOPIC = [re.compile(_Q + r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find(?:\s+out)?|found)\s+(?:about|on|of)\s+(?P<t>.{2,60}?)\W*$", re.I),
+          re.compile(_Q + r"(?:how\s+(?:do\s+(?:i|you|we)\s+use|to\s+use|does|do)|what\s+(?:is|are)|tell\s+me\s+about|explain|what\s+do\s+you\s+know\s+about)\s+(?P<t>.{2,60}?)(?:\s+work)?\W*$", re.I)]
+_TEST = re.compile(_Q + r"(?:test|try|check|run|verify)\s+(?:them|those|it|these|what\s+you\s+(?:learned|learnt|know)|(?:the|your|all\s+(?:the|your))\s+(?:new\s+)?(?:skills?|concepts?|lessons?))\W*$", re.I)
+_WHY = re.compile(_Q + r"(?:why(?:\s+(?:is\s+that|was\s+that|not|did\s+that\s+happen))?|what\s+happened|how\s+come|what\s+went\s+wrong)\W*$", re.I)
+_PRON = {"it", "this", "that", "they", "them", "these", "those", "something", "anything", "everything", "you", "me", "i", "we"}
+
+
+def topic_of(text: str) -> str:
+    """The thing asked about in "what did you learn about X" / "how to use X" / "what is X" ("" when it is not that kind of question, or X is only a pronoun)."""
+    t = (text or "").strip()
+    for rx in _TOPIC:
+        m = rx.match(t)
+        if m:
+            topic = m.group("t").strip(" .?!")
+            if topic.lower() not in _PRON and len(topic) >= 3:
+                return topic
+    return ""
+
+
+def asks_test(text: str) -> bool:
+    return bool(_TEST.match((text or "").strip()))
+
+
+def asks_why(text: str) -> bool:
+    return bool(_WHY.match((text or "").strip()))
+
+
+def _words(t: str) -> List[str]:
+    return [w for w in re.findall(r"[a-z0-9+#]{3,}", (t or "").lower()) if w not in _STOP and w not in ("how", "use", "using", "work", "works", "what", "about", "the")]
+
+
+def find_learned(store: "Store", topic: str):
+    """(concept, item) for what was learned about `topic` -- every word of it in the concept's name, else in what it says; None when nothing matches."""
+    ws = _words(topic)
+    if not ws:
+        return None
+    best = None
+    for k, v in store.items.items():
+        name, hay = k.lower(), (k + " " + str(v.get("summary", ""))).lower()
+        if all(w in name for w in ws):
+            return k, v
+        if best is None and all(w in hay for w in ws):
+            best = (k, v)
+    return best
+
+
+def answer_topic(k: str, v: Dict[str, Any]) -> str:
+    s = " ".join(str(v.get("summary", "")).split())
+    return f"{k}: {s[:280]}{'...' if len(s) > 280 else ''} (from {v.get('source', 'what I learned')})" if s else f"I learned {k} but kept nothing about it."
+
+
+def test_say(store: "Store") -> str:
+    """'Test them': what each learned concept's skill would do. A skill goes to a browser, so it is not run unasked -- said plainly."""
+    names = list(store.items)[-5:]
+    if not names:
+        return "I haven't learned anything to test yet."
+    return ("I can't run them for real without opening a browser, and I won't do that unasked. Each one would search Google for its name, open the first result and read its title: "
+            + ", ".join(names) + ". Say a name (for example “" + names[-1] + "”) and I'll run that one.")
+
+
+def why_say(out: Dict[str, Any]) -> str:
+    """Why the last lesson came out as it did, from what was recorded."""
+    if out.get("empty"):
+        return ("I searched DuckDuckGo, Bing and Wikipedia for " + ", ".join(out["empty"]) + " and none gave me anything readable -- a bot check, or a phrase that is too odd to search. "
+                "Try a plainer phrase, like just the topic (“linux”), and I'll try again.")
+    if out.get("queued"):
+        return "There was no connection when I tried, so " + ", ".join(out["queued"]) + (" is" if len(out["queued"]) == 1 else " are") + " queued -- I'll do it when the internet is back."
+    if out.get("from_pack"):
+        return "The web gave nothing, so I used my offline knowledge pack for " + ", ".join(out["from_pack"]) + "."
+    if out.get("from_history"):
+        return "I found it in your own notes, so I didn't search the web for " + ", ".join(out["from_history"]) + "."
+    return ""
+
+
 def concepts(problem: str) -> List[str]:
     """The parts of a problem, in order, each a short phrase; 'make a thumbnail in photoshop' -> ['make a thumbnail', 'photoshop']."""
     p = re.sub(r"^(?:how\s+to|to)\s+", "", (problem or "").strip(" .?!"), flags=re.I)
     out: List[str] = []
     for piece in _SPLIT.split(p):
         piece = re.sub(r"^(?:the|a|an|my|some)\s+", "", piece.strip(" .,'\""), flags=re.I)
-        if re.search(r"https?://|www\.", piece, re.I) or re.match(r"^(?:from\s+)?(?:this|that)\s+(?:video|page|link|article)\b", piece, re.I):
-            continue                                   # a link is read, not googled as a phrase
-        if re.search(r"\b(?:similar|compare[ds]?|comparison|relate[ds]?|related|different|differs?|difference)\b", piece, re.I) and re.search(r"\b(?:your|you|ash)\b", piece, re.I):
-            continue                                   # "how they are similar to your pipe feature" is about ASH, not something to look up
+        if re.search(r"https?://|www\.|[A-Za-z]:[\\/]", piece, re.I) or re.match(r"^(?:from\s+)?(?:this|that)\s*(?:video|page|link|article|folder|file)?\s*:?\s*$", piece, re.I) \
+                or re.match(r"^(?:from\s+)?(?:this|that)\s+(?:video|page|link|article|folder|file)\b", piece, re.I):
+            continue                                   # a link or a path is read, not googled as a phrase
+        if re.search(r"\b(?:your|you|ash)\b", piece, re.I) or re.match(r"^(?:look|see|find\s+out|check)\b", piece, re.I) \
+                or re.search(r"\b(?:similar|similarity|similarities|alike|compare[ds]?|comparison|relate[ds]?|related|different|differs?|difference)\b", piece, re.I):
+            continue                                   # a clause about ASH itself ("your pipe feature") or a comparison ("what the similarity is between it") is not something to look up
+        piece = re.sub(r"\s+(?:as|ad|like)\s+an?\s+[\w -]+$", "", piece, flags=re.I).strip()     # "linux pipes as an ai agent" is about linux pipes
         if len(piece) >= 3 and piece.lower() not in _STOP and piece.lower() not in [o.lower() for o in out]:
             out.append(piece)
     return out[:MAX_CONCEPTS]
@@ -167,7 +246,10 @@ def snippet_from_wikipedia(js: str, n: int = 2) -> str:
 def _get(url: str, timeout: float) -> Tuple[int, str]:
     """(status code, body) through net.fetch -- NoConnection only when the network is really down; a refusal (a 4xx, a bot check) is a code and no body."""
     from . import net
-    r = net.fetch(url, "learning how something is done", timeout, headers={k: v for k, v in _UA.items() if k != "User-Agent"} | {"User-Agent": _UA["User-Agent"]})
+    ua = _UA["User-Agent"]
+    if "wikipedia.org" in url:
+        ua = "ASH/1.0 (a local personal assistant; reads a Wikipedia summary when asked to learn a topic)"       # Wikimedia asks for an honest client name; a browser's is rate-limited (429, 29 Nov)
+    r = net.fetch(url, "learning how something is done", timeout, headers={k: v for k, v in _UA.items() if k != "User-Agent"} | {"User-Agent": ua})
     if r.status == "down":
         raise NoConnection(r.host)
     return (r.code or 200) if r.status in ("ok", "empty") else (r.code or 403), r.text
@@ -198,16 +280,68 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
     """One search, snippets only, from the first of three places that gives any: DuckDuckGo, Bing, Wikipedia. Raises NoConnection only when the network is
     not there. 28 Nov: DuckDuckGo answered 202 'anomaly' (a bot check) to every search, no snippets came back, and ASH said 'no connection' while online."""
     import urllib.parse
+    core = re.sub(r"^(?:use|using|make|do|get|learn|how\s+to)\s+", "", q.strip(), flags=re.I).strip() or q
     qq = urllib.parse.quote_plus(q + " how to")
+    procedural = bool(re.match(r"^(?:make|build|create|install|fix|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up)\b", q.strip(), re.I))
+    if not procedural:
+        # A topic ("linux pipes", "dns") is better said by the encyclopedia than by a search snippet: on the real web the first snippet for "linux pipes" was about Linux distributions.
+        enc = _wiki_summary(core, timeout)
+        if enc:
+            return enc
     status, page = _get("https://html.duckduckgo.com/html/?q=" + qq, timeout)
     got = snippet_from_html(page) if status == 200 else ""
     if not got:
         status, page = _get("https://www.bing.com/search?setlang=en-US&cc=US&mkt=en-US&ensearch=1&q=" + qq, timeout)
         got = snippet_from_bing(page) if status == 200 else ""
+    if not got and core.lower() != q.lower():
+        # 29 Nov: "use linux" came back empty twice -- "use linux how to" is an odd search. The topic alone, as a question, is an ordinary one.
+        status, page = _get("https://www.bing.com/search?setlang=en-US&cc=US&mkt=en-US&ensearch=1&q=" + urllib.parse.quote_plus("what is " + core), timeout)
+        got = snippet_from_bing(page) if status == 200 else ""
     if not got:
-        status, page = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + urllib.parse.quote_plus(q), timeout)
+        status, page = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + urllib.parse.quote_plus(core), timeout)
         got = snippet_from_wikipedia(page) if status == 200 else ""
+    if not got and procedural:
+        got = _wiki_summary(core, timeout)
     return got
+
+
+def _wiki_best_title(core: str, timeout: float) -> str:
+    """The title Wikipedia's own search ranks first for the topic ("linux pipes" -> "Pipeline (Unix)"); '' when it has none."""
+    import urllib.parse
+    status, body = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=" + urllib.parse.quote_plus(core), timeout)
+    if status != 200:
+        return ""
+    try:
+        rows = json.loads(body).get("query", {}).get("search") or []
+    except ValueError:
+        return ""
+    return str(rows[0].get("title", "")) if rows else ""
+
+
+def _wiki_summary(core: str, timeout: float) -> str:
+    """Wikipedia's own summary of the topic -- the page its search ranks first, then the first one or two words as a title: a plain, steady source, and a better one than a search
+    snippet (29 Nov, on the real web: 'linux pipes' gave a snippet about Linux distributions; Wikipedia's page for it is 'Pipeline (Unix)')."""
+    import urllib.parse
+    words = [w for w in re.findall(r"[A-Za-z0-9+#.-]+", core) if w.lower() not in _STOP]
+    try:
+        best = _wiki_best_title(core, timeout)
+    except NoConnection:
+        return ""                                  # the search pages decide whether the network is really down; this is only a nicer source
+    for title in dict.fromkeys([best, " ".join(words[:2]), words[0] if words else ""]):
+        if not title:
+            continue
+        try:
+            status, body = _get("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_")), timeout)
+        except NoConnection:
+            return ""
+        if status == 200:
+            try:
+                ex = str(json.loads(body).get("extract") or "").strip()
+            except ValueError:
+                ex = ""
+            if len(ex) > 40:
+                return " ".join(ex.split())[:300]
+    return ""
 
 
 _PACK: Dict[str, List[Dict[str, Any]]] = {}

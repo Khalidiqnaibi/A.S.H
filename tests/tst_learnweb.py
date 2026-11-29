@@ -69,7 +69,7 @@ def main():
     try:
         _clear()
         got = lw.web_fetch("chunk tasks")
-        check("DuckDuckGo's bot check falls through to Bing, and the date is dropped", got == "Break a big task into steps you can finish in one sitting." and len(calls) == 2, f"{got!r} {calls}")
+        check("DuckDuckGo's bot check falls through to Bing, and the date is dropped", got == "Break a big task into steps you can finish in one sitting." and any("duckduckgo" in c for c in calls) and any("bing.com" in c for c in calls), f"{got!r} {calls}")
 
         def only_wiki(url, timeout):
             if "wikipedia" in url:

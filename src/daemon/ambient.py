@@ -1242,7 +1242,25 @@ class AmbientRuntime:
             logger.debug("core memory not readable for the scan", exc_info=True)
         return out
 
+    def _sensor_paused(self, name: str) -> None:
+        """A sensor failed five times in a row and was paused (29 Nov: the camera, from 11:26, retried every two minutes and never said so). Said once per sensor per run, quietly."""
+        said = self.__dict__.setdefault("_paused_said", set())
+        if name in said or self.privacy.paused:
+            return
+        said.add(name)
+        label = {"camera": "camera", "microphone": "microphone", "screenshot": "screen reader"}.get(name, name)
+        try:
+            self.response_sink(f"My {label} stopped giving me anything -- it failed five times in a row (another program may have it). I'll keep trying every couple of minutes.",
+                               {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+        except Exception:
+            logger.exception("Could not say the sensor notice")
+
     def _hint_the_microphone(self):
+        for sen in list(getattr(self.periphery, "sensors", {}).values()):
+            try:
+                sen.on_pause = self._sensor_paused
+            except Exception:
+                pass
         mic = getattr(self.periphery, "sensors", {}).get("microphone")
         if mic is not None and hasattr(mic, "hint_words"):
             mic.hint_words = self.vocab_hint
@@ -3559,6 +3577,18 @@ class AmbientRuntime:
             return say("Here's how I learn something new: " + "; ".join(f"{i}) {s}" for i, s in enumerate(learnweb.METHOD, 1)) + ".")
         if learnweb.asks_status(text, active=bool(st.items or st.queue)):
             return say(st.status())
+        topic = learnweb.topic_of(text)
+        if topic:
+            hit = learnweb.find_learned(st, topic)
+            if hit is not None:
+                return say(learnweb.answer_topic(*hit))                # "how to use linux pipes" when linux pipes was learned: from what was kept, no model
+        if learnweb.asks_test(text) and st.items:
+            return say(learnweb.test_say(st))
+        last = getattr(self, "_learn_last", None)
+        if learnweb.asks_why(text) and last is not None and now - last[1] <= 180.0:
+            why = learnweb.why_say(last[0])
+            if why:
+                return say(why)
         from . import learnfolder
         spec = learnfolder.parse(text)
         if spec is not None:
@@ -3587,6 +3617,7 @@ class AmbientRuntime:
             return learnweb.learn(problem, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"))
 
         def done(out):
+            self._learn_last = (out, self.clock())              # "why?" afterwards is answered from this
             if out["saved"]:
                 self._learn_pending = (list(out["saved"]), self.clock())
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
@@ -8623,6 +8654,16 @@ class AmbientRuntime:
                 actual[dev] = getattr(getattr(s, "state", None), "value", "") == "active"
         return voicectl.device_truth(claims, actual)
 
+    def _owned_elsewhere(self, text: str) -> bool:
+        """A line that another feature has a rule for. The sentence encoder reads "check my memory" and "clean up my memory" as "give me the CPU and battery numbers" (the status class);
+        on the real classifier, 29 Nov, ASH answered both with the machine's numbers instead of checking and cleaning its memory. The rules that know a wording come first."""
+        try:
+            from . import hygiene, selftest, capabilities, learnweb, digest as _digest
+            return bool(hygiene.asks(text) or hygiene.asks_undo(text) or selftest.asks(text) or capabilities.match(text) or learnweb.topic_of(text)
+                        or _digest.asks_digest(text) or learnweb.asks_status(text, active=True))
+        except Exception:
+            return False
+
     def _voice_command(self, ev, now: float) -> bool:
         """What the console's buttons do, said out loud. True if spent."""
         if not self._user_source(ev):
@@ -8698,7 +8739,7 @@ class AmbientRuntime:
             return self._control_say(ev, " ".join(parts))
         if cmd is None and voicectl.AGAIN.match(text) and getattr(self, "_last_face", None) and now - self._last_face[1] <= 90.0:
             cmd = voicectl.Command("face", self._last_face[0])        # "Again." after a face: the same face
-        if cmd is None and self._feel_or_status(text) == "status":
+        if cmd is None and not self._owned_elsewhere(text) and self._feel_or_status(text) == "status":
             cmd = voicectl.Command("status")                     # worded unlike the rule ("is the battery low"), but by meaning it asks for the numbers
         elif cmd is not None and cmd.name == "status":
             c = self._choosers.get("feelings")

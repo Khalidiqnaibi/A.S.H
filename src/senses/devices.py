@@ -46,10 +46,12 @@ class CameraSensor(Sensor):
 
     def __init__(self, interval: Optional[float] = None, enabled: bool = False,
                  index: int = 0, motion_threshold: float = 0.045,
-                 warmup_frames: int = 5):
+                 warmup_frames: int = 5, motion_min_gap_s: float = 20.0):
         self.index = index
         self.motion_threshold = motion_threshold
         self.warmup_frames = warmup_frames
+        self.motion_min_gap_s = motion_min_gap_s          # 29 Nov: 1,837 'motion in camera view' rows in 70 minutes (88% of the journal): while someone sits in front, once per this long
+        self._last_motion_at = 0.0
         self._cap = None
         self._bg = None
         self._frames_seen = 0
@@ -121,6 +123,10 @@ class CameraSensor(Sensor):
         if self._frames_seen <= self.warmup_frames or diff < self.motion_threshold:
             return []
 
+        now_m = time.time()
+        if now_m - self._last_motion_at < self.motion_min_gap_s:
+            return []
+        self._last_motion_at = now_m
         self._motion_events += 1
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         try:

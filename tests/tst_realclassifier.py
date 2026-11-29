@@ -1,0 +1,75 @@
+"""tst_realclassifier.py -- the lines that were really said to ASH (27-29 Nov), through the real runtime with the REAL sentence encoder and classifier attached (the ordinary test rig has none, which
+is how "check my memory" passed every test and then answered with the CPU and battery numbers on the real thing). Each line says which handler must take it; the language model must not.
+Only what acts on the machine is faked. Run:  PYTHONIOENCODING=utf-8 python tests/tst_realclassifier.py     (loads the encoder: about 20 s)"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+import tst_modellast as tm  # noqa: E402
+
+check = tw.check
+
+# (the line as it was said, the handler that must take it)
+REAL = [
+    ("check my memory", "_hygiene_request"),
+    ("clean up my memory", "_hygiene_request"),
+    ("how to teach you a new concept", "_capability_request"),
+    ("what can you do with concepts", "_capability_request"),
+    ("what model are you running", "_selfknow_request"),
+    ("learn from this : C:\\no-such-folder\\kb", "_learn_request"),
+    ("what did your learn about linux pipes", "_learn_request"),
+    ("how to use linux pipes", "_learn_request"),
+    ("what is linux pipes", "_learn_request"),
+    ("what did you learn", "_learn_request"),
+    ("test them", "_learn_request"),
+    ("try a mix of faces", "_voice_command"),
+    ("which questions went to the model today", "_digest_request"),
+    ("what went wrong today", "_digest_request"),
+    ("run your tests", "_selftest_request"),
+]
+
+
+def rig_with_encoder():
+    rt = tm.rig()
+    from tools.shared_model import load
+    from tools.classification import EMBEDDING_MODEL_NAME
+    m = load(EMBEDDING_MODEL_NAME)
+    rt.cfg.chooser_embed = lambda texts: m.encode(list(texts), normalize_embeddings=True)
+    rt.cfg.chooser_dir = tempfile.mkdtemp()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    rt._memory_percent = lambda: 40.0
+    rt._selftest_runner = lambda *a, **k: type("P", (), {"stdout": "1/1 files passed in 1s", "stderr": ""})()
+    st = rt._learn_store()
+    st.items["use linux pipes"] = {"summary": "A pipeline chains processes so the output of each feeds the next.", "source": "wikipedia", "at": 1}
+    took = []
+    for name in [n for n in dir(rt) if n.endswith("_request") or n in ("_voice_command", "_loose_command")]:
+        fn = getattr(rt, name)
+
+        def wrap(fn=fn, name=name):
+            def w(*a, **k):
+                r = fn(*a, **k)
+                if r:
+                    took.append(name)
+                return r
+            return w
+        setattr(rt, name, wrap())
+    return rt, took
+
+
+def main():
+    print("\n=== R1. Real lines, real encoder ===")
+    rt, took = rig_with_encoder()
+    check("the real encoder is attached (a rig without one would prove nothing here)", rt.cfg.chooser_embed is not None)
+    for said, want in REAL:
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said[:55]!r} -> {want}, no model", not used and want in took, f"model={used} took={took} said={(out[-1] if out else '')[:100]!r}")
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()
