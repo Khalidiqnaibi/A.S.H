@@ -710,6 +710,9 @@ class AmbientRuntime:
         if self.cfg.network_path:
             net_mod.configure(log_path=self.cfg.network_path, cache_path=self.cfg.network_cache_path)
         self.graph = GraphStore(self.cfg.graph_path)                          # who and what is connected to what, with where each link came from (graphstore.py)
+        from .logic import Logic
+        self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
+        self._logic_last = None
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.
@@ -4043,6 +4046,85 @@ class AmbientRuntime:
         fb = self._read_label("feedback", phrasebook.feedback_seeds(), t, accept=0.6)
         self.phrasebook.feedback(1 if fb == "praise" else (-1 if fb == "complaint" else 0), now)
         self._last_tone = self._read_label("tone", phrasebook.tone_seeds(), t) or ("calm" if self.cfg.chooser_embed is not None else None)      # a line that is none of the other tones is an ordinary calm one
+
+    _LOGIC_RULE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:remember|note|assume|suppose|keep\s+in\s+mind|take)\b", re.I)
+    _LOGIC_FACT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:assume|suppose)\s+(?:that\s+)?(?P<f>.{3,120})$", re.I)
+    _LOGIC_TABLE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:give|show|make|draw|build)\s+(?:me\s+)?)?(?:a\s+)?truth\s+table\s+(?:for|of)\s+(?P<e>.{3,120})$", re.I)
+    _LOGIC_VALID = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?is\s+(?:this|it)\s+(?:argument\s+)?valid\s*[:,]?\s*(?P<p>.+?)\s*(?:;|,)?\s*(?:therefore|hence|so|thus)\s+(?P<c>.+)$", re.I)
+    _LOGIC_WHY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and)\s+)?why\s+(?:does\s+that\s+follow|is\s+that|do\s+you\s+say\s+that|would\s+that\s+be)\W*$", re.I)
+    _LOGIC_FORGET = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:forget|drop|delete|remove)\s+(?:logic\s+)?rule\s+(?:number\s+)?(?P<n>\d{1,3})\W*$", re.I)
+
+    def _logic_request(self, ev, now: float) -> bool:
+        """Facts, rules and what follows from them (logic.py, no model): 'remember if the camera is off then I can't see you', 'assume the camera is off', 'what follows' (by meaning),
+        'why does that follow' (the proof), 'truth table for A and not B', 'is this valid: if A then B; A; so B', 'forget rule 2'. A contradiction is said as soon as it can be derived."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import logic as _lg
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 400:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        lg = self.logic
+        m = self._LOGIC_TABLE.match(text)
+        if m:
+            try:
+                rows, kind = _lg.table(m.group("e"))
+            except ValueError as e:
+                return say(f"I couldn't read that as a statement ({e}). Use names with and, or, not, if...then, implies, iff -- for example “truth table for A and not B”.")
+            return say(rows + f"\nIt is a {kind}.")
+        m = self._LOGIC_VALID.match(text)
+        if m:
+            try:
+                prem = [x for x in re.split(r"\s*;\s*|\s+and\s+(?=if\b)", m.group("p")) if x.strip()]
+                ok, bad = _lg.valid(prem, m.group("c"))
+            except ValueError as e:
+                return say(f"I couldn't read that as an argument ({e}). Name the statements with letters: “is this valid: if A then B; A; so B”.")
+            return say("Valid: whenever all of that holds, the conclusion holds." if ok else "Not valid: with " + ", ".join(f"{k} {'true' if v else 'false'}" for k, v in bad.items()) + " the premises hold and the conclusion fails.")
+        m = self._LOGIC_FORGET.match(text)
+        if m and lg.rules:
+            n = int(m.group("n"))
+            r = lg.rules[n - 1] if 1 <= n <= len(lg.rules) else None
+            if r is None or not lg.forget_rule(n):
+                return say(f"I have {len(lg.rules)} rule{'s' if len(lg.rules) != 1 else ''}; there is no rule {n}.")
+            self.undo.push(f"forgetting rule {n}", lambda r=r: (lg.rules.insert(min(n - 1, len(lg.rules)), r), lg.save()), now)
+            return say(f"Forgot rule {n}: if {' and '.join(_lg.show(p) for p in r['if'])} then {_lg.show(r['then'])}. Say “undo” to bring it back.")
+        if self._LOGIC_WHY.match(text) and self._logic_last is not None and now - self._logic_last[1] <= 300.0:
+            known, _ = lg.derive()
+            return say(" ".join(lg.why(x, known) for x in self._logic_last[0][:3]))
+        if self._LOGIC_RULE.match(text):
+            p = _lg.parse_rule(text)
+            if p is not None:
+                r = lg.add_rule(text)
+                known, conflicts = lg.derive()
+                msg = f"Rule {len(lg.rules)}: if {' and '.join(_lg.show(x) for x in r['if'])} then {_lg.show(r['then'])}."
+                if conflicts:
+                    msg += " " + lg.say_follows().split(". ", 1)[-1]
+                return say(msg)
+            m = self._LOGIC_FACT.match(text)
+            if m:
+                l0 = _lg.lit(re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:assume|suppose)\s+(?:that\s+)?", "", text, flags=re.I))
+                if not any(l0.lstrip("~") in {x.lstrip("~") for x in r['if'] + [r['then']]} for r in lg.rules):
+                    return False                 # "suppose you're right", "assume he is late": ordinary talk; a fact is only kept when a rule is about it
+                l = lg.add_fact(text)
+                if l:
+                    known, conflicts = lg.derive()
+                    new = [x for x, pr in known.items() if pr["how"] == "rule"]
+                    self._logic_last = (new, now) if new else self._logic_last
+                    msg = f"Assuming {_lg.show(l)}."
+                    if new:
+                        msg += " So " + "; ".join(_lg.show(x) for x in new[:4]) + "."
+                    if conflicts:
+                        msg += " But " + lg.say_follows().split("But ", 1)[-1]
+                    return say(msg)
+        route = self._meaning_route(text) if len(text.split()) <= 12 and (lg.rules or lg.facts) else None
+        if (route is not None and route.sure and route.label == "logic_follows") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+follows(?:\s+from\s+(?:what\s+i\s+(?:told|said\s+to)\s+you|that|those|my\s+(?:rules|facts)))?\W*$", text, re.I):
+            known, _ = lg.derive()
+            self._logic_last = ([x for x, pr in known.items() if pr["how"] == "rule"], now)
+            return say(lg.say_follows())
+        return False
 
     def _declined(self):
         from . import proposals
@@ -8002,6 +8084,8 @@ class AmbientRuntime:
             return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._logic_request(ev, now):
+            return True
         if not loose and self._learned_request(ev, now):
             return True
         if not loose and self._kept_request(ev, now):
