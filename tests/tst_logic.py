@@ -67,6 +67,21 @@ def runtime():
     check("a rule is forgotten", "Forgot rule 2" in out[-1] and len(rt.logic.rules) == 1, out[-1])
     used, out = rt.say("undo")
     check("undo brings it back", len(rt.logic.rules) == 2, out[-1] if out else "")
+    print("\n=== G2b. L2: rules proposed from what was learned, kept on a yes ===")
+    st = rt._learn_store()
+    st.items["stack"] = {"summary": "A stack is a data structure that follows last in first out.", "source": "wikipedia", "at": rt.clock()}
+    st.items["pushdown automaton"] = {"summary": "A pushdown automaton needs a stack to recognise context-free languages.", "source": "wikipedia", "at": rt.clock()}
+    n0 = len(rt.logic.rules)
+    for said in ["can you come up with if-then rules out of what you know"]:
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said!r} (unseen) -> a proposal with its source, no model", not used and "From what I've learned: if it is" in out[-1] and "Say yes" in out[-1], f"{took} {out[-1][:100]}")
+    used, out = rt.say("yes")
+    check("a yes keeps it as a rule and offers the next", len(rt.logic.rules) == n0 + 1 and "Kept as rule" in out[-1] and "Next:" in out[-1], out[-1][:120])
+    used, out = rt.say("no")
+    check("a no drops it and it is not proposed again", "dropped" in out[-1].lower() and len(rt.logic.declined) == 1, out[-1])
+    used, out = rt.say("suggest some rules")
+    check("nothing left to propose is said", "can't read any new rule" in out[-1], out[-1][:80])
     print("\n=== G3. Ordinary talk with the same words is left alone ===")
     for said in ["suppose you're right about that", "I assume he is late again", "remember to call my sister", "if it rains I stay home", "what follows the opening credits"]:
         before = (len(rt.logic.rules), len(rt.logic.facts))

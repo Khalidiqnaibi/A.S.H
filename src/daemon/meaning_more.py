@@ -14,6 +14,11 @@ import re
 from typing import Callable, Dict, List, Optional
 
 
+def _pl(text: str) -> Optional[str]:
+    from .player import canon
+    return canon(text)
+
+
 def _fixed(phrase: str) -> Callable[[str], Optional[str]]:
     return lambda text: phrase
 
@@ -101,6 +106,12 @@ SEEDS: Dict[str, List[str]] = {
     "watch_who": ["who made this video", "which channel is this", "who uploaded this", "whose video am I watching", "who is the creator of this clip", "what channel posted this one"],
     "watch_save": ["save this video", "bookmark this one", "keep this video for later", "remember this video for me", "note down this video so I can come back to it", "add this video to my list"],
     "watch_gist": ["summarize this video", "what is this video about", "give me the gist of this clip", "sum up what this lecture covers", "what does this tutorial teach", "tell me what's in this video"],
+    "pl_like": ["give this video a thumbs up", "like this video for me", "hit the like button", "smash that like", "I enjoyed this, thumbs up", "leave a like on this one"],
+    "pl_sub": ["subscribe to this channel", "hit subscribe for me", "follow this channel", "I want to subscribe to him", "press the subscribe button", "sign me up to this creator"],
+    "pl_speed": ["make the video play faster", "speed it up a bit", "slow the video down", "play it a little slower", "go at one and a half speed", "this is too slow, speed up the video"],
+    "pl_cc": ["turn on the subtitles", "show the captions", "switch the captions off", "I can't hear it, put the subtitles on", "hide the subtitles", "enable closed captions on the video"],
+    "pl_seek": ["go back ten seconds", "rewind the video thirty seconds", "skip ahead a minute", "jump forward twenty seconds", "I missed that, go back a bit", "fast forward half a minute", "replay the last few seconds"],
+    "pl_theater": ["switch to theater mode", "make the video wider", "put it in cinema mode", "go to theatre view", "widen the player"],
     "apps_list": ["what apps do I have installed", "which games are on this computer", "list the programs on my pc", "show me my installed applications", "do I have any games installed", "what software is on this machine"],
     "canrun": ["can my pc run cyberpunk", "will elden ring run on this laptop", "is my computer good enough for the new gta", "could this machine handle minecraft", "does my pc meet the requirements for valorant", "can I play starfield on this",
               "would this laptop cope with a big game like doom", "is this machine powerful enough to play red dead", "my computer is old, will it handle the new call of duty", "is my graphics card strong enough for hogwarts legacy", "do I have the specs to run diablo", "think my computer can manage the witcher"],
@@ -119,11 +130,13 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "ctl_number": _fixed("number the screen"), "dictate": _fixed("start dictating"), "watch_what": _fixed("what am I watching"), "watch_who": _fixed("who made this video"),
     "watch_save": _fixed("save this video"), "watch_gist": _fixed("summarize this video"), "apps_list": _apps, "canrun": _canrun, "net_sent": _fixed("what did you send out today"),
     "app_switch": _switch, "learn_web": _learn, "graph_path": _graph,
+    "pl_like": lambda t: "like this video", "pl_sub": lambda t: "subscribe to this channel", "pl_speed": _pl,
+    "pl_cc": lambda t: _pl(t), "pl_seek": lambda t: _pl(t), "pl_theater": lambda t: "theater mode",
 }
 
 # Closing a tab changes what is on the screen; the others look, say, or move the view. Confirmed when the match is not certain.
-EFFECT = {"ctl_closetab", "ctl_newtab", "dictate", "app_switch", "learn_web"}
-SIBLINGS = [{"ctl_scroll_down", "ctl_scroll_up"}, {"ctl_newtab", "ctl_closetab"}, {"watch_what", "watch_who", "watch_save", "watch_gist"}, {"apps_list", "canrun"}, {"app_switch", "ctl_newtab"},
+EFFECT = {"pl_like", "pl_sub", "ctl_closetab", "ctl_newtab", "dictate", "app_switch", "learn_web"}
+SIBLINGS = [{"pl_speed", "pl_seek"}, {"pl_like", "pl_sub"}, {"ctl_scroll_down", "ctl_scroll_up"}, {"ctl_newtab", "ctl_closetab"}, {"watch_what", "watch_who", "watch_save", "watch_gist"}, {"apps_list", "canrun"}, {"app_switch", "ctl_newtab"},
             {"ctl_fullscreen", "ctl_scroll_down"}]
 
 # Ordinary talk about the same things: a request is not a mention.
@@ -131,6 +144,8 @@ _TOPICS = ["page", "tab", "video", "channel", "screen", "game", "app", "laptop",
 _TEMPLATES = ["I scrolled through the {t} for ages last night", "the {t} was so slow yesterday", "my brother loves that {t}", "she told me the {t} crashed again", "we talked about the {t} all evening",
               "I can't believe how good the {t} looked", "he said the {t} was too expensive"]
 NONE: List[str] = ([t.format(t=w) for w in _TOPICS for t in _TEMPLATES] + [
+    "I like this video a lot", "he subscribed to ten channels last year", "the subtitles in that movie were badly translated", "my phone speed is so slow today", "go back to bed it is late", "she skipped ahead in the queue",
+    "that thumbnail looks like a cartoon", "the theater down the road is closing", "I jumped forward in my career quickly",
     "I watched a documentary about space last week", "the guy who made that movie is a genius", "she saves every receipt for her taxes", "I wish I could learn the piano someday",
     "my cousin studies physics in Berlin", "the internet at my cousin's place is so bad", "I sent my mom a postcard yesterday", "the tab at the restaurant was huge",
     "he switched to a new phone last month", "we need to go to the market before it closes", "that game ran really well on his computer", "I downloaded a lot of apps for the trip"])
