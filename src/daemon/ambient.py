@@ -713,6 +713,8 @@ class AmbientRuntime:
         from .logic import Logic
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
+        self._think = None
+        self._ideas = None
         self.lexicon = None                      # how to say words (lexicon.py), made on first use; the voice reads meta["spoken"]
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
@@ -4243,6 +4245,60 @@ class AmbientRuntime:
         if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):
             return say(study.glossary(st))
         return False
+
+    def _thinking_request(self, ev, now: float) -> bool:
+        """Thinking out loud (thinking.py): 'let me think out loud' starts it; until it ends ASH keeps what is said and answers nothing; 'summarise that' gives three points and the open questions,
+        'note that as an idea' keeps the last stretch, 'I'm done thinking' ends it. A line that starts with ASH's name is still a request to ASH."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or (getattr(ev, "meta", None) or {}).get("read_as"):
+            return False                                      # (a line read loosely was already seen as said: "ash, what time is it" is not kept after its name was cleaned off)
+        from . import thinking
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+        if getattr(self, "_think", None) is None:
+            self._think = thinking.Session()
+            base = getattr(self.cfg, "corpus_path", None)
+            self._ideas = thinking.Ideas(os.path.join(os.path.dirname(base), "ideas.json") if base else None)
+        th = self._think
+        if th.timed_out(now):
+            th.stop()
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        named = bool(re.match(r"^\W*(?:hey\s+)?ash\b", text, re.I))
+        route = self._meaning_route(text) if (len(text.split()) <= 12 and (th.active or self._meant_for_ash(ev))) else None
+        lab = route.label if (route is not None and route.sure) else None
+        if lab is None and th.active and len(text.split()) <= 10:
+            nf = self._nearest_feature(text)                  # a way of ending nobody wrote down: near enough is enough, being stuck listening is worse than ending early
+            if nf.get("near") == "think_end" and float(nf.get("near_score", 0)) >= 0.42:
+                lab = "think_end"
+        if lab == "think_start" and not th.active:
+            th.start(now)
+            return say("Okay, I'm listening and keeping quiet. Say “summarise that” when you want the points, “I'm done thinking” to stop.")
+        if not th.active:
+            return False
+        if lab == "think_end":
+            n = th.stop()
+            return say(f"Okay. I kept {n} line{'s' if n != 1 else ''} while you thought, and I'll leave it there.")
+        if lab == "think_summary":
+            pts = thinking.points(th.lines, 3)
+            if not pts:
+                return say("You haven't said enough yet for me to pull points out.")
+            qs = thinking.open_questions(th.lines)
+            self._last_why = {"kind": "answered"}
+            return say("The main points: " + " / ".join(pts) + (" Still open: " + " / ".join(qs) if qs else ""))
+        if lab == "think_note":
+            tail = " ".join(th.lines[-6:])
+            k = self._ideas.add(tail, now)
+            return say(f"Noted as idea {k}.")
+        if named:
+            return False                                      # "ash, open chrome" is a request even in the middle of a thought
+        th.hear(text, now)
+        self.stats["thinking_kept"] = self.stats.get("thinking_kept", 0) + 1
+        if len(th.lines) % 12 == 0:
+            return say("Still listening -- say “I'm done thinking” when you want me back.")
+        return True                                           # kept, nothing said back
 
     def _lexicon_request(self, ev, now: float) -> bool:
         """'Say Iqnaibi as ick-nay-bee' keeps a respelling that every spoken line uses from now on; 'which words have you learned to pronounce' lists them; 'forget how to pronounce X' drops one (lexicon.py)."""
@@ -8295,6 +8351,8 @@ class AmbientRuntime:
         ctl = getattr(self, "control", None)
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
             return True
+        if self._thinking_request(ev, now):
+            return True                          # thinking out loud: kept, not answered (thinking.py)
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
