@@ -23,6 +23,8 @@ def p1_unit():
     for t, k in (("what am I watching", "what"), ("what's playing", "what"), ("what is this video", "what"), ("who made this", "who"), ("who is this channel", "who"), ("what channel is this", "who"),
                  ("save this video", "save"), ("bookmark this", "save"), ("summarize this video", "gist"), ("what's this video about", "gist")):
         check(f"{t!r} -> {k}", w.parse(t) == k, str(w.parse(t)))
+    for t in ("remember that", "remember this", "note that", "keep that"):
+        check(f"a bare pronoun is NOT 'save this video' (30 Nov: 'Remember that.' saved the video title instead of what was just said): {t!r}", w.parse(t) is None, str(w.parse(t)))
     for t in ("what time is it", "who is Linda", "save the file", "what is this", "who made you"):
         check(f"not: {t!r}", w.parse(t) is None, str(w.parse(t)))
     check("the title is cleaned of the site and the browser", w.clean_title("(2) Lecture 5 - NoSQL - YouTube - Opera") == "Lecture 5 - NoSQL")

@@ -23,7 +23,7 @@ _WHAT = re.compile(_LEAD + r"(?:what(?:'s|\s+is)\s+(?:playing|on)(?:\s+(?:right\
                    r"what\s+(?:video|movie|show|episode)\s+is\s+(?:this|that)|what\s+(?:am\s+i|are\s+we)\s+(?:watching|looking\s+at)(?:\s+(?:right\s+)?now)?)\W*$", re.I)
 _WHO = re.compile(_LEAD + r"(?:who\s+(?:made|posted|uploaded|wrote|is\s+(?:the\s+)?(?:creator|author))\s+(?:this|that|it)(?:\s+(?:video|clip|channel))?|who(?:'s|\s+is)\s+(?:this|that|the)\s+(?:channel|creator|youtuber|uploader)|"
                   r"what\s+(?:channel|creator)\s+(?:is\s+(?:this|that)|made\s+(?:this|that))|whose\s+(?:video|channel)\s+is\s+(?:this|that))\W*$", re.I)
-_SAVE = re.compile(_LEAD + r"(?:save|bookmark|keep|remember|note)\s+(?:this|that)(?:\s+(?:video|page|link|tab|one|site))?\W*$", re.I)
+_SAVE = re.compile(_LEAD + r"(?:(?:save|bookmark)\s+(?:this|that)(?:\s+(?:video|page|link|tab|one|site))?|(?:keep|remember|note(?:\s+down)?)\s+(?:this|that)\s+(?:video|page|link|tab|site|clip))\W*$", re.I)
 _GIST = re.compile(_LEAD + r"(?:summari[sz]e|sum\s+up|give\s+me\s+the\s+gist\s+of)\s+(?:this|that)\s+(?:video|clip|tutorial|lecture)\W*$|"
                    + _LEAD + r"what(?:'s|\s+is)\s+(?:this|that)\s+(?:video|clip|tutorial|lecture)\s+about\W*$", re.I)
 
