@@ -3944,6 +3944,46 @@ class AmbientRuntime:
         ack = self.jobs.start("learning " + problem[:40], work, done, ack="Looking that up -- I'll tell you what I find.")
         return say(ack) if ack else True
 
+    def _proposals_request(self, ev, now: float) -> bool:
+        """'What have you not understood' -- the lines the model had to answer that are nearest a feature, offered one at a time (proposals.py); a yes teaches the wording, a no is kept. Nothing is run."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import proposals, yesno, meaning
+        text = str(getattr(ev, "text", "") or "").strip()
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        pend = getattr(self, "_proposal_pending", None)
+        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._proposal_pending = None
+            if now - pend[2] > 300.0:
+                return False
+            if yesno.is_no(text):
+                self._declined().add(pend[0])
+                return say("Okay, I won't ask about that one again.")
+            self._teach_meaning(pend[0], pend[1])
+            self.corpus.expect(pend[0], pend[1])
+            self.stats["proposal_taught"] = self.stats.get("proposal_taught", 0) + 1
+            return say(f"Learned: “{pend[0][:60]}” is now understood without the model.")
+        if not self._meant_for_ash(ev) or not proposals.asks(text):
+            return False
+        cs = proposals.candidates(self.corpus.rows(), self._nearest_feature, self._declined())
+        if not cs:
+            return say("Nothing I had to ask the model lately looks like something I should already understand.")
+        c = cs[0]
+        phrase = meaning.BUILD[c["label"]](c["text"]) if c["label"] in meaning.BUILD else None
+        phrase = phrase or c["label"].replace("_", " ")
+        self._proposal_pending = (c["text"], c["label"], now)
+        return say(proposals.question(c, phrase) + (f" ({len(cs) - 1} more after this.)" if len(cs) > 1 else ""))
+
+    def _declined(self):
+        from . import proposals
+        if getattr(self, "_declined_store", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self._declined_store = proposals.Declined(os.path.join(os.path.dirname(base), "proposals_declined.json") if base else None)
+        return self._declined_store
+
     def _hygiene_request(self, ev, now: float) -> bool:
         """'Check my memory' -- a read-only report of what is wrong in it; 'clean up my memory' -- says what it will do, and on a yes backs both files up and does it (hygiene.py)."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -7921,6 +7961,8 @@ class AmbientRuntime:
         if self._dial_request(ev, now):
             return True
         if self._pipeline_request(ev, now):
+            return True
+        if self._proposals_request(ev, now):
             return True
         if self._hygiene_request(ev, now):
             return True
