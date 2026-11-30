@@ -4023,6 +4023,11 @@ class AmbientRuntime:
         from . import learnweb as _lw
         if _lw.asks_status(text):
             return False                                   # "what did you learn" is learnweb's own short answer
+        from . import intents as _it
+        _ch = self.chooser("intents", _it.seeds(), accept=0.6, margin=0.04)
+        _v = _ch.classify(text) if _ch is not None else None
+        if _v is not None and _v.label in ("tidy", "forget", "compare"):
+            return False                                   # "clean up what you learned", "forget linux pipes": the kept-lessons handler's, not a request for the list
         route = self._meaning_route(text) if len(text.split()) <= 12 else None
         if not (route is not None and route.sure and route.label == "learned_list") and not learned.asks(text):
             return False
@@ -4173,9 +4178,9 @@ class AmbientRuntime:
         st = self._learn_store()
         pend = getattr(self, "_study_quiz", None)
 
-        def ask() -> bool:
+        def ask(only_due: bool = False) -> bool:
             for _ in range(6):
-                name = study.pick(st, now)
+                name = study.pick(st, now, only_due)
                 q = study.make_question(name, str(st.items[name].get("summary", ""))) if name else None
                 if q is not None:
                     self._study_quiz = {"q": q, "at": now}
@@ -4185,6 +4190,8 @@ class AmbientRuntime:
                 else:
                     break
             self._study_quiz = None
+            if only_due:
+                return say("Nothing is due for review right now.")
             return say("I haven't learned enough yet to quiz you. Try “learn how a stack works” first.")
         if pend is not None and now - pend["at"] <= 180.0:
             if study.ends(text):
@@ -4202,6 +4209,13 @@ class AmbientRuntime:
             self._study_quiz = None
             return say(("Here it is: " if verdict == "skip" else "Not quite -- ") + pend["q"]["answer"] + " Say “quiz me” for another.")
         route = self._meaning_route(text) if len(text.split()) <= 14 else None
+        if (route is not None and route.sure and route.label == "review") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)\s+due\s+for\s+review|review\s+(?:what(?:'s|\s+is)\s+due|my\s+lessons))\W*$", text, re.I):
+            dues = study.due(st, now)
+            if not dues:
+                return say("Nothing is due for review right now. Each lesson comes back a day, three days, a week, two weeks and a month after you got it right.")
+            if re.search(r"\b(?:what|which)\b", text, re.I) and not re.search(r"review\s+(?:what|my)", text, re.I):
+                return say(f"{len(dues)} due for review: " + ", ".join(dues[:6]) + ". Say “review what's due” to go through them.")
+            return ask(True)
         pt = study.prereq_topic(text)
         if pt is not None and ((route is not None and route.sure and route.label == "prereq") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+should\s+i\s+learn\s+before\b", text, re.I)):
             from . import learnweb as _lw2
@@ -4223,6 +4237,41 @@ class AmbientRuntime:
         if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):
             return say(study.glossary(st))
         return False
+
+    def _wish_request(self, ev, now: float) -> bool:
+        """'I want you to be able to read my mail aloud' is kept as a request (wishes.py); if a feature of mine already does it, I say which. 'What have I asked you to add' lists them; 'forget wish 2'."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import wishes
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        if getattr(self, "wishes", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.wishes = wishes.Wishes(os.path.join(os.path.dirname(base), "wishes.json") if base else None, clock=lambda: self.clock())
+        n = wishes.forget_n(text)
+        if n is not None:
+            it = self.wishes.remove(n)
+            return say(f"Dropped wish {n}: {it['text']}." if it else f"There's no wish {n}. Say “what have I asked you to add”.")
+        route = self._meaning_route(text) if len(text.split()) <= 16 else None
+        if wishes.asks_list(text) or (route is not None and route.sure and route.label == "wish_list"):
+            return say(self.wishes.say_list())
+        w = wishes.capture(text)
+        if w is None and route is not None and route.sure and route.label == "wish":
+            m = re.search(r"(?:be\s+able\s+to|if\s+you\s+could|you\s+could|would\s+you\s+(?:ever\s+)?(?:learn|add)\s+(?:to|a\s+way\s+to))\s+(.{4,160})$", text, re.I)
+            w = re.sub(r"\s+", " ", m.group(1)).strip(" .!?") if m else None
+        if not w:
+            return False
+        have = self._meaning_route(w)
+        if have is not None and have.sure and have.label not in ("wish", "wish_list"):
+            return say(f"I can already do that -- say “{have.phrase}”.")
+        it = self.wishes.add(w)
+        i = self.wishes.items.index(it) + 1
+        return say(f"Noted as request {i}: {w}." + (f" (You've asked {it['n']} times.)" if it.get("n", 1) > 1 else "") + " Say “what have I asked you to add” to see them all.")
 
     def _declined(self):
         from . import proposals
@@ -8182,6 +8231,8 @@ class AmbientRuntime:
             return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._wish_request(ev, now):
+            return True
         if not loose and self._study_request(ev, now):
             return True
         if not loose and self._logic_request(ev, now):

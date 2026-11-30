@@ -36,9 +36,12 @@ def first_sentence(summary: str) -> str:
     return m.group(1) if m else s[:200]
 
 
-def pick(store, now: float) -> Optional[str]:
+def pick(store, now: float, only_due: bool = False) -> Optional[str]:
     best, best_key = None, None
+    dues = set(due(store, now)) if only_due else None
     for name, v in store.items.items():
+        if dues is not None and name not in dues:
+            continue
         if len(first_sentence(str(v.get("summary", ""))).split()) < 5:
             continue
         q = v.get("quiz") or {}
@@ -46,6 +49,25 @@ def pick(store, now: float) -> Optional[str]:
         if best_key is None or key < best_key:
             best, best_key = name, key
     return best
+
+
+INTERVALS_DAYS = (1, 3, 7, 14, 30)
+
+
+def due(store, now: float) -> List[str]:
+    """S6, spaced review: the lessons whose turn has come -- a lesson never asked is due a day after it was learned; each right answer in a row pushes the next one further out (1, 3, 7, 14, 30 days);
+    a wrong one brings it back to the next day. Most overdue first."""
+    out = []
+    for name, v in store.items.items():
+        if len(first_sentence(str(v.get("summary", ""))).split()) < 5:
+            continue
+        q = v.get("quiz") or {}
+        streak = int(q.get("streak", 0))
+        since = float(q.get("at", 0)) or float(v.get("at", 0) or 0)
+        gap = INTERVALS_DAYS[min(streak, len(INTERVALS_DAYS) - 1)] * 86400.0
+        if since and now - since >= gap:
+            out.append((now - since - gap, name))
+    return [n for _, n in sorted(out, reverse=True)]
 
 
 def make_question(name: str, summary: str) -> Optional[Dict[str, Any]]:
@@ -87,6 +109,7 @@ def record(store, name: str, verdict: str, now: float) -> None:
         return
     q = dict(v.get("quiz") or {"right": 0, "wrong": 0})
     q["right" if verdict == "right" else "wrong"] = int(q.get("right" if verdict == "right" else "wrong", 0)) + 1
+    q["streak"] = int(q.get("streak", 0)) + 1 if verdict == "right" else 0
     q["at"] = now
     v["quiz"] = q
     store.save()
