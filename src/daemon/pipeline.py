@@ -67,7 +67,7 @@ _BACKGROUND = re.compile(r"\s*(?:,\s*)?(?:in\s+the\s+background|in\s+background|
 _LEAD = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|um+)[,\s]+)*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?", re.I)
 
 
-_LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial)\W*$", re.I)
+_LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial)(?:\s+(?:everything|all|whatever|anything|what)(?:\s+(?:it\s+has(?:\s+to\s+offer)?|you\s+can|there\s+is|i\s+should\s+know|it\s+teaches))?)?\W*$", re.I)
 
 
 def learn_this(text: str) -> Optional[str]:
