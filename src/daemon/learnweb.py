@@ -626,6 +626,16 @@ def gist_line(concept: str, summary: str, source: str, full: bool = False) -> st
     return f"{concept} -- {cut} ({_SRC_WORDS.get(source, source)})"
 
 
+def confident(concept: str, summary: str, source: str) -> bool:
+    """Is this lesson something to keep and say once, or something to flag? High: your own history, the offline pack, or a web snippet that is long enough and says the concept's own words near its start.
+    Low: a short snippet, or one that does not name the concept up front (a generic search result). The flag changes the words, not the keeping: a 'no' drops either."""
+    if source in ("your own history", "my offline knowledge pack"):
+        return True
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", (concept or "").lower())]
+    head = (summary or "").lower()[:140]
+    return len(summary or "") >= 70 and bool(words) and sum(1 for w in words if w in head) >= max(1, len(words) // 2 + len(words) % 2)
+
+
 def say(out: Dict[str, Any], tell: bool = False) -> str:
     """What was learned, SHOWN (each item's gist and source), then asked about. `tell`: the person asked to be told what was learned in the same breath -- the whole of it, and no question."""
     if not out["concepts"]:
@@ -641,7 +651,12 @@ def say(out: Dict[str, Any], tell: bool = False) -> str:
         if out.get("rejected"):
             rest.append("what the web gave for " + ", ".join(out["rejected"]) + " was not about it, so I didn't keep it")
         tail = (" " + "; ".join(rest).capitalize() + ".") if rest else ""
-        return ("Here's what I learned: " if tell else "I learned: ") + shown + "." + tail + ("" if tell else " Is that right? Say “no” to drop it.")
+        unsure = [c for c, (sm, src) in gists.items() if not confident(c, sm, src)]
+        if tell:
+            return "Here's what I learned: " + shown + "." + tail + (f" (I'm not sure about {', '.join(unsure)} -- it was a short or loose match.)" if unsure else "")
+        if unsure:
+            return "I learned: " + shown + "." + tail + f" I'm not sure about {', '.join(unsure)} -- it was a short or loose match. Is that right? Say “no” to drop it."
+        return "Kept: " + shown + "." + tail + " Say “no” to drop it."
     bits = []
     if out["from_history"]:
         bits.append("from what you've done yourself: " + ", ".join(out["from_history"]))

@@ -101,7 +101,7 @@ class Live:
             r = self._ctl("say " + text, timeout)
         except Exception as e:
             return {"ok": False, "error": type(e).__name__, "text": ""}
-        ack = re.compile(r"^(?:Looking that up|Reading it|Checking myself|One sec|Give me a second|On it|Working on it|Let me see|Hmm, let me chew|Beep boop)")
+        ack = re.compile(r"^(?:I don't know .{2,60} yet -- looking it up|Looking that up|Reading it|Checking myself|One sec|Give me a second|On it|Working on it|Let me see|Hmm, let me chew|Beep boop)")
         t0, got = time.time(), []
         while time.time() - t0 < settle:
             got = self.answers()[n0:]
@@ -176,6 +176,13 @@ CASES = [
     ("chek my memory", lambda t: "looks clean" in t or "episodes" in t or "memory" in t.lower(), False),
     ("claen up my memory", lambda t: "clean" in t.lower() or "Go ahead" in t, False),
     ("how to tecah you a new conecpt", lambda t: "from Google" in t, False),
+    # 30 Nov: the session that went wrong, as lines -- by meaning, never the model
+    ("Stop, stop, stop, stop.", lambda t: "plan" not in t.lower() and "Go ahead" not in t, True),
+    ("how is Omar connected to me", lambda t: "don't have" in t or "Omar" in t, False),
+    ("have you sent anything online since this morning", lambda t: "sent" in t.lower() or "Nothing" in t or "request" in t.lower(), False),
+    ("what apps do I have installed", lambda t: True, True),
+    # the knowing gate: an unknown concept is learned (online) before the answer -- the model may answer after, with the lesson in hand
+    ("what is a stellarator", lambda t: len(t) > 25 and "I don't know" not in t[:30], True),
 ]
 
 

@@ -78,7 +78,7 @@ def k3_runtime():
     n = len(rt.ash.calls)
     h.say("What is a push down automaton?", source="console")
     said = " | ".join(h.out[-4:])
-    check("it showed what it learned (gist and source) (the acknowledgement 'I don't know X yet -- looking it up first.' is spoken when the job runs beside the loop; the sync test rig has none)", "I learned: push down automaton -- A pushdown automaton is a type of automaton" in said and "(the web)" in said, said)
+    check("it showed what it learned (gist and source) (the acknowledgement 'I don't know X yet -- looking it up first.' is spoken when the job runs beside the loop; the sync test rig has none)", "Kept: push down automaton -- A pushdown automaton is a type of automaton" in said and "(the web)" in said, said)
     check("the concept was fetched once", asked == ["push down automaton"], str(asked))
     check("then the question was asked again, with the concept held (the learned note is in what the model is told; or a rule answers from the store)", len(rt.ash.calls) > n or any("pushdown automaton" in o for o in h.out[-2:]), f"{len(rt.ash.calls) - n} {h.out[-2:]}")
     m = len(rt.ash.calls)
@@ -107,10 +107,10 @@ def k4_async_ack():
     h.say("What is a quantum annealer?", source="console")
     check("the first thing said is the acknowledgement", h.out[-1] == "I don't know quantum annealer yet -- looking it up first.", str(h.out[-2:]))
     for _ in range(80):
-        if any(o.startswith("I learned: quantum annealer") for o in h.out):
+        if any(o.startswith("Kept: quantum annealer") for o in h.out):
             break
         time.sleep(0.05)
-    check("and then what was learned, said when it is ready", any(o.startswith("I learned: quantum annealer -- A quantum annealer is a machine") for o in h.out), str(h.out[-3:]))
+    check("and then what was learned, said when it is ready", any(o.startswith("Kept: quantum annealer -- A quantum annealer is a machine") for o in h.out), str(h.out[-3:]))
 
 
 if __name__ == "__main__":

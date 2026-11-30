@@ -96,7 +96,10 @@ def main():
     print("\n=== L3c. What was learned is SHOWN, and 'tell me what you learned' is said in the same breath (30 Nov) ===")
     gs = {"logic gates": ("A logic gate is a device that performs a Boolean function. It takes one or more binary inputs and produces one output. Gates are built from transistors.", "google")}
     one = {"concepts": ["logic gates"], "saved": ["logic gates"], "from_web": ["logic gates"], "from_history": [], "queued": [], "empty": [], "rejected": [], "gists": gs}
-    check("the confirmation shows the first sentence and where it came from, and asks", lw.say(one) == "I learned: logic gates -- A logic gate is a device that performs a Boolean function. (the web). Is that right? Say “no” to drop it.", lw.say(one))
+    check("the confirmation shows the first sentence and where it came from, and asks", lw.say(one) == "Kept: logic gates -- A logic gate is a device that performs a Boolean function. (the web). Say “no” to drop it.", lw.say(one))
+    loose = dict(one, gists={"logic gates": ("a thing", "google")})
+    check("a short or loose match is FLAGGED (not sure) and asked about, while a good one is kept and said once", lw.say(loose).startswith("I learned: logic gates -- a thing (the web).") and "I'm not sure about logic gates" in lw.say(loose) and "Is that right?" in lw.say(loose)
+          and lw.confident("logic gates", gs["logic gates"][0], "google") and lw.confident("x", "y", "my offline knowledge pack") and not lw.confident("logic gates", "Search the world's information, including webpages, images, videos and more. Google has many special features.", "google"), lw.say(loose))
     told = lw.say(one, tell=True)
     check("told: all of it, no question", told.startswith("Here's what I learned: logic gates -- A logic gate is a device") and "built from transistors" in told and "Is that right" not in told, told)
     for said, want in (("logic gates and tell me what you learned", ("logic gates", True)), ("logic gates, then tell me about it", ("logic gates", True)), ("push down automata and explain it to me", ("push down automata", True)),
