@@ -4273,6 +4273,32 @@ class AmbientRuntime:
         i = self.wishes.items.index(it) + 1
         return say(f"Noted as request {i}: {w}." + (f" (You've asked {it['n']} times.)" if it.get("n", 1) > 1 else "") + " Say “what have I asked you to add” to see them all.")
 
+    def _constraints_request(self, ev, now: float) -> bool:
+        """'What are your rules' lists my own hard rules; 'would it break a rule if you sent that for me' checks an action against them; 'what would that break if I asked you to X' adds the tests that share its
+        words (constraints.py). Reached by meaning; the action is whatever follows the frame."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text.split()) > 30:
+            return False
+        route = self._meaning_route(text)
+        if route is None or not route.sure or route.label not in ("my_rules", "would_break", "rule_check"):
+            return False
+        from . import constraints
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        self._last_why = {"kind": "self", "about": "my rules"}
+        if route.label == "my_rules":
+            return say(constraints.say_rules())
+        action = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:would|will|does|do|is|are|can|could)\s+(?:it|that|this)\s+(?:break|touch|go\s+against|violate|conflict\s+with)\s+(?:any\s+(?:of\s+)?)?(?:your|my|the)\s+rules?\s+(?:if|when|for\s+you\s+to|to)?\s*", "", text, flags=re.I)
+        action = re.sub(r"^(?:what\s+would\s+(?:that|it)\s+break\s+(?:if|when)\s+)", "", action, flags=re.I)
+        if route.label == "would_break":
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            return say(constraints.say_break(action, root))
+        return say(constraints.say_check(action))
+
     def _declined(self):
         from . import proposals
         if getattr(self, "_declined_store", None) is None:
@@ -8231,6 +8257,8 @@ class AmbientRuntime:
             return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._constraints_request(ev, now):
+            return True
         if not loose and self._wish_request(ev, now):
             return True
         if not loose and self._study_request(ev, now):
