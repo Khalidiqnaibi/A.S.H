@@ -714,6 +714,8 @@ class AmbientRuntime:
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
         self._think = None
+        from .fragments import Joiner
+        self._frag = Joiner(3.0)
         self._recommend_pending = None
         self.maker = None                        # the maker profile and the parts on hand (maker.py), made on first use
         self._ideas = None
@@ -1557,6 +1559,8 @@ class AmbientRuntime:
 
         # 2. Process.
         events = self._drain()
+        if getattr(self, "_frag", None) is not None:
+            events = self._frag.feed(events, now, lambda e: str(getattr(e, "source", "") or "").lower() == "mic" and not (getattr(e, "meta", None) or {}).get("guest"))      # a thought said in two breaths is one line (fragments.py)
         responded_before = self.stats["responded"]
         for i, ev in enumerate(events):
             self._rest = events[i + 1:]
@@ -4418,7 +4422,7 @@ class AmbientRuntime:
                 return say(warn)
             return False                                       # nothing against it: an ordinary question, the other handlers go on
         route = self._meaning_route(text) if len(text.split()) <= 14 else None
-        if route is not None and route.sure and route.label == "maker_builds":
+        if route is not None and route.sure and route.label == "maker_builds" and re.search(r"\b(?:build|make|project|parts?|components?|box|salvaged|spare|electronics|gadget|circuit|prototype)\b", str((getattr(ev, "meta", None) or {}).get("heard_as") or text), re.I):
             return say(mk.say_builds())
         return False
 
