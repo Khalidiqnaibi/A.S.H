@@ -212,6 +212,9 @@ def _fmt_tool_output(out: Any) -> str:
     return str(out)
 
 
+_ABOUT_ACTIVITY = re.compile(r"\b(?:what\s+(?:am|was|have|had|did)\s+i\b|what(?:'s|\s+is)\s+(?:on\s+)?(?:my|the)\s+screen|working\s+on|watching|reading|looking\s+at|doing\b|screen|window|tab|just\s+now|recently|earlier|today|this\s+(?:morning|afternoon|evening)|last\s+(?:night|hour|time)|where\s+did\s+i|how\s+long|been\s+(?:up\s+to|doing|working))\b", re.I)
+
+
 class Brain:
     """Full cognitive runtime. `ASH` owns one of these."""
 
@@ -343,6 +346,10 @@ class Brain:
     # ==================================================================
     def think(self, query: str, image: Any = None,
               importance: float = 0.5, context: str = "") -> BrainResponse:
+        # 30 Nov: with the recent activity in every prompt, "Give me an example", "What?" and "Like." were each answered "You've been exploring some interesting YouTube videos ..."
+        # (six times). It goes in only when the question is about what the person is doing, or the screen, or the recent past.
+        if context and not _ABOUT_ACTIVITY.search(query or ""):
+            context = ""
         # `context` (recent ambient activity) is for the narrator only.
         # Routing, the reflex cache, memory and the concept graph all see
         # `query` alone -- window titles and timestamps mixed into the text
