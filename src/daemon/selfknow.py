@@ -97,7 +97,9 @@ def answer(topic: str, f: Dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------------------------------- claims
-_SEE_CLAIM = re.compile(r"\bI\s+(?:can\s+see|see|am\s+seeing|'m\s+seeing|can\s+tell\s+from\s+(?:the|your)\s+(?:camera|screen))\s+(?:you|your\s+(?:face|screen|desk|room|hands)|that\s+you|the\s+(?:screen|room))\b|"
+_SEE_CLAIM = re.compile(r"\bI\s+(?:can\s+see|am\s+seeing|'m\s+seeing|can\s+tell\s+from\s+(?:the|your)\s+(?:camera|screen))\s+(?:you(?![’']|\s+(?:are|have|had|were|want|mean|said|think|feel|need|know|seem)\b)|your\s+(?:face|screen|desk|room|hands)|that\s+you|the\s+(?:screen|room))\b|"
+                        # a bare "I see you ..." is usually "I understand" (30 Nov: "I see you've been ..." was replaced by 'I can't see you right now -- the camera is off'): only when what follows is not a clause
+                        r"\bI\s+see\s+(?:you(?![’']|\s+(?:are|have|had|were|want|mean|said|think|feel|need|can|could|will|would|do|did|just|really|might|may|must|should|know|like|seem)\b)|your\s+(?:face|screen|desk|room|hands))\b|"
                         r"\bI'?m\s+(?:looking|watching)\s+(?:at\s+)?(?:you|your\s+(?:screen|face))\b|\bthrough\s+(?:the|your)\s+camera\b", re.I)
 _HEAR_CLAIM = re.compile(r"\bI\s+(?:can\s+hear|heard|am\s+hearing|'m\s+hearing)\s+(?:you|your\s+voice|that|the\s+music|someone)\b", re.I)
 

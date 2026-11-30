@@ -27,6 +27,9 @@ def main():
     print("\n=== S3. Claims that are not so ===")
     check("'I can see you look tired' with the camera off is replaced", sk.ungrounded("I can see you look tired today.", F) and "can't see you" in sk.ungrounded("I can see you look tired today.", F), str(sk.ungrounded("I can see you look tired today.", F)))
     check("with the camera on it stands", sk.ungrounded("I can see you look tired today.", dict(F, camera=True)) is None)
+    for ok in ("I see you've been exploring some interesting YouTube videos.", "I see you're frustrated.", "I can see you're working hard on this.", "I see you want to learn logic.", "I see that you like logic."):
+        check(f"a bare 'I see you ...' that means 'I understand' is not a claim to have looked (30 Nov: it was replaced by 'I can't see you right now'): {ok!r}", sk.ungrounded(ok, F) is None, str(sk.ungrounded(ok, F)))
+    check("a real claim still is: 'I see you at your desk'", sk.ungrounded("I see you at your desk.", F) is not None)
     check("'I heard you' with the microphone muted is replaced", sk.ungrounded("I heard you say that.", dict(F, muted=True)) is not None)
     check("an ordinary sentence is left alone", sk.ungrounded("The match starts at eight and I see why you like it.", F) is None)
     check("'I've opened Chrome' with nothing run is replaced", "nothing ran" in (sk.ungrounded("Sure, I've opened Chrome for you.", F) or ""), str(sk.ungrounded("Sure, I've opened Chrome for you.", F)))
