@@ -93,7 +93,21 @@ def d3_loose_and_near():
     check("and so does the file", "whats hogging the ram" in text and "closest to memory (0.41)" in text, text)
 
 
+def d4_coverage():
+    print(chr(10) + "=== D4. Coverage of the real lines ===")
+    d = tempfile.mkdtemp()
+    c = os.path.join(d, "corpus.jsonl")
+    check("no corpus: nothing said", digest.coverage(c) is None and digest.coverage(None) is None)
+    with open(c, "w", encoding="utf-8") as fh:
+        for via in ("rule", "rule", "rule", "model", "junk"):
+            fh.write(json.dumps({"text": "x", "via": via}) + chr(10))
+        fh.write("not json" + chr(10))
+    got = digest.coverage(c)
+    check("3 of 4 answered by a rule = 75%, unknown rows ignored", got == {"lines": 4, "rule": 3, "model": 1, "pct": 75}, str(got))
+
+
 if __name__ == "__main__":
+    d4_coverage()
     d1_summary()
     d2_say()
     d3_loose_and_near()
