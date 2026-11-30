@@ -187,8 +187,64 @@ def c6_numbers():
     check("one match is clicked straight away", c.hear("click join") == "Clicked join." and ex.log[-1] == ("click", "click", (1000, 500)))
 
 
+def c7_address_bar():
+    print("\n=== C7. The address read off the address bar ===")
+    t = [1000.0]
+    clip = {"v": "something I had copied"}
+    keys = []
+
+    class ExA(Ex):
+        def keys(self, combo):
+            keys.append(tuple(combo))
+            if tuple(combo) == ("ctrl", "c"):
+                clip["v"] = "https://www.youtube.com/watch?v=abcdefghijk&t=5"
+            return True
+        address_bar = control.ControlExecutor.address_bar
+    ex = ExA()
+    c = control.Control(control.ControlConfig(), ex, clock=lambda: t[0])
+    url = ex.address_bar(lambda: clip["v"], lambda v: clip.update(v=v) or True, settle=0.0)
+    check("focus the bar, copy, Escape, read -- and the address comes back", url == "https://www.youtube.com/watch?v=abcdefghijk&t=5" and keys == [("ctrl", "l"), ("ctrl", "c"), ("esc",)], f"{url} {keys}")
+    check("what was on the clipboard is put back", clip["v"] == "something I had copied", clip["v"])
+    clip["v"] = "x"
+    keys.clear()
+
+    class ExB(ExA):
+        def keys(self, combo):
+            keys.append(tuple(combo))
+            if tuple(combo) == ("ctrl", "c"):
+                clip["v"] = "not an address"
+            return True
+    exb = ExB()
+    check("a copy that is not an address is nothing", exb.address_bar(lambda: clip["v"], lambda v: clip.update(v=v) or True, settle=0.0) == "")
+    import tst_effects as te
+    h = te.rig(media=True)
+    rt = getattr(h, "rt", h)
+    clip2 = {"v": "keep me"}
+
+    class Cb:
+        read = staticmethod(lambda: clip2["v"])
+        write = staticmethod(lambda v: clip2.update(v=v) or True)
+
+    class ExC(Ex):
+        def keys(self, combo):
+            if tuple(combo) == ("ctrl", "c"):
+                clip2["v"] = "https://www.youtube.com/watch?v=abcdefghijk"
+            return True
+
+        def address_bar(self, r, w, settle=0.25):
+            return control.ControlExecutor.address_bar(self, r, w, settle=0.0)
+    rt.control.ex = ExC()
+    rt.clipboard = Cb()
+    rt._front_title = lambda: "Lecture 5 - YouTube - Opera"
+    check("on the runtime: no address from the sensor, so the bar is read (video page, once a minute)", rt._front_url() == "https://www.youtube.com/watch?v=abcdefghijk" and clip2["v"] == "keep me", f"{rt._front_url()} {clip2}")
+    rt._front_title = lambda: "Report - Word"
+    rt._bar_memo = None
+    check("a page that is not a video or show: the bar is not touched", rt._front_url() == "")
+
+
 if __name__ == "__main__":
     c6_numbers()
+    c7_address_bar()
     c1_parse()
     c2_do()
     c3_limits()

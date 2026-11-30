@@ -4037,8 +4037,7 @@ class AmbientRuntime:
                 return bool(cb is not None and cb.copy(text))
 
             def _front_url(self):
-                bt = me.periphery.sensors.get("browser_tabs") if getattr(me, "periphery", None) is not None else None
-                return str(getattr(bt, "front_url", "") or "")
+                return me._front_url()                    # the tabs extension's address, else the address bar's (control.address_bar)
 
             def read_screen(self):
                 """The text of the window in front, by the screen reader that already answers "what do you see" -- nothing from a private or blocked window."""
@@ -4953,9 +4952,35 @@ class AmbientRuntime:
         """The address of the tab in front, when the browser-tabs sensor has one ('' otherwise)."""
         try:
             bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
-            return str(getattr(bt, "front_url", "") or "")
+            url = str(getattr(bt, "front_url", "") or "")
         except Exception:
+            url = ""
+        return url or self._address_bar_url()
+
+    def _address_bar_url(self) -> str:
+        """The address read off the browser's own address bar (control.address_bar) when the tabs extension gave none -- only for a video or streaming page, only when asked, never in a
+        blocked window or with privacy on, and remembered for the same title for a minute."""
+        title = self._front_title()
+        c = getattr(self, "control", None)
+        cb = getattr(self, "clipboard", None)
+        if c is None or cb is None or not title or not watching_mod.is_watchable(title) or self.privacy.paused or c.dictation.on:
             return ""
+        try:
+            aw = self.periphery.sensors.get("active_window")
+            if aw is not None and hasattr(aw, "is_blocked") and aw.is_blocked(title):
+                return ""
+        except Exception:
+            pass
+        memo = getattr(self, "_bar_memo", None)
+        if memo and memo[0] == title and time.time() - memo[2] < 60.0:
+            return memo[1]
+        try:
+            url = c.ex.address_bar(cb.read, cb.write) if hasattr(c.ex, "address_bar") else ""
+        except Exception:
+            logger.exception("Reading the address bar failed")
+            url = ""
+        self._bar_memo = (title, url, time.time())
+        return url
 
     def _watching_request(self, ev, now: float) -> bool:
         """"What am I watching?", "who made this?", "save this video", "summarize this video" (watching.py): the pronouns for the page in front."""
