@@ -311,6 +311,7 @@ NONE: List[str] = [
     # 27-29 Nov, the lines of the real journal that were taken by a feature they were not for
     "what?", "huh", "write a file to desktop with what you can do", "you did nothing all the time", "what type of ram do you use", "nope forget that", "forget that one",
     "the glossary at the back of the book is useless", "I have a quiz tomorrow in physics", "that was a hard test at school", "our teacher gave a surprise quiz yesterday", "the definitions in this textbook are confusing", "my vocabulary is terrible in french",
+    "show me your concept map", "show me the concept tree for you", "show me the concept tree", "what skills do you have", "show me what you can do", "did you say samsung notes", "and that was wrong ash", "that was wrong",
     "I'd like to hear a bit more about that", "can I see the menu", "I want to know more", "let me see the picture", "I need to go to the shop", "give me a minute to find my keys",
     "I was thinking about the exam all day", "she is thinking out loud again in the meeting", "that was a good idea, you know", "my summary of the book was one page", "he is done with school this year",
     "the project at work is a mess", "my group project is due friday", "she finished her science project early", "what projects did you work on in college",
