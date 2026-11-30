@@ -85,6 +85,7 @@ from .apps import Registry
 from . import digest as digest_mod
 from . import net as net_mod
 from . import watching as watching_mod
+from . import knowing as knowing_mod
 from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
 from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop, wants_shutup, collapse_repeats
@@ -344,6 +345,7 @@ class AmbientConfig:
     feelings: bool = False
     feelings_path: Optional[str] = None
     repair: bool = True                          # frustration changes the behaviour (repair.py)
+    knowing: bool = False                        # learn an unknown concept of a question before answering it (knowing.py); the daemon turns it on, a bare runtime (tests) leaves it off: it uses the network
     network_cache_path: Optional[str] = None     # state/net_cache.json: a search or a requirements page asked twice in a day is sent once (net.cached)
     network_path: Optional[str] = None           # state/network.jsonl: every request that left this computer (net.py)
     inventory_path: Optional[str] = None         # state/apps.json: the installed apps and games, read once a day (inventory.py)
@@ -7738,6 +7740,8 @@ class AmbientRuntime:
             return
 
         self._unclaimed_instruction(ev)
+        if self._knowing_gate(ev, now):
+            return
 
         novelty = 0.5
         try:
@@ -8146,6 +8150,110 @@ class AmbientRuntime:
         e.meta.setdefault("heard_as", str(getattr(ev, "text", "") or ""))
         e.meta["read_as"] = how
         return e
+
+    def _noun_phrases(self, text: str):
+        """The noun chunks of a sentence by the parser the memory already loads (spaCy), or None (the knowing gate then uses the question's frame)."""
+        try:
+            nlp = None
+            for path in (("ash", "memory_router", "ner", "nlp"), ("ash", "router", "ner", "nlp"), ("ash", "entity_memory", "ner", "nlp"), ("brain", "memory", "router", "ner", "nlp")):
+                o = self
+                for a in path:
+                    o = getattr(o, a, None)
+                    if o is None:
+                        break
+                if o is not None:
+                    nlp = o
+                    break
+            if nlp is None:
+                return None
+            return [c.text for c in nlp(text).noun_chunks]
+        except Exception:
+            return None
+
+    def _knows_concept(self, c: str) -> bool:
+        """Is `c` held anywhere: what was learned, the notes, the people and terms it was told, the concept graph, the offline knowledge pack?"""
+        w = set(re.findall(r"[a-z0-9+#]+", c.lower()))
+        if not w:
+            return True
+        try:
+            for k in list(self._learn_store().items):
+                kw = set(re.findall(r"[a-z0-9+#]+", k.lower()))
+                if kw and (w <= kw or kw <= w):
+                    return True
+            from . import learnweb
+            if learnweb.pack_lookup(c):
+                return True
+            if self.notes is not None and self.notes.find(c):
+                return True
+            kb = getattr(self.wonder, "kb", None)
+            if kb is not None and (kb.term_known(c) or kb.person_known(c)):
+                return True
+            net = getattr(getattr(getattr(self.brain, "concepts", None), "net", None), "by_label", None)
+            if net is not None and net(c) is not None:
+                return True
+        except Exception:
+            logger.debug("knowing check failed", exc_info=True)
+        return False
+
+    def _knowing_gate(self, ev, now: float) -> bool:
+        """Before a line no rule took goes to the language model: if it is about a concept ASH does not hold and can learn, learn it first (online, within a small budget), say what was learned, and ask
+        the question again with it (knowing.py). The 28-30 Nov case: 'what's the difference between it and the pushdown automata' -- WiFi on, the learn tool there, 'I don't know'."""
+        meta = getattr(ev, "meta", None) or {}
+        if not getattr(self.cfg, "knowing", False):
+            return False
+        if meta.get("knowing_done") or meta.get("offer") or not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text.split()) > 30 or text.endswith("...") or self.privacy.paused:
+            return False
+        gate = getattr(self, "_knowing", None)
+        if gate is None:
+            try:
+                from .commands import english_words
+                words = english_words()
+            except Exception:
+                words = set()
+            gate = self._knowing = knowing_mod.Gate(self._knows_concept, everyday=lambda w: w.lower() in words, clock=lambda: self.clock())
+        kb = getattr(self.wonder, "kb", None)
+        people = (lambda c: bool(kb is not None and kb.person_known(c))) if kb is not None else (lambda c: False)
+        cs = gate.unknown(text, noun_chunks=self._noun_phrases, private=False, online=net_mod.online(), people=people)
+        if not cs:
+            return False
+        fetch = self._learn_fetch()
+        if fetch is None:
+            return False
+        from . import learnweb
+        st = self._learn_store()
+
+        def work():
+            merged = {"concepts": [], "saved": [], "from_web": [], "from_history": [], "queued": [], "empty": [], "rejected": [], "from_pack": [], "gists": {}}
+            for c in cs:
+                one = learnweb.learn(c, st, fetch, self._learn_history, teach=lambda l: self._skills_obj().teach(l, source="learned"), embed=getattr(self.cfg, "chooser_embed", None))
+                for k, v in one.items():
+                    if isinstance(v, list):
+                        merged[k] = merged.get(k, []) + v
+                    elif isinstance(v, dict):
+                        merged[k] = {**merged.get(k, {}), **v}
+            return merged
+
+        def done(out):
+            self._learn_last = (out, self.clock())
+            if out["saved"]:
+                self._learn_pending = (list(out["saved"]), self.clock())
+                self._learn_undo_push(list(out["saved"]))
+            self.stats["learned_while_answering"] = self.stats.get("learned_while_answering", 0) + len(out["saved"])
+            return learnweb.say(out)
+
+        def after(out):
+            from src.senses.base import SensorEvent
+            self.brain.learned_note = knowing_mod.note_for(out)
+            again = SensorEvent(source=ev.source, modality=ev.modality, text=ev.text, addressed=getattr(ev, "addressed", False), salience=getattr(ev, "salience", 0.9),
+                                urgency=getattr(ev, "urgency", 0.6), meta=dict(meta, knowing_done=True))
+            self.submit(again)
+        ack = self.jobs.start("learning " + ", ".join(cs), work, done, ack=f"I don't know {' or '.join(cs)} yet -- looking it up first.", after=after)
+        self._wonder_say(ev, type("R", (), {"say": ack, "outcome": "desktop"})()) if ack else None
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
 
     def _loose_ok(self, ev) -> bool:
         """Only a line said TO ASH (by name, in a conversation with it, or typed), from the user, not a guest.

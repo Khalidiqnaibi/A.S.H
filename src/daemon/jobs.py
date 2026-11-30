@@ -53,7 +53,7 @@ class Jobs:
         self._n = 0
         self._lock = threading.Lock()
 
-    def start(self, label: str, work: Callable[[], Any], done: Callable[[Any], str], ack: str = "") -> str:
+    def start(self, label: str, work: Callable[[], Any], done: Callable[[Any], str], ack: str = "", after: Optional[Callable[[Any], None]] = None) -> str:
         """Runs `work()` beside the caller; `done(result)` is said when it ends. Returns the line to say now (the acknowledgement)."""
         with self._lock:
             self._n += 1
@@ -82,6 +82,11 @@ class Jobs:
                     self.say(text)
                 except Exception:
                     logger.exception("Could not say a job's result")
+            if after is not None and job.state == "done" and not job.cancel.is_set():
+                try:
+                    after(job.result)                       # what comes next once the result is said (the knowing gate re-asks the question)
+                except Exception:
+                    logger.exception("A job's follow-up failed")
 
         if self.sync:
             run()
