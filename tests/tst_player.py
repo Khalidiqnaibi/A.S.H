@@ -43,6 +43,19 @@ def main():
         ok += bool(good)
         print(f"  {'ok  ' if good else 'MISS'} {said!r}   keys/log={log[:3]} model={bool(used)} {out[-1][:50] if out else ''!r}")
     check(f"at least 7 of {len(LINES)} unseen wordings did the right thing, none by the model ({ok})", ok >= 7)
+    print("\n=== V4. Click by place: the nth title on the page ===")
+    ex.screen_items = lambda limit=12: [("Lecture 1 Intro to automata", 100, 200), ("Subscribe", 900, 500), ("Lecture 2 Pushdown automata explained", 100, 400), ("Lecture 3 Turing machines basics", 100, 600)]
+    for said, at in [("open the second video", (100, 400)), ("could you hit play on the third thing in the list", (100, 600)), ("go to the very first result", (100, 200))]:
+        ex.log.clear()
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said!r} clicks the title at {at}, no model, the title is read back", not used and ("click", "click", at) in ex.log and "Clicked number" in out[-1], f"{took} {ex.log} {out[-1][:70] if out else ''}")
+    ex.log.clear()
+    rt.say("play the last one")
+    check("'the last one' is the last title", ("click", "click", (100, 600)) in ex.log, str(ex.log))
+    ex.log.clear()
+    rt.say("the first video I ever made was terrible")
+    check("an ordinary sentence clicks nothing", not ex.log, str(ex.log))
     print("\n=== V2. Not in front of a video: nothing is pressed ===")
     rt._front_title = lambda: "Report - Word"
     ex.log.clear()

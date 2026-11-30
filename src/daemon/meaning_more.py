@@ -14,6 +14,11 @@ import re
 from typing import Callable, Dict, List, Optional
 
 
+def _ord(text: str) -> Optional[str]:
+    m = re.search(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|(?:\d{1,2})(?:st|nd|rd|th))\b", text or "", re.I)
+    return f"click the {m.group(1).lower()} result" if m else None
+
+
 def _pl(text: str) -> Optional[str]:
     from .player import canon
     return canon(text)
@@ -106,6 +111,7 @@ SEEDS: Dict[str, List[str]] = {
     "watch_who": ["who made this video", "which channel is this", "who uploaded this", "whose video am I watching", "who is the creator of this clip", "what channel posted this one"],
     "watch_save": ["save this video", "bookmark this one", "keep this video for later", "remember this video for me", "note down this video so I can come back to it", "add this video to my list"],
     "watch_gist": ["summarize this video", "what is this video about", "give me the gist of this clip", "sum up what this lecture covers", "what does this tutorial teach", "tell me what's in this video"],
+    "pl_ord": ["open the second video", "play the third one", "go to the first result", "watch the last recommendation", "click the fourth link", "pick the fifth suggestion on the page", "choose the second title on the screen"],
     "pl_like": ["give this video a thumbs up", "like this video for me", "hit the like button", "smash that like", "I enjoyed this, thumbs up", "leave a like on this one"],
     "pl_sub": ["subscribe to this channel", "hit subscribe for me", "follow this channel", "I want to subscribe to him", "press the subscribe button", "sign me up to this creator"],
     "pl_speed": ["make the video play faster", "speed it up a bit", "slow the video down", "play it a little slower", "go at one and a half speed", "this is too slow, speed up the video"],
@@ -130,12 +136,12 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "ctl_number": _fixed("number the screen"), "dictate": _fixed("start dictating"), "watch_what": _fixed("what am I watching"), "watch_who": _fixed("who made this video"),
     "watch_save": _fixed("save this video"), "watch_gist": _fixed("summarize this video"), "apps_list": _apps, "canrun": _canrun, "net_sent": _fixed("what did you send out today"),
     "app_switch": _switch, "learn_web": _learn, "graph_path": _graph,
-    "pl_like": lambda t: "like this video", "pl_sub": lambda t: "subscribe to this channel", "pl_speed": _pl,
+    "pl_ord": _ord, "pl_like": lambda t: "like this video", "pl_sub": lambda t: "subscribe to this channel", "pl_speed": _pl,
     "pl_cc": lambda t: _pl(t), "pl_seek": lambda t: _pl(t), "pl_theater": _pl,
 }
 
 # Closing a tab changes what is on the screen; the others look, say, or move the view. Confirmed when the match is not certain.
-EFFECT = {"pl_like", "pl_sub", "ctl_closetab", "ctl_newtab", "dictate", "app_switch", "learn_web"}
+EFFECT = {"pl_ord", "pl_like", "pl_sub", "ctl_closetab", "ctl_newtab", "dictate", "app_switch", "learn_web"}
 SIBLINGS = [{"pl_speed", "pl_seek"}, {"pl_like", "pl_sub"}, {"ctl_scroll_down", "ctl_scroll_up"}, {"ctl_newtab", "ctl_closetab"}, {"watch_what", "watch_who", "watch_save", "watch_gist"}, {"apps_list", "canrun"}, {"app_switch", "ctl_newtab"},
             {"ctl_fullscreen", "ctl_scroll_down"}]
 
