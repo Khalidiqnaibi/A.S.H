@@ -341,6 +341,22 @@ def _set_priority(low: bool):
     _BASELINE.clear()
 
 
+def warm_ollama(model: str = "", url: str = "", keep: str = "10m", post=None):
+    """Ask Ollama to load the model and keep it for `keep` -- an empty prompt, nothing generated -- so the first real question is not a cold load. Only a model on this machine."""
+    base = url or os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
+    gen = base.replace("/api/chat", "/api/generate")
+    model = model or os.environ.get("OLLAMA_MODEL", "").strip('"') or "mistral:latest"
+    if not gen.startswith(("http://127.0.0.1", "http://localhost")):
+        return False
+    body = json.dumps({"model": model, "prompt": "", "keep_alive": keep, "stream": False}).encode()
+    if post is not None:
+        post(gen, body)
+        return True
+    req = urllib.request.Request(gen, data=body, headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=60).read()
+    return True
+
+
 def unload_ollama(model: str = "", url: str = ""):
     """Ask Ollama to drop the model from memory now. It reloads on the next request."""
     base = url or os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")

@@ -255,6 +255,7 @@ class AmbientConfig:
     welcome: bool = False                    # the first run with an empty memory says hello once (welcome.py); the daemon turns it on, a bare runtime leaves it off
     defer_mem_pct: float = 0.0               # memory at or over this percent: a question for the language model is kept and answered when memory frees up, not sent (0: off; the daemon sets 92)
     unload_mem_pct: float = 0.0              # memory at or over this percent with the model idle for two minutes: it is let go and ASH says so (0: never; the daemon sets 90)
+    keep_warm_s: float = 0.0                 # N2: while someone is around (a question in the last half hour) the model is asked every this many seconds to stay loaded, so the first answer is not a cold load (0: off -- on a machine at 90% memory it is not wanted)
     unload_idle_s: float = 0.0               # the language model is unloaded after this long with no question (0: never); Ollama's own keep_alive is hours
     search_engine: str = "google"            # "look up X" opens this engine in the default browser (websearch.py)
     define: bool = False                     # "define X", "what does X mean": a Wiktionary definition (define.py); only the word leaves the machine
@@ -1779,6 +1780,7 @@ class AmbientRuntime:
             except Exception:
                 logger.exception("Resource governor failed")
         self._unload_when_idle(now)
+        self._keep_model_warm(now)
         asked = getattr(self, "_shutdown_asked", None)
         if asked is not None and not getattr(self, "_shutdown_nudged", False) and 20.0 <= now - asked <= 90.0:
             # "Shut ASH down completely? Say yes" went unanswered for 42 s and then 'ye' went to the model: one reminder at 20 s.
@@ -8085,6 +8087,37 @@ class AmbientRuntime:
     def _memory_percent(self) -> float:
         import psutil
         return float(psutil.virtual_memory().percent)
+
+    def _keep_model_warm(self, now: float, post=None) -> bool:
+        """N2: with keep_warm_s set, a model that was used in the last half hour is asked to stay loaded every keep_warm_s seconds -- never when it was unloaded on purpose, when memory is high (80%+),
+        or when the machine is busy with a game or a call. True when a request was made."""
+        every = float(getattr(self.cfg, "keep_warm_s", 0.0) or 0.0)
+        last = getattr(self, "_last_model_at", 0.0)
+        if every <= 0 or not last or now - last > 1800.0 or getattr(self, "_model_unloaded", False) or now - getattr(self, "_warm_at", 0.0) < every:
+            return False
+        av = getattr(self, "_avail", None)
+        if av is not None and getattr(av, "state", "") in ("call", "presenting", "gaming"):
+            return False
+        try:
+            if float(self._memory_percent()) >= 80.0:
+                return False
+        except Exception:
+            return False
+        self._warm_at = now
+        from .gamemode import warm_ollama
+        llm = getattr(self.ash, "llm", None)
+        model, url = str(getattr(llm, "_ollama_model", "") or ""), str(getattr(llm, "_ollama_url", "") or "")
+        if post is not None:
+            return bool(warm_ollama(model, url, post=post))
+        threading.Thread(target=lambda: (lambda f: f())(lambda: self._safe_warm(model, url)), daemon=True, name="ash-keep-warm").start()
+        return True
+
+    def _safe_warm(self, model: str, url: str):
+        try:
+            from .gamemode import warm_ollama
+            warm_ollama(model, url)
+        except Exception:
+            logger.debug("keep-warm request failed", exc_info=True)
 
     def _unload_when_idle(self, now: float):
         """No question for a long while: let Ollama drop the model (it reloads on the next one, a few seconds). Ollama keeps it for hours by
