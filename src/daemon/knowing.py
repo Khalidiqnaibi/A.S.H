@@ -35,6 +35,9 @@ _FRAME = re.compile(
 _SPLIT = re.compile(r"\s+(?:and|vs\.?|versus|or|with|from|to)\s+", re.I)
 
 
+_MATH = re.compile(r"^[\d\s.,+\-*/x%^()=]*(?:\d[\d\s.,]*)(?:\s*(?:plus|minus|times|divided\s+by|over|multiplied\s+by|percent|squared|cubed|to\s+the\s+power\s+of|x)\s*[\d\s.,]+)*$", re.I)
+
+
 def clean(c: str) -> str:
     c = re.sub(r"\s+", " ", (c or "").strip(" .,?!'\""))
     c = re.sub(r"^(?:what|who|how|why|when|where|which)(?:\s+(?:does|do|is|are|did|was|were|can|could|would))?\s+", "", c, flags=re.I)      # a noun chunk can carry the question word
@@ -53,7 +56,7 @@ def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = No
         try:
             for c in noun_chunks(t):
                 c = clean(c)
-                if c and not _PRONOUN.match(c):
+                if c and not _PRONOUN.match(c) and not _MATH.match(c):
                     out.append(c)
         except Exception:
             out = []
@@ -61,7 +64,7 @@ def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = No
     if m:
         for part in _SPLIT.split(m.group("x")):
             c = clean(part)
-            if c and not _PRONOUN.match(c):
+            if c and not _PRONOUN.match(c) and not _MATH.match(c):
                 out.append(c)
     seen, uniq = set(), []
     for c in sorted(out, key=lambda x: -len(x.split())):
