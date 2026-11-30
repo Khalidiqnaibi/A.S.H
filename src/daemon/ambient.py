@@ -86,6 +86,7 @@ from . import digest as digest_mod
 from . import net as net_mod
 from . import watching as watching_mod
 from . import knowing as knowing_mod
+from .graphstore import GraphStore
 from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
 from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop, wants_shutup, collapse_repeats
@@ -346,6 +347,7 @@ class AmbientConfig:
     feelings_path: Optional[str] = None
     repair: bool = True                          # frustration changes the behaviour (repair.py)
     knowing: bool = False                        # learn an unknown concept of a question before answering it (knowing.py); the daemon turns it on, a bare runtime (tests) leaves it off: it uses the network
+    graph_path: Optional[str] = None             # state/graph.db: the relationship graph (graphstore.py); None = in memory
     network_cache_path: Optional[str] = None     # state/net_cache.json: a search or a requirements page asked twice in a day is sent once (net.cached)
     network_path: Optional[str] = None           # state/network.jsonl: every request that left this computer (net.py)
     inventory_path: Optional[str] = None         # state/apps.json: the installed apps and games, read once a day (inventory.py)
@@ -704,6 +706,7 @@ class AmbientRuntime:
                                episodic=getattr(self.ash, "episodic_memory", None), clock=lambda: self.clock())
         if self.cfg.network_path:
             net_mod.configure(log_path=self.cfg.network_path, cache_path=self.cfg.network_cache_path)
+        self.graph = GraphStore(self.cfg.graph_path)                          # who and what is connected to what, with where each link came from (graphstore.py)
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.
@@ -4930,6 +4933,29 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
 
+    _GRAPH_Q = re.compile(r"^\W*how\s+is\s+(?P<a>.+?)\s+connected\s+to\s+(?P<b>.+?)\W*$", re.I)
+
+    def _graph_request(self, ev, now: float) -> bool:
+        """"How is Omar connected to the chip project?" (and 'how do I know Omar'): the shortest chain between two things in what ASH knows, each link said as it was told (graphstore.py)."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
+            return False
+        m = self._GRAPH_Q.match(str(getattr(ev, "text", "") or "").strip())
+        if not m:
+            return False
+        user = str(getattr(self.brain, "user", "") or "me")
+        a, b = (user if x.lower() in ("me", "i", "myself") else x for x in (m.group("a").strip(), m.group("b").strip()))
+        try:
+            kb = getattr(self.wonder, "kb", None)
+            if kb is not None:
+                self.graph.import_knowledge(kb, user)
+            say = self.graph.say_path(a, b)
+        except Exception:
+            logger.exception("Graph path failed")
+            return False
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
     def _sent_request(self, ev, now: float) -> bool:
         """"What did you send out today?": from the record of every request that left this computer (net.py)."""
         if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
@@ -7960,6 +7986,8 @@ class AmbientRuntime:
         if not loose and self._away_request(ev, now):
             return True
         if not loose and self._digest_request(ev, now):
+            return True
+        if self._graph_request(ev, now):                 # reachable by meaning (meaning:graph_path)
             return True
         if self._sent_request(ev, now):                  # read-only status: reachable by meaning (meaning:net_sent)
             return True

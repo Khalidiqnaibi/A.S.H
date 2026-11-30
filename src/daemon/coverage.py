@@ -13,7 +13,7 @@ COVERAGE = {
     "_search_request": "meaning:search", "_speed_request": "meaning:slow", "_digest_request": "meaning:yesterday", "_briefing_request": "meaning:plan",
     "_fun_request": "meaning:joke", "_storage_request": "meaning:downloads",
     "_control_request": "meaning:ctl_fullscreen", "_watching_request": "meaning:watch_what", "_inventory_request": "meaning:apps_list", "_sent_request": "meaning:net_sent",
-    "_machine_request": "meaning:canrun", "_desktop_request": "meaning:app_switch", "_learn_request": "meaning:learn_web",
+    "_machine_request": "meaning:canrun", "_graph_request": "meaning:graph_path", "_desktop_request": "meaning:app_switch", "_learn_request": "meaning:learn_web",
     "_reminder_request": "meaning:reminder", "_weather_request": "meaning:weather", "_clipboard_request": "meaning:clipboard", "_email_request": "meaning:email",
     "_filesearch_request": "meaning:filesearch", "_media_request": "meaning:music_pause",
     # answers to what ASH said or asked, or the tone of the line

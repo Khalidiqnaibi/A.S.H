@@ -77,10 +77,16 @@ class GraphStore:
 
     def find(self, label: str, kind: Optional[str] = None) -> Optional[str]:
         """The id of the node with this label (any kind, or the given one); None when there is none."""
-        n = norm(label)
+        tries = [norm(label)]
+        short = re.sub(r"^(?:my|the)\s+|\s+(?:project|app|team|club|group|thing|idea)$", "", tries[0]).strip()      # "the chip project" is "chip"
+        if short and short != tries[0]:
+            tries.append(short)
         with self._lock:
-            rows = self.db.execute("SELECT id FROM nodes WHERE id LIKE ?", (f"%:{n}",)).fetchall() if kind is None else self.db.execute("SELECT id FROM nodes WHERE id=?", (node_id(kind, label),)).fetchall()
-        return rows[0]["id"] if rows else None
+            for n in tries:
+                rows = self.db.execute("SELECT id FROM nodes WHERE id LIKE ?", (f"%:{n}",)).fetchall() if kind is None else self.db.execute("SELECT id FROM nodes WHERE id=?", (node_id(kind, n),)).fetchall()
+                if rows:
+                    return rows[0]["id"]
+        return None
 
     def remove_node(self, nid: str) -> int:
         """The node and every edge touching it; how many edges went."""
@@ -217,7 +223,7 @@ class GraphStore:
                 src = p.get("src") or {}
                 self.add_edge(me, pid, f"{rel}_of" if not rel.endswith("_of") else rel, source=src.get("via", "said"), at=src.get("at") or p.get("t") or self.clock(), text=src.get("text", ""), directed=True)
             for other, label in (p.get("between") or {}).items():
-                oid = self.add_node("person", other)
+                oid = self.add_node("person", (people.get(other) or {}).get("name") or other.title())
                 self.add_edge(pid, oid, "related_to", source="said", label=str(label))
         for key, t in terms.items():
             term = t.get("term") or key

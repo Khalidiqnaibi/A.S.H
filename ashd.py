@@ -399,6 +399,7 @@ def main() -> int:
                 network_path=os.path.join(os.getcwd(), "state", "network.jsonl"),
                 network_cache_path=os.path.join(os.getcwd(), "state", "net_cache.json"),
                 knowing=bool(cfg.get("knowing", {}).get("enabled", True)),
+                graph_path=os.path.join(os.getcwd(), "state", "graph.db"),
                 fun=bool(cfg.get("fun", {}).get("enabled", True)),
                 fun_path=os.path.join(os.getcwd(), "state", "fun.json"),
                 jokes_path=os.path.join(os.getcwd(), "state", "jokes.json"),
