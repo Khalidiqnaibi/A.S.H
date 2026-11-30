@@ -242,6 +242,7 @@ SEEDS: Dict[str, List[str]] = {
     "joke": ["tell me a joke", "got anything funny", "make me laugh", "say something amusing"],
     "doctor": ["is everything installed properly", "am I missing anything you need to run", "do you have all the packages you need", "why aren't you starting, is something not installed", "verify your installation"],
     "selftest": ["did the update break anything in you", "is anything broken in you", "make sure you still work", "run a self check", "are all your features still working", "test yourself please", "verify that nothing broke"],
+    "logic_follows": ["what can you conclude from what I told you", "what follows from my rules", "run the logic on my facts", "what is implied by what I said", "work out what must be true given my rules", "what do my facts and rules lead to"],
     "learned_list": ["show me everything you have learned as a list", "list all the lessons you kept", "give me the full list of what you learned", "I want to see every lesson in a numbered list", "what is in your learned list", "open the list of things you taught yourself"],
     "proposals": ["what have you not understood lately", "show me the lines you had to ask the model about", "what did you miss that you should know", "teach yourself from what you got wrong", "which of my sentences confused you", "what should you learn from me", "list the things I said that you couldn't handle", "which of my lines went to the model", "show me what I said that you did not get", "what have I asked that you needed the model for", "any sentences of mine you should have understood", "what keeps getting past your rules"],
     "hygiene_check": ["is anything wrong with your memory", "look for duplicates in what you remember", "is your memory messy", "scan your memory for problems"],
@@ -286,7 +287,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "yesterday": _fixed("what did I do yesterday"), "update": _fixed("what's your latest update"), "away": _fixed("what happened while I was away"),
     "mic_off": _fixed("turn off the mic"), "mic_on": _fixed("turn on the mic"), "quiet": _quiet, "smile": _fixed("smile"), "surprised": _fixed("look surprised"),
     "sad": _fixed("make a sad face"), "wink": _fixed("wink"), "search": _search, "note": _note, "skills": _fixed("what have I taught you"), "joke": _fixed("tell me a joke"),
-    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
+    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "logic_follows": _fixed("what follows"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
     "listfolder": _listfolder, "hygiene_clean": _fixed("clean up my memory"), "model": _fixed("what model are you running"), "teach_how": _fixed("how to teach you a new concept"), "know_all": _fixed("what do you know"),
     "reminder": _reminder, "weather": _weather, "clipboard": _fixed("what's on my clipboard"), "email": _fixed("any new email"), "filesearch": _findfile,
     "music_pause": _fixed("pause the music"), "music_play": _fixed("resume the music"), "music_next": _fixed("next song"), "music_prev": _fixed("previous song"),
@@ -312,12 +313,13 @@ class Route:
 
 # The features added after the router was written: wordings by construction (a way of asking x something to ask about), so a new phrasing is near one of them, not near whichever few sentences were
 # written down. (The unit and live tests use other sentences.)
-NEW_FEATURES = {"learned_list", "proposals", "doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder", "reminder", "weather", "clipboard", "email", "filesearch",
+NEW_FEATURES = {"logic_follows", "learned_list", "proposals", "doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder", "reminder", "weather", "clipboard", "email", "filesearch",
                 "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 _GEN = {
     "doctor": (["is", "are", "did I install", "check whether you have", "verify"], ["everything installed that you need", "all your packages in place", "anything missing for you to run", "your setup complete", "your dependencies there"]),
     "proposals": (["show me", "list", "tell me", "which are", "what are"], ["the sentences I said that you didn't understand", "the lines you had to ask the model about", "what I said that you got wrong", "the wordings you should learn", "the things that got past your rules", "what you missed from me lately"]),
     "learned_list": (["show me", "list", "give me", "print out", "I want to see", "let me see"], ["everything you have learned", "all the lessons you hold", "the whole list of what you picked up", "every lesson you kept, numbered", "what you have learned so far, one by one", "all the things you taught yourself"]),
+    "logic_follows": (["work out", "tell me", "show me", "figure out", "derive", "can you work out"], ["what follows from my rules", "the consequences of my rules", "what my facts and rules imply", "what must be true given my rules", "everything my rules lead to", "what you can conclude from my facts"]),
     "selftest": (["run", "do", "make", "check", "verify"], ["a health check on yourself", "a quick self test", "sure all your features still work", "that nothing in you broke", "your own tests"]),
     "hygiene_check": (["inspect", "scan", "look through", "audit", "is there anything wrong in"], ["your memory for errors", "your memory for duplicates", "what you remember for problems", "your memory, is it healthy"]),
     "hygiene_clean": (["repair", "fix", "tidy", "declutter", "purge the junk from"], ["your memory", "what you remember", "the duplicates in your memory", "the mess in your memory"]),
