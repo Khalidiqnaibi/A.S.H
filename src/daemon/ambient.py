@@ -4282,6 +4282,8 @@ class AmbientRuntime:
             nf = self._nearest_feature(text)                  # a way of ending nobody wrote down: near enough is enough, being stuck listening is worse than ending early
             if nf.get("near") == "think_end" and float(nf.get("near_score", 0)) >= 0.42:
                 lab = "think_end"
+        if lab == "think_start" and not re.search(r"\b(?:think\w*|thought|talk\w*|rambl\w*|reason\w*|aloud|out\s+loud|brainstorm\w*|work\w*\s+(?:this|it)|mull\w*)\b", str((getattr(ev, "meta", None) or {}).get("heard_as") or text), re.I):
+            lab = None                                        # "I'd like to hear a bit more" is not "I'd like to think out loud": starting a mode that keeps quiet needs the words for it
         if lab == "think_start" and not th.active:
             th.start(now)
             return say("Okay, I'm listening and keeping quiet. Say “summarise that” when you want the points, “I'm done thinking” to stop.")
