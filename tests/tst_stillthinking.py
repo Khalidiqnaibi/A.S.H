@@ -31,7 +31,7 @@ def main():
         rt, said = rig()
         cue = rt._thinking_cue(True)
         time.sleep(0.5)
-        check("the cue, then 'still working on it' with why", len(said) == 2 and said[1] == "Still working on it. Memory is at 92%, which is why it is slow. Say “ask Gemini” and I'll hand it over.", str(said))
+        check("the cue, then 'still working on it' with why", len(said) == 2 and said[1] == "Still working on it. Memory is at 92%, which is why it is slow. Say “ask Gemini” and I'll hand it over. Say “stop” to drop it.", str(said))
         cue.cancel()
         rt, said = rig()
         cue = rt._thinking_cue(True)
@@ -49,7 +49,18 @@ def main():
         cue = rt._thinking_cue(True)
         time.sleep(0.5)
         cue.cancel()
-        check("no reason known: just 'Still working on it.'", said[-1:] == ["Still working on it."], str(said))
+        check("no reason known: just 'Still working on it.'", said[-1:] == ["Still working on it. Say “stop” to drop it."], str(said))
+        rt, said = rig()
+        from types import SimpleNamespace as NS
+        for word in ("stop", "ash, stop it", "that's enough"):
+            rt._thinking, rt._cancelled = 1, False
+            ev = NS(source="console", text=word, addressed=True, meta={}, modality=None, salience=0.9, urgency=0.5)
+            took = rt._speech_step(ev, rt.clock())
+            check(f"{word!r} while an answer is being worked out drops it", took and rt._cancelled, f"{took} {rt._cancelled}")
+        rt._thinking, rt._cancelled = 0, False
+        ev = NS(source="console", text="stop", addressed=True, meta={}, modality=None, salience=0.9, urgency=0.5)
+        rt._speech_step(ev, rt.clock())
+        check("'stop' with nothing being worked out cancels nothing", not rt._cancelled)
         rt, said = rig()
         check("not to ASH: no cue", rt._thinking_cue(False) is None)
     finally:

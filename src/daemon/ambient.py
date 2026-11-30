@@ -8869,7 +8869,7 @@ class AmbientRuntime:
     _CUES = ("On it.", "Give me a second.", "Hmm, let me chew on that.", "Beep boop, thinking.", "One sec.",
              "Let me see.", "Ooh. Okay, hold on.", "Working on it.")
 
-    STILL_THINKING_S = 30.0
+    STILL_THINKING_S = 12.0
 
     def _thinking_cue(self, to_ash: bool):
         """A person asked something and the model is slow: say so after a few
@@ -8907,7 +8907,7 @@ class AmbientRuntime:
             try:
                 why = self._why_no_model()
                 # When the machine is why it is slow, say what else there is: 26 Nov "can my pc run gta 6" waited 300 s twice, then went to Gemini.
-                self.response_sink("Still working on it." + why + (" Say \u201cask Gemini\u201d and I'll hand it over." if why else "") + (self._big_model_hint() if why else ""),
+                self.response_sink("Still working on it." + why + (" Say \u201cask Gemini\u201d and I'll hand it over." if why else "") + (self._big_model_hint() if why else "") + " Say “stop” to drop it.",
                                    {"addressed": True, "source": "cue", "outcome": "thinking_cue", "pathway": "cue", "attention": {}})
             except Exception:
                 logger.debug("Still-thinking cue failed", exc_info=True)
@@ -9567,8 +9567,8 @@ class AmbientRuntime:
             self.speech.stats["stopped"] += 1
             self._last_why = {"kind": "stopped"}
             return True                      # nothing said back: the point was quiet
-        if self._thinking and wants_cancel(text):
-            self.cancel_thinking()
+        if self._thinking and (wants_cancel(text) or re.fullmatch(r"\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:stop(?:\s+(?:it|that|thinking))?|that'?s\s+enough|enough)\W*", text.strip(), re.I)):
+            self.cancel_thinking()            # "stop" while an answer is being worked out drops it (the "still working" line says so)
             return True
         if wants_short(text):
             if sp is not None and hasattr(sp, "stop"):
