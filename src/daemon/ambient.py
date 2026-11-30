@@ -718,6 +718,7 @@ class AmbientRuntime:
         from .fragments import Joiner
         self._frag = Joiner(3.0)
         self._recommend_pending = None
+        self.projects = None                     # the project space (projects.py), made on first use
         self.maker = None                        # the maker profile and the parts on hand (maker.py), made on first use
         self._ideas = None
         self.lexicon = None                      # how to say words (lexicon.py), made on first use; the voice reads meta["spoken"]
@@ -4307,6 +4308,53 @@ class AmbientRuntime:
         if len(th.lines) % 12 == 0:
             return say("Still listening -- say “I'm done thinking” when you want me back.")
         return True                                           # kept, nothing said back
+
+    def _projects_request(self, ev, now: float) -> bool:
+        """A project space (projects.py): 'start a project called robot arm', 'add to the robot arm project: buy two servos', 'note for robot arm: ...', 'add this video to the robot arm project', 'what's in the
+        robot arm project', 'mark buy two servos done in robot arm', 'show my projects' (by meaning). A name that is not a project is not claimed, so 'remember for tomorrow: ...' goes on to the notes."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import projects
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 300:
+            return False
+        if getattr(self, "projects", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.projects = projects.Projects(os.path.join(os.path.dirname(base), "projects.json") if base else None, clock=lambda: self.clock())
+        pj = self.projects
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        p = projects.parse(text)
+        if p is None:
+            route = self._meaning_route(text) if len(text.split()) <= 12 else None
+            if route is not None and route.sure and route.label == "project_list":
+                return say(pj.say_all())
+            return False
+        op = p["op"]
+        if op == "list":
+            return say(pj.say_all())
+        if op == "create":
+            if pj.create(p["name"]):
+                return say(f"Started the project {p['name']}. Add to it with “add to the {p['name']} project: ...”.")
+            return say(f"You already have a project called {p['name']}.")
+        k = pj.find(p["name"])
+        if k is None:
+            return False                                      # not one of my projects: the other handlers go on
+        if op == "show":
+            return say(pj.say(k))
+        if op == "done":
+            got = pj.done(k, p["text"])
+            return say(f"Ticked off: {got}." if got else f"I don't have a to-do like that in {pj.items[k]['name']}.")
+        if p["kind"] == "video":
+            title, url = self._front_title(), self._front_url()
+            if not title:
+                return say("I can't see a video or page in front of me to add.")
+            pj.add(k, "video", re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", title)[:80], url or "")
+            return say(f"Added it to {pj.items[k]['name']}.")
+        pj.add(k, p["kind"], p["text"])
+        return say(f"Added to {pj.items[k]['name']}: {p['text']}.")
 
     def _recommend_request(self, ev, now: float) -> bool:
         """'Recommend me a video' (recommend.py): offers a YouTube search for what you are studying (the lesson you keep missing, else the last one learned); a yes opens that search through the search handler."""
@@ -8515,6 +8563,8 @@ class AmbientRuntime:
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
+            return True
+        if not loose and self._projects_request(ev, now):
             return True
         if not loose and self._recommend_request(ev, now):
             return True
