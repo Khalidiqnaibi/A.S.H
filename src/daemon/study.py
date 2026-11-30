@@ -138,8 +138,17 @@ def _terms(summary: str) -> set:
     return {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z-]{4,}", summary or "") if w.lower() not in _STOP}
 
 
+def _find(store, topic: str, find: Callable[[Any, str], Any]):
+    """A lesson for `topic`, also under its singular ("automata" -> "automaton", "gates" -> "gate")."""
+    for t in dict.fromkeys([topic, re.sub(r"automata\b", "automaton", topic, flags=re.I), re.sub(r"(?<=[a-z])es\b", "", topic), re.sub(r"(?<=[a-z])s\b", "", topic)]):
+        h = find(store, t)
+        if h is not None:
+            return h
+    return None
+
+
 def compare(store, a: str, b: str, find: Callable[[Any, str], Any]) -> str:
-    ha, hb = find(store, a), find(store, b)
+    ha, hb = _find(store, a, find), _find(store, b, find)
     miss = [x for x, h in ((a, ha), (b, hb)) if h is None]
     if miss:
         return (f"I haven't learned {' or '.join(miss)} yet, so I can't compare them. Say “learn how {miss[0]} works” and ask again." if len(miss) == 1
@@ -160,3 +169,49 @@ def compare(store, a: str, b: str, find: Callable[[Any, str], Any]) -> str:
     if only_b:
         out.append(f"Only in {kb}: " + ", ".join(only_b[:6]) + ".")
     return "\n".join(out)
+
+
+# ---- S4: a reading order --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+_PRE_RX = [
+    r"(?:before|prior\s+to)\s+(?:learning|studying|starting|understanding|reading\s+(?:about|up\s+on)|i\s+(?:learn|study|start))?\s*(?:about\s+)?(?:an?\s+|the\s+)?(?P<t>[\w' -]{2,50}?)\W*$",
+    r"(?:prerequisites?|prereqs?|background)\s+(?:for|of|to|needed\s+for)\s+(?:an?\s+|the\s+)?(?P<t>[\w' -]{2,50}?)\W*$",
+    r"(?:where\s+(?:do\s+i|should\s+i)\s+(?:start|begin)\s+(?:with|on)|what\s+(?:do\s+i|should\s+i)\s+(?:need\s+to\s+)?(?:know|learn|read)\s+(?:for|to\s+understand|to\s+learn))\s+(?:an?\s+|the\s+)?(?P<t>[\w' -]{2,50}?)\W*$",
+    r"(?:reading|study|learning)\s+order\s+(?:for|of)\s+(?:an?\s+|the\s+)?(?P<t>[\w' -]{2,50}?)\W*$",
+]
+
+
+def prereq_topic(text: str) -> Optional[str]:
+    t = (text or "").strip()
+    for rx in _PRE_RX:
+        m = re.search(rx, t, re.I)
+        if m:
+            x = _tidy(m.group("t"))
+            if x and not re.fullmatch(r"(?:it|that|this|them|then|i\s+start|we\s+go)", x, re.I) and len(x.split()) <= 5:
+                return x
+    return None
+
+
+def reading_order(store, topic: str, find: Callable[[Any, str], Any]) -> str:
+    """The lessons whose names are mentioned in the topic's own lesson, and in theirs in turn, deepest first: what to read before it, from what was learned (no model)."""
+    hit = _find(store, topic, find)
+    if hit is None:
+        return f"I haven't learned {topic} yet, so I can't tell what comes before it. Say “learn how {topic} works” and ask again."
+    root = hit[0]
+    order: List[str] = []
+    seen = {root}
+
+    def visit(name: str, depth: int) -> None:
+        if depth > 4:
+            return
+        text = (name + " " + str(store.items[name].get("summary", ""))).lower()
+        for other in sorted(store.items, key=len, reverse=True):
+            if other in seen or other.lower() == name.lower():
+                continue
+            if re.search(r"\b" + re.escape(other.lower()) + r"s?\b", str(store.items[name].get("summary", "")).lower()):
+                seen.add(other)
+                visit(other, depth + 1)
+                order.append(other)
+    visit(root, 0)
+    if not order:
+        return f"What I've learned about {root} doesn't name anything I've learned that comes first. Say “learn how <the basics> works” for the pieces you want, and I'll place them."
+    return f"Before {root}, in this order: " + ", then ".join(order) + f". Then {root}."
