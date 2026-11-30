@@ -67,6 +67,29 @@ def _key(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9']+", (text or "").lower()))[:80]
 
 
+def coverage(corpus_path: Optional[str]) -> Optional[Dict[str, Any]]:
+    """How the lines really said to ASH were answered, from state/corpus.jsonl: {"lines", "rule", "model", "pct"} -- the share answered by a rule (by meaning or by wording) and not by the language model.
+    The number the coverage system exists to push up: the model is the fall back, and each line moved off it is one fewer slow answer."""
+    if not corpus_path or not os.path.exists(corpus_path):
+        return None
+    rule = model = 0
+    try:
+        with open(corpus_path, encoding="utf-8") as fh:
+            for ln in fh:
+                try:
+                    d = json.loads(ln)
+                except ValueError:
+                    continue
+                if d.get("via") == "rule":
+                    rule += 1
+                elif d.get("via") == "model":
+                    model += 1
+    except OSError:
+        return None
+    n = rule + model
+    return {"lines": n, "rule": rule, "model": model, "pct": round(100.0 * rule / n) if n else 0} if n else None
+
+
 def summary(failures_path: Optional[str], unrouted_path: Optional[str], now: Optional[float] = None, hours: float = 24.0) -> Dict[str, Any]:
     now = time.time() if now is None else now
     lo = now - hours * 3600.0
@@ -79,7 +102,8 @@ def summary(failures_path: Optional[str], unrouted_path: Optional[str], now: Opt
     for r in model:
         again[_key(str(r.get("text") or ""))].append(r)
     repeated = sorted(((k, v) for k, v in again.items() if k and len(v) >= 2), key=lambda kv: -len(kv[1]))
-    return {"failures": fails, "model_lines": model, "by_why": by_why, "slow": slow, "repeated": repeated, "since": lo}
+    cov = coverage(os.path.join(os.path.dirname(os.path.abspath(unrouted_path)), "corpus.jsonl")) if unrouted_path else None
+    return {"failures": fails, "model_lines": model, "by_why": by_why, "slow": slow, "repeated": repeated, "since": lo, "coverage": cov}
 
 
 def _near(rows: List[Dict[str, Any]]) -> str:
@@ -94,6 +118,9 @@ def render(s: Dict[str, Any], day: str) -> str:
     lines = [f"# ASH digest -- {day}", "",
              f"{len(s['failures'])} failures kept, {len(s['model_lines'])} lines went to the language model "
              f"({len(s['slow'])} of them took 15 s or more).", ""]
+    cov = s.get("coverage")
+    if cov:
+        lines[2] += f" Of the {cov['lines']} real lines kept, {cov['rule']} ({cov['pct']}%) were answered by a rule and {cov['model']} by the model."
     if s["failures"]:
         lines += ["## Failures", ""]
         for f in s["failures"]:
@@ -142,6 +169,9 @@ def say(failures_path: Optional[str], unrouted_path: Optional[str], now: Optiona
         bits.append(f"{nf} time{'s' if nf != 1 else ''} you were frustrated or I got a fact wrong")
     if nm:
         bits.append(f"{nm} lines I had to ask the language model about" + (f", {ns} of them slow" if ns else ""))
+    cov = s.get("coverage")
+    if cov:
+        bits.append(f"{cov['pct']}% of the {cov['lines']} real lines kept were answered by a rule, not the model")
     top = s["repeated"][0][1][0].get("text") if s["repeated"] else ""
     near = ""
     for r in s["model_lines"][-30:][::-1]:
