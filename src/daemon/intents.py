@@ -108,6 +108,9 @@ _MEMORY_VERB = re.compile(r"\b(?:forget|forgot|unlearn)\b", re.I)
 
 def has_memory_verb(text: str) -> bool:
     """'forget' / 'unlearn': the verbs that are only about memory (a 'delete' or 'remove' may be about a file, and is somebody else's unless the classifier says otherwise)."""
+    # "don't let me forget to call mom" / "so I don't forget" / "I keep forgetting": the speaker's own forgetting is a reminder, not a request to ASH to forget something
+    if re.search(r"\b(?:don'?t|do\s+not|never|not)\s+(?:let\s+me\s+)?forget\b|\bso\s+(?:that\s+)?i\s+(?:don'?t\s+)?forget\b|\b(?:i|she|he|they|we)\s+(?:keep|kept|always|often)\s+forget(?:ting)?\b|\bforgetting\b|\bremind\b", text or "", re.I):
+        return False
     return bool(_MEMORY_VERB.search(text or ""))
 
 

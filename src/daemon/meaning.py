@@ -159,6 +159,61 @@ def _note(text: str) -> Optional[str]:
     return f"remember that {t}" if len(t.split()) >= 2 else None
 
 
+_REMIND_LEAD = re.compile(
+    r"^(?:please\s+)?(?:remind\s+me|ping\s+me|nudge\s+me|alert\s+me|notify\s+me|tell\s+me|let\s+me\s+know|give\s+me\s+a\s+(?:shout|heads[\s-]?up|nudge)|shout\s+at\s+me|buzz\s+me|"
+    r"don'?t\s+let\s+me\s+forget|make\s+sure\s+(?:that\s+)?i\s+(?:(?:remember|don'?t\s+forget)\s+)?|"
+    r"(?:remember\s+to\s+)?(?:ping|buzz|nudge|alert|notify)\s+me\s+(?:when|once|after)\s+|(?:shoot|send|text|message)\s+me\s+(?:a\s+)?(?:notification|alert|message|text|reminder)|i(?:'d|\s+would)\s+like\s+to\s+be\s+(?:nudged|reminded|told|pinged)|"
+    r"i\s+(?:need|want)\s+(?:to\s+be\s+(?:told|reminded)|(?:a|an)\s+(?:reminder|alert|nudge|heads[\s-]?up))|"
+    r"set\s+(?:something|a\s+reminder|an\s+alert)\s+(?:up\s+)?(?:so\s+(?:that\s+)?i\s+(?:remember|don'?t\s+forget)|for\s+me\s+)?)\s*"
+    r"(?:to\s+|about\s+|that\s+(?:i\s+(?:need|have)\s+to\s+)?|when\s+it'?s\s+time\s+to\s+)?", re.I)
+_TIME_WORDS = re.compile(
+    r"\b(?:in|after)\s+(?:about\s+|around\s+)?(?:an?\s+|a\s+couple\s+of\s+|a\s+few\s+|half\s+an?\s+)?\d*(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)\b"
+    r"|\b(?:at|around|by)\s+\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?(?![\d%])"
+    r"|\b(?:on\s+)?(?:" + "|".join(_DAYS) + r"|tomorrow|tonight|today)\b|\b(?:(?:this|in\s+the|tomorrow|today)\s+)?(?:morning|evening|afternoon)\b", re.I)
+
+
+def _clock_words(t: str) -> str:
+    """'half past five' -> '5:30', 'quarter past 5' -> '5:15', 'quarter to 6' -> '5:45' (numbers already digits)."""
+    t = re.sub(r"\bhalf\s+past\s+(\d{1,2})\b", lambda m: f"{m.group(1)}:30", t)
+    t = re.sub(r"\bquarter\s+past\s+(\d{1,2})\b", lambda m: f"{m.group(1)}:15", t)
+    return re.sub(r"\bquarter\s+to\s+(\d{1,2})\b", lambda m: f"{(int(m.group(1)) - 2) % 12 + 1}:45", t)
+
+
+def _reminder(text: str) -> Optional[str]:
+    t = _clock_words(digits(strip_lead(text)))
+    d, c, dy = duration(t), clock(t), day(t)
+    part = re.search(r"\b(morning|evening|afternoon)\b", t)
+    task = _TIME_WORDS.sub(" ", _REMIND_LEAD.sub("", t, count=1))
+    task = re.sub(r"\s+", " ", task).strip(" ,.")
+    task = re.sub(r"^(?:(?:me|that|about|to|when)\s+)+", "", task).strip()
+    if not _REMIND_LEAD.match(t) and not (d or c or dy or part):
+        return None                                  # no way of asking to be reminded and no time: not a reminder ("nope forget that" is not one)
+    if not task or task in ("me", "it", "that"):
+        return f"set a timer for {d}" if d else None
+    if len(task.split()) > 12:
+        return None
+    if re.match(r"(?:the|my|a|an|our)\s|(?!(?:string|spring)\b)[a-z]{3,}ing\b", task, re.I):
+        task = "remember " + task                   # "remember the dentist on friday": a thing, not a verb
+    dyw = f"on {dy}" if dy and dy not in ("tomorrow", "today") else dy
+    if re.search(r"\btonight\b", t) and not c:
+        dyw = "tonight"
+    if part and not c and not d:
+        dyw = (dyw + " " + part.group(1)) if dyw else "this " + part.group(1)
+    when = f"in {d}" if d else (f"{dyw} at {c}" if dyw and c else (f"at {c}" if c else (dyw or "")))
+    return f"remind me to {task} {when}".strip()
+
+
+def _weather(text: str) -> Optional[str]:
+    return "what's the weather tomorrow" if re.search(r"\btomorrow\b", (text or "").lower()) else "what's the weather"
+
+
+def _findfile(text: str) -> Optional[str]:
+    t = strip_lead(text)
+    t = re.sub(r"^(?:where\s+(?:is|are|was|did\s+i\s+(?:put|save|leave|store|keep)|have\s+i\s+(?:put|saved|left|stored))|(?:help\s+me\s+)?(?:find|locate|dig\s+up|pull\s+up|track\s+down|get\s+me)|(?:i'?m|i\s+am)\s+(?:looking\s+for|trying\s+to\s+find)|i\s+(?:need\s+to\s+find|can'?t\s+find|want\s+to\s+(?:open|find))|i\s+need)(?:\s+me)?\s+", "", t, flags=re.I)
+    t = re.sub(r"\s+(?:please|for\s+me|if\s+you\s+can)$", "", t.strip(" .?!"), flags=re.I).strip(" .?!")
+    return f"find {t}" if t and len(t.split()) <= 12 and t != strip_lead(text).strip(" .?!") else None
+
+
 # ---------------------------------------------------------------------------------------------------------------------------- the catalogue
 # label -> examples. Written for MEANING, in different words each, not as the regexes' phrasings; "none" holds ordinary sentences that must not be read as any of them.
 SEEDS: Dict[str, List[str]] = {
@@ -195,6 +250,18 @@ SEEDS: Dict[str, List[str]] = {
     "listfolder": ["list the files in my documents", "what's in my downloads folder", "show me what is on my desktop", "what files do I have in pictures", "give me the contents of my documents folder",
                    "what is inside my music folder"],
     "capabilities": ["what can you do", "what are you able to do", "list your abilities", "what are all your features"],
+    "reminder": ["remind me to stretch in an hour", "I need a nudge to submit the form tomorrow morning", "ping me when it's four so I leave for the airport", "can you remind me to pay the rent on the first",
+                 "tell me in ten minutes that the tea is ready", "wake me with a reminder at seven to call the bank", "make sure I remember my pills tonight", "don't let me forget the parcel pickup on wednesday", "I keep forgetting the meeting on tuesday, set something up", "alert me before the train leaves"],
+    "weather": ["is it going to rain later", "how cold is it out there", "what's the forecast", "should I take a jacket", "what's it like outside", "will it be sunny this weekend"],
+    "clipboard": ["what did I just copy", "tell me what's in the clipboard", "read out the text I copied", "what's the last thing I copied"],
+    "email": ["do I have any unread email", "has anybody written to me", "what's new in my inbox", "did I get any mail today", "is there anything from my manager in my email"],
+    "filesearch": ["where is that pdf I downloaded about taxes", "help me locate the presentation from last month", "I can't find my resume, where is it", "dig up the receipt I saved in march"],
+    "music_pause": ["pause the music", "stop the song for a second", "hold the track", "freeze whatever is playing"],
+    "music_play": ["resume the music", "carry on playing", "continue the song", "unpause it", "put some music on", "start the music again", "let the song keep going", "start playing again"],
+    "music_next": ["skip to the next track", "next song please", "play something else", "I don't like this one, skip it"],
+    "music_prev": ["go back to the previous song", "play the last track again", "back one song"],
+    "music_up": ["turn the music up", "make the music louder", "I can't hear the song, raise it", "bump the volume a bit"],
+    "music_down": ["turn the music down", "make it quieter", "lower the volume a little", "it's too loud, bring it down"],
 }
 NONE: List[str] = [
     "what's the capital of France", "tell me about the roman empire", "how do transformers work in machine learning", "I think the game was great last night",
@@ -204,6 +271,12 @@ NONE: List[str] = [
     "I need to buy milk and eggs", "my sister lives in Amman", "this keyboard is so loud", "it was a long day at work", "the sound in that film was amazing",
     # 28 Nov: "How to teach you new concepts" was read as 'what have I taught you' and answered "I haven't been taught anyone or anything yet".
     "how can you learn from youtube videos",
+    # a feature's own words in ordinary talk
+    "I'll remind him tomorrow", "my mom called me about dinner", "he asked me to buy milk on the way", "the clipboard on the desk is broken", "the mail was late today",
+    "the weather channel is so boring", "I copied that file yesterday", "the music in that cafe was great", "my inbox at work is a mess honestly", "I lost my wallet somewhere in the house",
+    # 27-29 Nov, the lines of the real journal that were taken by a feature they were not for
+    "what?", "huh", "write a file to desktop with what you can do", "you did nothing all the time", "what type of ram do you use", "nope forget that", "forget that one",
+    "the song was too loud at the concert", "play some coldplay", "play a song by adele on youtube", "put on the new album by drake", "the forecast was wrong again last week", "that playlist is my favourite",
 ]
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "memory": _fixed("what's using my memory"), "slow": _fixed("why is my computer slow"), "volume": _volume, "internet": _fixed("is the internet down"),
@@ -213,12 +286,15 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "sad": _fixed("make a sad face"), "wink": _fixed("wink"), "search": _search, "note": _note, "skills": _fixed("what have I taught you"), "joke": _fixed("tell me a joke"),
     "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "hygiene_check": _fixed("check my memory"),
     "listfolder": _listfolder, "hygiene_clean": _fixed("clean up my memory"), "model": _fixed("what model are you running"), "teach_how": _fixed("how to teach you a new concept"), "know_all": _fixed("what do you know"),
+    "reminder": _reminder, "weather": _weather, "clipboard": _fixed("what's on my clipboard"), "email": _fixed("any new email"), "filesearch": _findfile,
+    "music_pause": _fixed("pause the music"), "music_play": _fixed("resume the music"), "music_next": _fixed("next song"), "music_prev": _fixed("previous song"),
+    "music_up": _fixed("turn the volume up"), "music_down": _fixed("turn the volume down"),
 }
 # Things that change something are confirmed when the match is not certain; these only look or say.
-EFFECT = {"awake", "calendar", "downloads", "mic_off", "mic_on", "quiet", "volume", "note"}
+EFFECT = {"awake", "calendar", "downloads", "mic_off", "mic_on", "quiet", "volume", "note", "reminder", "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 # Features about the same stretch of time are easily confused: close scores between them are asked about, not guessed.
 SIBLINGS = [{"plan", "reflect", "yesterday", "away"}, {"memory", "slow"}, {"mic_off", "quiet"}, {"smile", "surprised", "sad", "wink"}, {"hygiene_check", "hygiene_clean"}, {"doctor", "selftest"},
-            {"know_all", "skills", "teach_how", "capabilities"}]
+            {"know_all", "skills", "teach_how", "capabilities"}, {"search", "filesearch"}, {"music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}, {"reminder", "note", "calendar"}]
 
 
 @dataclass
@@ -234,7 +310,8 @@ class Route:
 
 # The features added after the router was written: wordings by construction (a way of asking x something to ask about), so a new phrasing is near one of them, not near whichever few sentences were
 # written down. (The unit and live tests use other sentences.)
-NEW_FEATURES = {"doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder"}
+NEW_FEATURES = {"doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder", "reminder", "weather", "clipboard", "email", "filesearch",
+                "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 _GEN = {
     "doctor": (["is", "are", "did I install", "check whether you have", "verify"], ["everything installed that you need", "all your packages in place", "anything missing for you to run", "your setup complete", "your dependencies there"]),
     "selftest": (["run", "do", "make", "check", "verify"], ["a health check on yourself", "a quick self test", "sure all your features still work", "that nothing in you broke", "your own tests"]),
@@ -245,13 +322,31 @@ _GEN = {
     "listfolder": (["list the files in", "show me what's in", "what's inside", "tell me what's in", "what files are in", "give me everything in", "open up and list", "what do I have in"],
                    ["my documents", "my downloads folder", "downloads", "my desktop", "the pictures folder", "my music", "my videos folder", "documents"]),
     "teach_how": (["how do I", "how can I", "what should I say to", "explain how to", "what's the way to"], ["teach you something new", "make you learn a topic", "get you to learn things", "teach you new concepts"]),
+    "reminder": (["remind me to", "ping me to", "don't let me forget to", "make sure I remember to", "nudge me to", "set something up so I remember to", "alert me to", "buzz me about", "give me a heads up to",
+                  "can you make sure I", "I need to be told to", "I want a reminder to", "I'd like to be nudged to", "shoot me a notification to", "tell me when it's time to", "I need an alert to", "set a reminder for me to", "notify me to"],
+                 ["water the plants tonight", "take my pills at eight", "pay the rent on friday", "submit the form tomorrow morning", "call the bank in twenty minutes", "stretch in an hour", "send the invoice on monday at nine", "ring the plumber on thursday", "book the car service for the first", "feed the cat when I get home"]),
+    "weather": (["what's", "how's", "tell me", "give me"], ["the weather like", "the weather today", "the weather tomorrow", "the forecast", "the temperature outside"]),
+    "clipboard": (["what's", "read me", "show me", "tell me", "what did I put in"], ["on my clipboard", "in my clipboard", "the text I copied", "the last thing I copied", "what I copied"]),
+    "email": (["do I have", "any", "check for", "are there"], ["new emails", "unread mail", "new messages in my inbox", "new mail from anyone", "emails I haven't read"]),
+    "filesearch": (["find", "where is", "where did I put", "where did I save", "help me find", "dig up", "locate"], ["my cv", "the invoice from last week", "the lease", "my passport scan", "that spreadsheet from march", "the contract I was editing"]),
+    "email2": (["did", "has", "have"], ["my boss send me anything", "anyone written to me", "my bank emailed me", "the school replied yet", "I got any messages today"]),
+    "filesearch2": (["I'm looking for", "I need to find", "I can't find", "help me track down", "I want to open"], ["my tax return pdf", "that old budget spreadsheet", "the photo of my passport", "the document about the lease", "my degree certificate"]),
+    "music_down2": (["make the song", "can you make the music", "make it", "I'd like the track", "could the song be"], ["quieter", "softer", "a bit lower", "less loud", "not so loud"]),
+    "music_up2": (["make the song", "can you make the music", "make it", "I'd like the track", "could the song be"], ["louder", "a bit higher", "easier to hear", "much louder"]),
+    "music_prev2": (["go back to", "play again", "replay", "put on"], ["the previous song", "the last track", "the song before this one", "the one that just finished"]),
+    "music_play2": (["keep", "carry on with", "don't stop", "continue", "resume"], ["the music going", "playing the song", "the tunes", "the track"]),
+    "music_pause": (["pause", "stop", "hold"], ["the music", "the song", "this track", "what's playing"]),
+    "music_next": (["skip", "next", "change", "move on from"], ["song", "this song", "the track", "to the next track"]),
+    "music_up": (["turn up", "raise", "bump up", "increase"], ["the music", "the song volume", "the sound of the music", "the music a little"]),
+    "music_down": (["turn down", "lower", "reduce", "decrease"], ["the music", "the song volume", "the sound of the music", "the music a little"]),
 }
 
 
 def generated() -> Dict[str, List[str]]:
     out: Dict[str, List[str]] = {}
     for label, (starts, ends) in _GEN.items():
-        out[label] = [f"{a} {b}" for a in starts for b in ends]
+        out.setdefault(label.rstrip("2"), [])
+        out[label.rstrip("2")] += [f"{a} {b}" for a in starts for b in ends] + (list(starts) if label == "reminder" else [])      # the bare opening too: "don't let me forget to" is a reminder whatever follows
     return out
 
 
@@ -262,13 +357,35 @@ def make_seeds() -> Dict[str, List[str]]:
     s["none"] = list(NONE) + ["can you teach me guitar", "teach me how to cook pasta", "show me how to use excel", "how do I teach my dog to sit", "I want to learn spanish", "I need to test the new build tomorrow",
                               "I installed a new graphics card", "my memory is terrible, I forget everything", "the model on that poster was gorgeous", "he knows everything about cars",
                               "what a head of hair she has", "what a nice day", "what a mess this is", "what's in this box", "what's in the fridge", "what's on your mind today", "tell me about your day"]
+    # A request is not a mention: the same topics in ordinary talk (statements, things told, things past) are ordinary sentences. By construction, so every feature topic has them.
+    topics = ["weather", "forecast", "email", "inbox", "mail", "music", "song", "track", "clipboard", "reminder", "file", "volume", "playlist", "album", "copy"]
+    templates = ["the {t} was awful yesterday", "I really loved the {t} at the party", "my {t} is so annoying lately", "everyone keeps talking about the {t}", "I found my old {t} and it was funny",
+                 "she said the {t} was fine", "the next {t} on that album is my favourite", "he never lets me forget the {t}", "we argued about the {t} all night"]
+    s["none"] += [t.format(t=w) for w in topics for t in templates]
     return s
+
+
+# Labels whose meaning is in HOW the line starts ("don't let me forget to ...", "where did I put ..."): what follows is the thing, and a thing that sounds like ordinary talk (mom, dinner) pulls the whole
+# sentence away from the feature (30 Nov: "don't let me forget to call mom tonight" scored 0.55 for a reminder, 0.54 for ordinary talk). The opening alone is classified too, and counts only when it is strong.
+HEAD_LABELS = {"reminder", "filesearch", "note"}
 
 
 def classify(chooser, text: str) -> Optional[Route]:
     """The feature `text` means, as the canonical phrase its rule understands; None when it is not clear (the caller falls through as before)."""
     if chooser is None or not getattr(chooser, "ready", False):
         return None
+    r = _classify(chooser, text, text)
+    if r is None:
+        words = (text or "").split()
+        if len(words) > 5:
+            h = _classify(chooser, " ".join(words[:5]), text)
+            if h is not None and h.label in HEAD_LABELS and h.score >= chooser.accept + 0.1 and h.margin >= 0.1:
+                return h
+    return r
+
+
+def _classify(chooser, text: str, said: str) -> Optional[Route]:
+    """`text` is what the encoder reads; `said` is the whole line the builders take their slots from."""
     v = chooser.classify(text)
     if not v.label or v.label == "none" or v.label not in BUILD:
         # Close between two features about the same thing: say so and let the caller ask which.
@@ -276,12 +393,20 @@ def classify(chooser, text: str) -> Optional[Route]:
         if len(ranked) >= 2 and ranked[0][1] >= chooser.accept + 0.1 and ranked[0][1] - v.scores.get("none", 0.0) >= 0.03:
             a, b = ranked[0][0], ranked[1][0]
             if any(a in g and b in g for g in SIBLINGS) and ranked[0][1] - ranked[1][1] < chooser.margin and a in BUILD and b in BUILD:
-                pa, pb = BUILD[a](text), BUILD[b](text)
+                pa, pb = BUILD[a](said), BUILD[b](said)
                 if pa and pb:
                     return Route(a, pa, ranked[0][1], ranked[0][1] - ranked[1][1], b, pb, sure=False)
+                if pa or pb:                     # only one of the two can take its slots from this line: that one is offered
+                    return Route(a if pa else b, pa or pb, ranked[0][1], ranked[0][1] - ranked[1][1], b if pa else a, None, sure=False)
         return None
-    phrase = BUILD[v.label](text)
+    phrase = BUILD[v.label](said)
     if not phrase:
+        # The best feature cannot take its slots from this line (a calendar entry needs a time); a close sibling that can ("remember the dentist on friday" is a reminder) is offered, not guessed.
+        for k, sc in sorted(((k, s2) for k, s2 in v.scores.items() if k not in ("none", v.label)), key=lambda kv: -kv[1])[:2]:
+            if k in BUILD and any(v.label in g and k in g for g in SIBLINGS) and v.score - sc < 2 * chooser.margin and sc >= chooser.accept + 0.1:
+                alt = BUILD[k](said)
+                if alt:
+                    return Route(k, alt, sc, v.score - sc, v.label, None, sure=False)
         return None
     ranked = sorted(((k, s) for k, s in v.scores.items() if k not in ("none", v.label)), key=lambda kv: -kv[1])
     runner = ranked[0][0] if ranked else None
@@ -292,4 +417,4 @@ def classify(chooser, text: str) -> Optional[Route]:
         sure = False
     if not sure and v.score < chooser.accept + 0.1:
         return None                                  # a weak match is not worth interrupting for: an ordinary line goes on as it always did
-    return Route(v.label, phrase, v.score, v.margin, runner, BUILD[runner](text) if runner and runner in BUILD else None, sure)
+    return Route(v.label, phrase, v.score, v.margin, runner, BUILD[runner](said) if runner and runner in BUILD else None, sure)
