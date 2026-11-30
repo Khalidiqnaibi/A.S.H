@@ -219,3 +219,21 @@ class SpeechControl:
 
     def status(self) -> Dict[str, Any]:
         return {"brief": self.brief, **self.stats}
+
+
+_SHUTUP = re.compile(r"\bshut\s+(?:the\s+\w+\s+)?up\b|\bbe\s+quiet\b|\bstop\s+(?:talking|speaking)\b|\bquiet\s+down\b", re.I)
+
+
+def wants_shutup(text: str) -> bool:
+    """'shut up' anywhere in a short line, whatever else is said with it ('That's no time for jokes, shut the f--- up'): the quiet command. 30 Nov: it went to the model, which talked for 16 s."""
+    t = (text or "").strip()
+    return bool(t) and len(t.split()) <= 18 and bool(_SHUTUP.search(t))
+
+
+def collapse_repeats(text: str) -> str:
+    """A command said again and again ('stop, stop, stop, stop') is that command said once: 30 Nov the task planner read it as a four-step plan. Only when EVERY word is the same."""
+    words = re.findall(r"[A-Za-z']+", text or "")
+    if len(words) >= 2 and len({w.lower() for w in words}) == 1 and len((text or "").strip()) <= 60:
+        return words[0].lower().capitalize() + ("." if (text or "").strip()[-1:] in ".!" else "")
+    return text
+
