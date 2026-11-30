@@ -6282,16 +6282,20 @@ class AmbientRuntime:
             text = " ".join(str(getattr(ev, "text", "") or "").split())
             if not text or len(text.split()) > 8:
                 return
-            last = getattr(self, "_unrouted_line", None)
+            recent = getattr(self, "_unrouted_lines", None)
+            if recent is None:
+                recent = self._unrouted_lines = deque(maxlen=3)       # the last three: "Unbose my video" / "That's my video." / "Unpause my video" (30 Nov) lost the first to the second
             if handled:
-                if last is not None and now - last[0] <= 30.0 and last[1] != text:
-                    got = self.misheard.from_repeat(last[1], text)
-                    if got:
-                        self.stats["misheard_learned"] = self.stats.get("misheard_learned", 0) + 1
-                        logger.info("Learned a mishearing from the repeat: %r -> %r", got[0], got[1])
-                self._unrouted_line = None
+                for at, line in reversed(list(recent)):
+                    if now - at <= 45.0 and line != text:
+                        got = self.misheard.from_repeat(line, text)
+                        if got:
+                            self.stats["misheard_learned"] = self.stats.get("misheard_learned", 0) + 1
+                            logger.info("Learned a mishearing from the repeat: %r -> %r", got[0], got[1])
+                            break
+                recent.clear()
             else:
-                self._unrouted_line = (now, text)
+                recent.append((now, text))
         except Exception:
             logger.debug("repeat learning failed", exc_info=True)
 

@@ -102,6 +102,12 @@ def m3_runtime():
     rt._repeat_learn(ev("switch to unknownthing"), False, 1000.0)
     rt._repeat_learn(ev("switch to unknowntinc"), True, 1010.0)
     check("on the runtime: unanswered then answered within half a minute teaches it", rt.misheard.pairs.get("unknownthing") == "unknowntinc" and rt.stats.get("misheard_learned") == 1, str(rt.misheard.pairs))
+    rt.misheard.pairs.clear()
+    rt.misheard._rx = None
+    rt._repeat_learn(ev("Unbose my video"), False, 3000.0)
+    rt._repeat_learn(ev("That's my video."), False, 3008.0)
+    rt._repeat_learn(ev("Unpause my video"), True, 3020.0)
+    check("an unrouted line is not forgotten because another unrouted line came after it (30 Nov: 'Unbose' -> 'Unpause' was never learned)", rt.misheard.pairs.get("unbose") == "Unpause", str(rt.misheard.pairs))
     rt._repeat_learn(ev("open the pod bay"), False, 2000.0)
     rt._repeat_learn(ev("open the pot bay"), True, 2100.0)
     check("a minute and a half later it is not tied to the earlier line", "pod" not in rt.misheard.pairs, str(rt.misheard.pairs))
