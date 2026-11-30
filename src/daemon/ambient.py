@@ -679,6 +679,9 @@ class AmbientRuntime:
         self.unrouted = Unrouted(self.cfg.unrouted_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
         from .corpus import Corpus
         self.corpus = Corpus(self.cfg.corpus_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
+        from .phrasebook import PhraseBook
+        self.phrasebook = PhraseBook(os.path.join(os.path.dirname(self.cfg.corpus_path), "phrasebook.json") if self.cfg.corpus_path else None)      # openings learned by tone (phrasebook.py)
+        self._last_tone = None
         self.reminders: Optional[Reminders] = None
         self._reminder_pending: List[str] = []
         if self.cfg.reminders:
@@ -4011,12 +4014,35 @@ class AmbientRuntime:
                 self.undo.push("changing " + r["name"], lambda: (st.items.__setitem__(r["name"], old), st.save()), now)
                 self._learned_shown = (learned.rows(st, sk, now), now)
                 return say(f"Changed {r['name']} to what you said, and marked you as the source.")
+        if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:forget|reset|clear)\s+(?:how\s+(?:i|you)\s+(?:word|phrase)\s+things|the\s+way\s+you\s+word\s+things|your\s+phrasing)\W*$", text, re.I):
+            n = self.phrasebook.forget()
+            return say("Back to my plain wording." if n else "I hadn't learned any wording yet.")
         route = self._meaning_route(text) if len(text.split()) <= 12 else None
         if not (route is not None and route.sure and route.label == "learned_list") and not learned.asks(text):
             return False
         rs = learned.rows(st, sk, now)
         self._learned_shown = (rs, now)
-        return say(learned.listing(rs))
+        ph = self.phrasebook.rows()
+        extra = ""
+        if ph:
+            extra = "\nHow I've learned to word things: " + "; ".join(f"“{r['phrase']}” when you sound {r['tone']} (for “{r['situation']}”, {r['n']} times)" for r in ph) + ". Say “forget how I word things” to reset."
+        return say(learned.listing(rs) + extra)
+
+    def _read_label(self, name: str, seeds, text: str, accept: float = 0.55, margin: float = 0.05):
+        ch = self.chooser(name, seeds, accept=accept, margin=margin)
+        v = ch.classify(text) if ch is not None else None
+        return v.label if v is not None and v.label not in (None, "none") else None
+
+    def _phrase_step(self, text: str, now: float) -> None:
+        """Each user line: it is the verdict on the last acknowledgement (thanks +1, 'no, stop' -1) and its tone decides how the next one is worded (phrasebook.py)."""
+        t = (text or "").strip()
+        if not t or len(t.split()) > 14:
+            self._last_tone = None
+            return
+        from . import phrasebook
+        fb = self._read_label("feedback", phrasebook.feedback_seeds(), t, accept=0.6)
+        self.phrasebook.feedback(1 if fb == "praise" else (-1 if fb == "complaint" else 0), now)
+        self._last_tone = self._read_label("tone", phrasebook.tone_seeds(), t) or ("calm" if self.cfg.chooser_embed is not None else None)      # a line that is none of the other tones is an ordinary calm one
 
     def _declined(self):
         from . import proposals
@@ -7706,6 +7732,8 @@ class AmbientRuntime:
         if outcome == "play" and self.cfg.game_voice:
             meta["voice"] = self.cfg.game_voice          # games in a character voice
         try:
+            if isinstance(getattr(rep, "say", None), str):
+                rep.say = self.phrasebook.apply(rep.say, self.clock(), self._last_tone)
             self.response_sink(rep.say, meta)
             tail = str(rep.say or "").rstrip()[-160:]
             # A question put to the user -- "Want me to open it?", "Shut ASH down completely? Say yes" -- is answered by a bare
@@ -7834,6 +7862,7 @@ class AmbientRuntime:
             from . import followup as _fu
             _t0 = str(getattr(ev, "text", "") or "").strip()
             if _t0 and self._user_source(ev) and _fu.kind(_t0) is None and (getattr(ev, "meta", None) or {}).get("read_as") != "again":
+                self._phrase_step(_t0, now)
                 self._prev_line_before = getattr(self, "_prev_line", None)      # the line before this one, for "give me an example" (this line is the follow-up, not the topic)
                 self._prev_line = (_t0, now)               # what "what about now" and "what does that mean" refer to (with the last thing said)
         except Exception:
