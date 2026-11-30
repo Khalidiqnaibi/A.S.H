@@ -109,6 +109,9 @@ _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven":
 _NUMBER = re.compile(_LEAD + r"(?:(?:number|label|list)\s+(?:the\s+)?(?:screen|buttons|links|things\s+(?:i\s+can\s+)?click)|show\s+(?:me\s+)?(?:the\s+)?numbers|"
                      r"what\s+can\s+i\s+click(?:\s+on)?(?:\s+(?:here|now))?|what(?:'s|\s+is)\s+clickable)" + _END, re.I)
 _CLICKN = re.compile(_LEAD + r"(?:click|press|tap|select|choose)\s+(?:on\s+)?(?:number\s+|item\s+)?(?P<n>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)" + _END, re.I)
+_ORD = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "last": -1}
+# V4, click by place: "open the second video", "play the third result" -- the page's own titles (the long lines of text on the screen), counted from the top; the title is read back as it is clicked.
+_CLICKORD = re.compile(_LEAD + r"(?:click|open|play|press|choose|select|go\s+to|watch|pick|tap)\s+(?:on\s+)?(?:the\s+)?(?P<o>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d{1,2}(?:st|nd|rd|th))\s+(?:one|video|result|link|item|thumbnail|suggestion|recommendation|title)(?:\s+(?:on|in)\s+(?:the\s+)?(?:page|screen|list))?" + _END, re.I)
 _NOT_A_CLICK_TARGET = re.compile(r"^(?:it|that|this|here|there|space|enter|escape|esc|tab|delete|backspace|the\s+screen|my\s+(?:files?|notes?|memory)|everything|something|anything|"
                                  r"me|you|ash|yes|no|ok|okay|up|down|left|right|home|end|[a-z]|f\d{1,2}|play|pause|stop|next|previous|mute|settings?|memory)$", re.I)
 
@@ -148,6 +151,10 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         return pa                                   # the video in front as a remote: like, subscribe, speed, captions, seek (player.py)
     if _NUMBER.match(t):
         return Action("number")
+    m = _CLICKORD.match(t)
+    if m:
+        o = m.group("o").lower()
+        return Action("click_ord", arg=_ORD.get(o) or int(re.sub(r"\D", "", o)), say="Clicked it.")
     m = _CLICKN.match(t)
     if m:
         n = m.group("n").lower()
@@ -633,6 +640,20 @@ class Control:
             t, x, y = self._numbered[n - 1]
             ok = self.ex.click("click", (x, y))
             a.say = f"Clicked {t}."
+        elif a.kind == "click_ord":
+            items = self.ex.screen_items(40) if hasattr(self.ex, "screen_items") else []
+            titles = [(t, x, y) for (t, x, y) in items if len(t) >= 14 and len(t.split()) >= 3]
+            if not titles:
+                self.stats["failed"] += 1
+                return "I can't find any titles on the screen to count from."
+            n = int(a.arg)
+            if n == -1:
+                n = len(titles)
+            if not 1 <= n <= len(titles):
+                return f"I only see {len(titles)} titles on the screen."
+            t, x, y = titles[n - 1]
+            ok = self.ex.click("click", (x, y))
+            a.say = f"Clicked number {n}: {t[:70]}."
         elif a.kind == "find_click":
             many = self.ex.find_all(str(a.arg)) if hasattr(self.ex, "find_all") else None
             if many and len(many) >= 2:
