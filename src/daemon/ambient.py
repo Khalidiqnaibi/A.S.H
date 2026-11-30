@@ -7753,6 +7753,7 @@ class AmbientRuntime:
             from . import followup as _fu
             _t0 = str(getattr(ev, "text", "") or "").strip()
             if _t0 and self._user_source(ev) and _fu.kind(_t0) is None and (getattr(ev, "meta", None) or {}).get("read_as") != "again":
+                self._prev_line_before = getattr(self, "_prev_line", None)      # the line before this one, for "give me an example" (this line is the follow-up, not the topic)
                 self._prev_line = (_t0, now)               # what "what about now" and "what does that mean" refer to (with the last thing said)
         except Exception:
             pass
@@ -8292,6 +8293,26 @@ class AmbientRuntime:
         return bool(self._commands is not None and text and len(text) <= 160 and self._user_source(ev)
                     and said_to_ash and not (getattr(ev, "meta", None) or {}).get("guest") and src != "flow")
 
+    def _carry_over(self, ev, now: float) -> None:
+        """"Give me an example", "tell me more", "say it simpler": read by meaning AFTER every rule has declined the line (so a complete request or another feature's line is never taken),
+        and put in terms of the last question and answer before it goes on to the model (followup.py)."""
+        from . import followup
+        prev = getattr(self, "_prev_line", None)
+        before = getattr(self, "_prev_line_before", None)
+        out_ = str(getattr(self, "_last_out", "") or "")
+        text = str(getattr(ev, "text", "") or "")
+        if not prev or not out_ or (getattr(ev, "meta", None) or {}).get("read_as") or len(text.split()) > 9:
+            return
+        last = (before[0], before[1]) if before and prev[0] == text.strip() else (prev[0], prev[1])
+        if now - last[1] > 300.0:
+            return
+        ch = self.chooser("carry", followup.carry_seeds(), accept=0.5, margin=0.04)
+        v = ch.classify(text) if ch is not None else None
+        if v is not None and v.label in ("example", "more", "simpler", "shorter"):
+            self.stats["followup_carry"] = self.stats.get("followup_carry", 0) + 1
+            ev.meta = dict(getattr(ev, "meta", None) or {}, heard_as=text, read_as="carry")
+            ev.text = followup.carry_line(v.label, last[0], out_)
+
     def _loose_command(self, ev, now: float) -> bool:
         """No rule took the line as said. Cleaned ("Ash, can you pause the music for me" -> "pause the music"), then
         spelled right ("pasue the musci"), then the nearest known command ("pause the music that's playing"): run when
@@ -8299,6 +8320,7 @@ class AmbientRuntime:
         in "what time is it" is still a fast answer, not a model call."""
         if not self._loose_ok(ev):
             return False
+        self._carry_over(ev, now)
         cm = self._commands
         text = str(ev.text)
         try:
