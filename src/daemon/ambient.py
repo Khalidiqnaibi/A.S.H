@@ -3977,6 +3977,47 @@ class AmbientRuntime:
         self._proposal_pending = (c["text"], c["label"], now)
         return say(proposals.question(c, phrase) + (f" ({len(cs) - 1} more after this.)" if len(cs) > 1 else ""))
 
+    def _learned_request(self, ev, now: float) -> bool:
+        """'Show me everything you've learned' -- the numbered list (learned.py); while it is on screen (10 minutes), 'forget number 2' and 'change number 1 to ...' act on it."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import learned, kept
+        text = str(getattr(ev, "text", "") or "").strip()
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        st, sk = self._learn_store(), self._skills_obj()
+        cur = getattr(self, "_learned_shown", None)
+        if cur is not None and now - cur[1] <= 600.0:
+            what, rs, new = learned.pick(text, cur[0])
+            if what == "miss":
+                return say("There's no such number on the list. Say \u201cshow me what you've learned\u201d to see it again.")
+            if what == "forget":
+                r = rs[0]
+                gone, undo = kept.forget([kept.Cand(r["kind"], r["name"], r["source"])], st, sk)
+                if not gone:
+                    return say("I don't have that any more.")
+                self.undo.push("forgetting " + r["name"], undo, now)
+                self._learned_shown = (learned.rows(st, sk, now), now)
+                return say("Forgot " + gone[0] + ". Say \u201cundo\u201d to bring it back.")
+            if what == "edit":
+                r = rs[0]
+                if r["kind"] != "lesson" or r["name"] not in st.items:
+                    return say("I can only change what I learned, not a skill.")
+                old = dict(st.items[r["name"]])
+                st.items[r["name"]] = dict(old, summary=new, source="you", at=now)
+                st.save()
+                self.undo.push("changing " + r["name"], lambda: (st.items.__setitem__(r["name"], old), st.save()), now)
+                self._learned_shown = (learned.rows(st, sk, now), now)
+                return say(f"Changed {r['name']} to what you said, and marked you as the source.")
+        route = self._meaning_route(text) if len(text.split()) <= 12 else None
+        if not (route is not None and route.sure and route.label == "learned_list") and not learned.asks(text):
+            return False
+        rs = learned.rows(st, sk, now)
+        self._learned_shown = (rs, now)
+        return say(learned.listing(rs))
+
     def _declined(self):
         from . import proposals
         if getattr(self, "_declined_store", None) is None:
@@ -7932,6 +7973,8 @@ class AmbientRuntime:
             return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._learned_request(ev, now):
+            return True
         if not loose and self._kept_request(ev, now):
             return True
         # "Privacy mode", "turn off the mic", "smile", "what's your status":
