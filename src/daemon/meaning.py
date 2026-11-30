@@ -216,6 +216,11 @@ def _findfile(text: str) -> Optional[str]:
 
 # ---------------------------------------------------------------------------------------------------------------------------- the catalogue
 
+def _prereq_topic(t):
+    from .study import prereq_topic
+    return prereq_topic(t)
+
+
 def _diff_terms(t):
     from .study import diff_terms
     return diff_terms(t)
@@ -248,6 +253,7 @@ SEEDS: Dict[str, List[str]] = {
     "joke": ["tell me a joke", "got anything funny", "make me laugh", "say something amusing"],
     "doctor": ["is everything installed properly", "am I missing anything you need to run", "do you have all the packages you need", "why aren't you starting, is something not installed", "verify your installation"],
     "selftest": ["did the update break anything in you", "is anything broken in you", "make sure you still work", "run a self check", "are all your features still working", "test yourself please", "verify that nothing broke"],
+    "prereq": ["what should I learn before pushdown automata", "what do I need to know first to understand compilers", "which basics come before turing machines", "where do I start with logic gates", "give me a reading order for automata theory", "what are the prerequisites for matrix multiplication"],
     "concept_diff": ["what separates a stack from a queue", "how is a turing machine different from a pushdown automaton", "compare dfa and nfa for me", "tell me the difference between tcp and udp", "is a compiler the same as an interpreter", "stack versus heap, what is the difference"],
     "quiz": ["quiz me on what you taught me", "test what I remember from the lessons", "ask me a question about what I studied", "give me a pop quiz", "see if I know the things you learned", "drill me on the terms"],
     "glossary": ["show me all the terms you have learned", "what words are in my glossary", "list the terms and what they mean", "give me my study glossary", "read me the definitions you have kept", "a list of every concept with a one line meaning"],
@@ -298,7 +304,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "yesterday": _fixed("what did I do yesterday"), "update": _fixed("what's your latest update"), "away": _fixed("what happened while I was away"),
     "mic_off": _fixed("turn off the mic"), "mic_on": _fixed("turn on the mic"), "quiet": _quiet, "smile": _fixed("smile"), "surprised": _fixed("look surprised"),
     "sad": _fixed("make a sad face"), "wink": _fixed("wink"), "search": _search, "note": _note, "skills": _fixed("what have I taught you"), "joke": _fixed("tell me a joke"),
-    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "concept_diff": lambda t: (lambda d: f"difference between {d[0]} and {d[1]}" if d else None)(_diff_terms(t)), "quiz": _fixed("quiz me"), "glossary": _fixed("show my glossary"), "logic_suggest": _fixed("suggest some rules"), "logic_follows": _fixed("what follows"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
+    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "prereq": lambda t: (lambda x: f"what should I learn before {x}" if x else None)(_prereq_topic(t)), "concept_diff": lambda t: (lambda d: f"difference between {d[0]} and {d[1]}" if d else None)(_diff_terms(t)), "quiz": _fixed("quiz me"), "glossary": _fixed("show my glossary"), "logic_suggest": _fixed("suggest some rules"), "logic_follows": _fixed("what follows"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
     "listfolder": _listfolder, "hygiene_clean": _fixed("clean up my memory"), "model": _fixed("what model are you running"), "teach_how": _fixed("how to teach you a new concept"), "know_all": _fixed("what do you know"),
     "reminder": _reminder, "weather": _weather, "clipboard": _fixed("what's on my clipboard"), "email": _fixed("any new email"), "filesearch": _findfile,
     "music_pause": _fixed("pause the music"), "music_play": _fixed("resume the music"), "music_next": _fixed("next song"), "music_prev": _fixed("previous song"),

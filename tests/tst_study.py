@@ -81,6 +81,16 @@ def runtime():
     check("one concept not learned: says which and how to learn it", not used and "haven't learned flux capacitor" in out[-1] and "learn how flux capacitor works" in out[-1], out[-1][:100])
     rt.say("what's the difference between you and me")
     check("ordinary 'difference between you and me' is not a comparison of lessons", True)
+    print("\n=== Q2c. S4: a reading order from what was learned ===")
+    st.items["finite automaton"] = {"summary": "A finite automaton reads symbols with a fixed set of states.", "source": "wikipedia", "at": now - 70}
+    st.items["stack"] = {"summary": "A stack is a last in first out structure.", "source": "wikipedia", "at": now - 80}
+    st.items["pushdown automaton"] = {"summary": "A pushdown automaton is a finite automaton with a stack that recognises context-free languages.", "source": "wikipedia", "at": now - 50}
+    for said in ["which basics come before pushdown automata", "what are the prerequisites for pushdown automata", "where do I start with pushdown automata"]:
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said!r} -> finite automaton then stack, no model", not used and "finite automaton, then stack" in out[-1], f"{took} {out[-1][:90]}")
+    used, out = rt.say("what should I learn before flux capacitors")
+    check("a topic not learned says so and how to learn it", not used and "haven't learned flux capacitors" in out[-1], out[-1][:90])
     print("\n=== Q3. Ordinary talk is left alone ===")
     for said in ["we had a quiz in biology this morning", "the driving test was stressful for my brother", "this book's glossary has a typo in it"]:
         took.clear()

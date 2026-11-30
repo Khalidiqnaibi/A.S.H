@@ -4202,6 +4202,11 @@ class AmbientRuntime:
             self._study_quiz = None
             return say(("Here it is: " if verdict == "skip" else "Not quite -- ") + pend["q"]["answer"] + " Say “quiz me” for another.")
         route = self._meaning_route(text) if len(text.split()) <= 14 else None
+        pt = study.prereq_topic(text)
+        if pt is not None and ((route is not None and route.sure and route.label == "prereq") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+should\s+i\s+learn\s+before\b", text, re.I)):
+            from . import learnweb as _lw2
+            self._last_why = {"kind": "memory"}
+            return say(study.reading_order(st, pt, _lw2.find_learned))
         dt = study.diff_terms(text)
         if dt is not None:
             from . import learnweb
