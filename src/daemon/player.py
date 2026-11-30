@@ -45,7 +45,7 @@ def canon(text: str) -> Optional[str]:
         return "subscribe to this channel"
     if re.search(r"\bcaptions?\b|\bsubtitles?\b|\bcc\b", t):
         return "turn the captions off" if re.search(r"\b(?:off|hide|disable|remove|without|stop|no)\b", t) else "turn the captions on"
-    if re.search(r"\btheat(?:er|re)\b|\bcinema\s+mode\b", t):
+    if re.search(r"\btheat(?:er|re)\s+(?:mode|view)\b|\bcinema\s+(?:mode|view)\b|\b(?:wider|widen|wide)\s+(?:the\s+)?(?:player|video)\b|\bput\s+(?:it|this)\s+in\s+theat(?:er|re)\b", t):
         return "theater mode"
     if re.search(r"\b(?:faster|speed\s+(?:it\s+)?up|quicker|1\.25|1\.5|2x|double\s+speed|hurry)\b", t) and not re.search(r"\bnot\b", t):
         return "play faster"

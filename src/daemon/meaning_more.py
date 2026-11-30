@@ -131,7 +131,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "watch_save": _fixed("save this video"), "watch_gist": _fixed("summarize this video"), "apps_list": _apps, "canrun": _canrun, "net_sent": _fixed("what did you send out today"),
     "app_switch": _switch, "learn_web": _learn, "graph_path": _graph,
     "pl_like": lambda t: "like this video", "pl_sub": lambda t: "subscribe to this channel", "pl_speed": _pl,
-    "pl_cc": lambda t: _pl(t), "pl_seek": lambda t: _pl(t), "pl_theater": lambda t: "theater mode",
+    "pl_cc": lambda t: _pl(t), "pl_seek": lambda t: _pl(t), "pl_theater": _pl,
 }
 
 # Closing a tab changes what is on the screen; the others look, say, or move the view. Confirmed when the match is not certain.
@@ -144,6 +144,7 @@ _TOPICS = ["page", "tab", "video", "channel", "screen", "game", "app", "laptop",
 _TEMPLATES = ["I scrolled through the {t} for ages last night", "the {t} was so slow yesterday", "my brother loves that {t}", "she told me the {t} crashed again", "we talked about the {t} all evening",
               "I can't believe how good the {t} looked", "he said the {t} was too expensive"]
 NONE: List[str] = ([t.format(t=w) for w in _TOPICS for t in _TEMPLATES] + [
+    "the screen in the cinema was huge", "we watched it at the cinema last night", "the theatre was packed on friday", "I love the theater, it is so lively", "the player on my team is injured", "that actor is wide awake on stage",
     "I like this video a lot", "he subscribed to ten channels last year", "the subtitles in that movie were badly translated", "my phone speed is so slow today", "go back to bed it is late", "she skipped ahead in the queue",
     "that thumbnail looks like a cartoon", "the theater down the road is closing", "I jumped forward in my career quickly",
     "I watched a documentary about space last week", "the guy who made that movie is a genius", "she saves every receipt for her taxes", "I wish I could learn the piano someday",
