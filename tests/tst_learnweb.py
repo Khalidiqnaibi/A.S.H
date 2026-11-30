@@ -36,7 +36,7 @@ def main():
     check("your own history comes first, the web fills the rest", out["from_history"] == ["photoshop"] and out["from_web"] == ["make a thumbnail"] and not out["queued"], str(out))
     check("each concept is saved with where it came from", st.items["photoshop"]["source"] == "your own history" and st.items["make a thumbnail"]["source"] == "google")
     check("and a skill that goes to the same search", sorted(t["phrase"] for t in taught) == ["make a thumbnail", "photoshop"] and taught[0]["steps"][0]["do"] == "search")
-    check("what it says ends by asking", lw.say(out).endswith("Is that right?") and "from the web: make a thumbnail" in lw.say(out), lw.say(out))
+    check("what it says ends by asking", lw.say(out).endswith("to drop it.") and "make a thumbnail -- A thumbnail is made by opening the canvas" in lw.say(out) and "(the web)" in lw.say(out) and "(what you did yourself)" in lw.say(out), lw.say(out))
     check("it survives a restart", lw.Store(os.path.join(d, "learned.json")).items.keys() == st.items.keys())
     print("\n=== L3. Offline: queued, done later ===")
     def down(c):
@@ -93,6 +93,16 @@ def main():
         lw._get, lw.is_online = real_get, real_online
     check("Bing snippets are read", lw.snippet_from_bing('<li class="b_algo"><p class="b_lineclamp3">Plain words about a thing that is long enough to count.</p></li>').startswith("Plain words"))
 
+    print("\n=== L3c. What was learned is SHOWN, and 'tell me what you learned' is said in the same breath (30 Nov) ===")
+    gs = {"logic gates": ("A logic gate is a device that performs a Boolean function. It takes one or more binary inputs and produces one output. Gates are built from transistors.", "google")}
+    one = {"concepts": ["logic gates"], "saved": ["logic gates"], "from_web": ["logic gates"], "from_history": [], "queued": [], "empty": [], "rejected": [], "gists": gs}
+    check("the confirmation shows the first sentence and where it came from, and asks", lw.say(one) == "I learned: logic gates -- A logic gate is a device that performs a Boolean function. (the web). Is that right? Say “no” to drop it.", lw.say(one))
+    told = lw.say(one, tell=True)
+    check("told: all of it, no question", told.startswith("Here's what I learned: logic gates -- A logic gate is a device") and "built from transistors" in told and "Is that right" not in told, told)
+    for said, want in (("logic gates and tell me what you learned", ("logic gates", True)), ("logic gates, then tell me about it", ("logic gates", True)), ("push down automata and explain it to me", ("push down automata", True)),
+                       ("use linux pipes", ("use linux pipes", False)), ("how to tell time and set a clock", ("how to tell time and set a clock", False))):
+        check(f"split: {said!r}", lw.split_tell(said) == want, str(lw.split_tell(said)))
+
     print("\n=== L4. In the runtime ===")
     import tst_modellast as tm
 
@@ -110,7 +120,7 @@ def main():
         if getattr(rt, "_learn_pending", None):
             break
         _t1.sleep(0.1)
-    check("learned by rule, no model, and asked if right", not used and getattr(rt, "_learn_last", None) and lw.say(rt._learn_last[0]).endswith("Is that right?") and sorted(rt._skills_obj().skills) == ["make a thumbnail", "photoshop"], f"{used} {said} {sorted(rt._skills_obj().skills)}")
+    check("learned by rule, no model, and asked if right", not used and getattr(rt, "_learn_last", None) and lw.say(rt._learn_last[0]).endswith("to drop it.") and sorted(rt._skills_obj().skills) == ["make a thumbnail", "photoshop"], f"{used} {said} {sorted(rt._skills_obj().skills)}")
     used, said = rt.say("no")
     check("a no forgets them", said and said[-1].startswith("Okay -- forgot 2"), f"{said}")
     rt = rig(down)
@@ -147,7 +157,7 @@ def main():
     st3 = lw.Store(None)
     out = lw.learn("how to use linux pipes", st3, None, lambda c: [], None)
     check("offline, a concept in the pack is learned from it and also queued for the web", out["from_pack"] == ["use linux pipes"] and "use linux pipes" in st3.queue and st3.items["use linux pipes"]["source"] == "my offline knowledge pack", str(out))
-    check("and said so", "from my offline knowledge pack: use linux pipes" in lw.say(out), lw.say(out))
+    check("and said so", "use linux pipes -- " in lw.say(out) and "(my offline pack)" in lw.say(out), lw.say(out))
     out = lw.learn("rigging in blender", lw.Store(None), None, lambda c: [], None)
     check("a concept it knows nothing of is still only queued", out["queued"] and not out["from_pack"], str(out))
     rt = rig(down)

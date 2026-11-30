@@ -289,6 +289,7 @@ def concepts(problem: str) -> List[str]:
 class Store:
     def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time):
         self.path, self.clock = path, clock
+        self.last_saved: Dict[str, Any] = {}          # what the last lesson kept: {concept: (summary, source)}
         self.items: Dict[str, Dict[str, Any]] = {}
         self.queue: List[str] = []
         if path and os.path.exists(path):
@@ -518,7 +519,8 @@ def pack_lookup(concept: str, dirs: Optional[List[str]] = None) -> str:
 def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None, embed=None) -> Dict[str, Any]:
     """Run the method. Returns {"concepts": [...], "from_history": [...], "from_web": [...], "queued": [...], "saved": [...]} -- what was done with each."""
     cs = concepts(problem)
-    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": [], "rejected": []}
+    out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": [], "rejected": [], "gists": {}}
+    store.last_saved = {}
     for c in cs:
         mine = history(c) or []
         if mine:
@@ -555,11 +557,13 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             out["queued"].append(c)
         elif c not in out["rejected"]:
             out["empty"].append(c)             # the network answered and the search had nothing usable: not 'offline', and not worth queueing
+    out["gists"] = {c: store.last_saved[c] for c in out["saved"] if c in store.last_saved}      # what was kept and from where: so what is asked about is what is shown
     store.save()
     return out
 
 
 def _save(store: Store, concept: str, summary: str, source: str, teach) -> None:
+    store.last_saved[concept] = (summary, source)
     store.items[concept] = {"summary": summary, "source": source, "at": store.clock()}
     if concept in store.queue:
         store.queue.remove(concept)
@@ -598,9 +602,44 @@ def forget(store: Store, names: List[str]) -> int:
     return n
 
 
-def say(out: Dict[str, Any]) -> str:
+_SRC_WORDS = {"google": "the web", "your own history": "what you did yourself", "my offline knowledge pack": "my offline pack"}
+_TELL_TAIL = re.compile(r"\s*(?:,\s*)?(?:and\s+)?(?:then\s+)?(?:tell|show|explain|read|give|say)\s+(?:it\s+)?(?:to\s+)?me(?:\s+(?:what\s+(?:you|it)\s+(?:learn(?:ed|t)|found|got|know|has)|about\s+(?:it|that|them)|the\s+(?:answer|result|gist)|everything))?\s*[.!?]*\s*$|"
+                        r"\s*(?:,\s*)?(?:and\s+)?(?:then\s+)?(?:what\s+(?:did\s+you|have\s+you)\s+(?:learn|find)(?:ed|t)?)\s*[.!?]*\s*$", re.I)
+
+
+def split_tell(problem: str):
+    """('logic gates', True) for 'logic gates and tell me what you learned': the request to be told is part of the same sentence, not a thing to learn (30 Nov: the answer was never said)."""
+    p = problem or ""
+    m = _TELL_TAIL.search(p)
+    return (p[:m.start()].strip(" ,"), True) if m and m.start() > 2 else (p, False)
+
+
+def gist_line(concept: str, summary: str, source: str, full: bool = False) -> str:
+    """One kept item as it is shown: what it is, in its first sentence or two, and where it came from -- so a 'yes' is a judgement of something you read."""
+    s = re.sub(r"\s+", " ", summary or "").strip()
+    first = re.split(r"(?<=[.!?])\s", s, 1)[0]
+    cut = s if full else (first if len(s) > 120 and len(first) >= 30 else s)[:220]
+    if len(cut) < len(s) and not full and not cut.endswith((".", "!", "?")):
+        cut = cut.rstrip(" ,;") + "..."
+    return f"{concept} -- {cut} ({_SRC_WORDS.get(source, source)})"
+
+
+def say(out: Dict[str, Any], tell: bool = False) -> str:
+    """What was learned, SHOWN (each item's gist and source), then asked about. `tell`: the person asked to be told what was learned in the same breath -- the whole of it, and no question."""
     if not out["concepts"]:
         return "I couldn't find a thing to learn in that."
+    gists = out.get("gists") or {}
+    if gists:
+        shown = "; ".join(gist_line(c, s, src, full=tell) for c, (s, src) in gists.items())
+        rest = []
+        if out["queued"]:
+            rest.append("no connection for " + ", ".join(out["queued"]) + " -- queued for when I'm online")
+        if out.get("empty"):
+            rest.append("nothing usable on the web for " + ", ".join(out["empty"]))
+        if out.get("rejected"):
+            rest.append("what the web gave for " + ", ".join(out["rejected"]) + " was not about it, so I didn't keep it")
+        tail = (" " + "; ".join(rest).capitalize() + ".") if rest else ""
+        return ("Here's what I learned: " if tell else "I learned: ") + shown + "." + tail + ("" if tell else " Is that right? Say “no” to drop it.")
     bits = []
     if out["from_history"]:
         bits.append("from what you've done yourself: " + ", ".join(out["from_history"]))
