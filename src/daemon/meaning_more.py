@@ -57,6 +57,22 @@ def _switch(text: str) -> Optional[str]:
     return f"switch to {a}" if a and not re.fullmatch(r"(?:it|that|this|there|here|screen|page|tab)", a, re.I) else None
 
 
+def _graph(text: str) -> Optional[str]:
+    """'how is omar connected to the chip project' / 'what links lieth and my sister' / 'how do I know omar' -> 'how is X connected to Y' (Y is 'me' when only one thing is named)."""
+    t = _clean(_POLITE.sub("", text or ""))
+    for rx in (r"(?:how|in\s+what\s+way)\s+(?:is|are)\s+(?P<a>.+?)\s+(?:connected|related|linked|tied)\s+(?:to|with)\s+(?P<b>.+)",
+               r"(?:what|which)\s+(?:connects|links|ties|relates)\s+(?P<a>.+?)\s+(?:and|with|to)\s+(?P<b>.+)",
+               r"(?:is\s+there|what(?:'s|\s+is)\s+the)\s+(?:a\s+)?(?:link|connection|relationship|relation)\s+between\s+(?P<a>.+?)\s+and\s+(?P<b>.+)",
+               r"how\s+do\s+i\s+know\s+(?P<a>.+)(?P<b>)"):
+        m = re.match(rx + "$", t, re.I)
+        if m:
+            a, b = _clean(m.group("a")), _clean(m.group("b")) or "me"
+            a, b = re.sub(r"^(?:the\s+)?", "", a, flags=re.I), re.sub(r"^(?:the\s+)?", "", b, flags=re.I)
+            if a and b and len(a.split()) <= 4 and len(b.split()) <= 4:
+                return f"how is {a} connected to {b}"
+    return None
+
+
 def _learn(text: str) -> Optional[str]:
     """'go and study push down automata' / 'I want you to research how a stack works online' -> 'learn about push down automata'."""
     t = _clean(_POLITE.sub("", text or ""))
@@ -92,6 +108,8 @@ SEEDS: Dict[str, List[str]] = {
                  "what information did you share with websites today", "which sites did you contact", "was anything of mine transmitted over the internet", "tell me every request you made to the web"],
     "app_switch": ["go to chrome", "bring up spotify", "jump over to discord", "take me back to word", "switch to the claude app", "let me see my browser", "change over to visual studio code",
                    "hop into notepad", "get me to the file explorer", "I want to be in excel now", "put the calculator in front"],
+    "graph_path": ["how is omar connected to the chip project", "what links lieth and my sister", "is there a connection between khalid and linda", "how do I know omar", "what's the relationship between omar and lieth",
+                   "in what way are my cousin and the chip project related", "how are linda and the robotics club tied together"],
     "learn_web": ["go and study push down automata", "I want you to research how a stack works", "look into logic gates online", "find out how matrix multiplication can be faster", "read up on turing machines for me", "learn about finite automata from the web",
                   "do a bit of research on binary trees", "do some reading up on sorting algorithms", "go research how compilers work", "get yourself up to speed on compilers", "I'd like you to understand how dns works, look it up", "teach yourself about neural networks"],
 }
@@ -100,7 +118,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "ctl_fullscreen": _fixed("full screen"), "ctl_scroll_down": _fixed("scroll down"), "ctl_scroll_up": _fixed("scroll up"), "ctl_newtab": _fixed("new tab"), "ctl_closetab": _fixed("close this tab"),
     "ctl_number": _fixed("number the screen"), "dictate": _fixed("start dictating"), "watch_what": _fixed("what am I watching"), "watch_who": _fixed("who made this video"),
     "watch_save": _fixed("save this video"), "watch_gist": _fixed("summarize this video"), "apps_list": _apps, "canrun": _canrun, "net_sent": _fixed("what did you send out today"),
-    "app_switch": _switch, "learn_web": _learn,
+    "app_switch": _switch, "learn_web": _learn, "graph_path": _graph,
 }
 
 # Closing a tab changes what is on the screen; the others look, say, or move the view. Confirmed when the match is not certain.

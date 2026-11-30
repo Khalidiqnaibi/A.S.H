@@ -32,12 +32,13 @@ LINES = [
     ("would starfield run okay on this laptop", "_machine_request"), ("is this computer strong enough for baldur's gate", "_machine_request"), ("could my pc cope with fortnite", "_machine_request"),
     ("have you sent anything online since this morning", "_sent_request"), ("what data have you shared over the internet today", "_sent_request"),
     ("let me see discord now", "_desktop_request"), ("bring me over to the browser", "_desktop_request"), ("hop to notepad", "_desktop_request"),
+    ("what ties lieth and my sister together", "_graph_request"), ("is there any link between omar and khalid", "_graph_request"),
     ("I want you to go and study how a stack works", "_learn_request"), ("do some research on regular expressions", "_learn_request"), ("find out about turing machines on the web", "_learn_request"),
 ]
 ORDINARY = ["I scrolled down my feed for an hour last night", "the new tab in my browser is so slow", "my friend watches that channel every day", "that video was hilarious yesterday",
             "she saves every receipt in a folder", "he downloaded too many games last year", "the page on the website looked great", "my laptop ran hot while I was gaming",
             "I sent a package to my cousin today", "we went to the market and switched cars", "I studied for my physics exam all night", "the screen in the cinema was huge"]
-CTL = {"_control_request", "_watching_request", "_inventory_request", "_machine_request", "_sent_request", "_desktop_request", "_learn_request"}
+CTL = {"_graph_request", "_control_request", "_watching_request", "_inventory_request", "_machine_request", "_sent_request", "_desktop_request", "_learn_request"}
 
 
 def build():
@@ -57,7 +58,7 @@ def build():
     net.configure(probe=lambda: False)
     rt._learn_fetch = lambda: None                      # no network in a test
     rt.jobs.sync = True
-    for name in ("_control_request", "_watching_request", "_inventory_request", "_machine_request", "_sent_request", "_desktop_request", "_learn_request"):
+    for name in ("_graph_request", "_control_request", "_watching_request", "_inventory_request", "_machine_request", "_sent_request", "_desktop_request", "_learn_request"):
         fn = getattr(rt, name)
 
         def wrap(fn=fn, name=name):

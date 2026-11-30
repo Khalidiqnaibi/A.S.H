@@ -92,10 +92,33 @@ def g4_disk_and_migration():
     check("the old store is untouched", kb.relation_of("Omar") == "cousin")
 
 
+def g5_runtime():
+    print("\n=== G5. 'How is X connected to Y' on the runtime ===")
+    import tst_effects as te
+    d = tempfile.mkdtemp()
+    h = te.rig(wonder=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
+    rt = getattr(h, "rt", h)
+    rt.brain.user = "Khalid"
+    rt.wonder.kb.store_relation("Omar", role="cousin", via="said", source="remember Omar is my cousin")
+    rt.wonder.kb.store_between("Omar", "Linda", "Omar is Linda's friend")
+    n = len(rt.ash.calls)
+    h.say("how is Omar connected to Linda", source="console")
+    check("answered from the graph, no model: the chain as told", "Omar" in h.out[-1] and "Linda" in h.out[-1] and len(rt.ash.calls) == n, h.out[-1])
+    h.say("how is Omar connected to me", source="console")
+    check("'me' is the user", "cousin" in h.out[-1] and "Khalid" in h.out[-1], h.out[-1])
+    h.say("how is Zed connected to Linda", source="console")
+    check("an unknown name is said, not guessed", "don't have Zed" in h.out[-1], h.out[-1])
+    g = GraphStore()
+    c = g.add_node("project", "chip")
+    g.add_edge(g.add_node("person", "Khalid"), c, "works_on")
+    check("'the chip project' finds 'chip'", g.find("the chip project") == c and g.find("my chip project") == c)
+
+
 if __name__ == "__main__":
     g1_basics()
     g2_paths()
     g3_corrections()
     g4_disk_and_migration()
+    g5_runtime()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
