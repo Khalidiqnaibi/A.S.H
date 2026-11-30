@@ -46,6 +46,7 @@ stop remembering remember keep knowing know learned learnt learning lesson lesso
 about on regarding the a an that this it those these thing things stuff everything anything all last latest previous recent said told taught teach just now is was are not right wrong junk bad
 incorrect false rubbish nonsense dont don't do did want to from memory changed mind never mind actually kind of sort""".split())
 
+_VOCAB = _VOCAB | frozenset(w for v in ["ditch", "bin", "toss", "kill", "lose", "purge", "scrub", "cancel", "undo", "discard", "unlearn", "scrap", "wipe", "clear", "erase"] for w in v.split())
 _Q_START = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but|well|then)[,\s]+)*(?:what|which|who|how|why|when|where|explain|tell\s+me|describe|define|show\s+me|walk\s+me|remind\s+me|"
                       r"can\s+you\s+(?:explain|tell|describe)|could\s+you\s+(?:explain|tell|describe))\b", re.I)
 
@@ -100,6 +101,28 @@ def subject(text: str) -> str:
     t = re.sub(r"[^\w\s'/+#.-]", " ", (text or "").lower().replace("’", "'"))
     keep = [w for w in t.split() if w.strip(".-'") and w.strip(".-'") not in _VOCAB]
     return " ".join(keep).strip()
+
+
+_MEMORY_VERB = re.compile(r"\b(?:forget|forgot|unlearn)\b", re.I)
+
+
+def has_memory_verb(text: str) -> bool:
+    """'forget' / 'unlearn': the verbs that are only about memory (a 'delete' or 'remove' may be about a file, and is somebody else's unless the classifier says otherwise)."""
+    return bool(_MEMORY_VERB.search(text or ""))
+
+
+def frame(text: str) -> str:
+    """The sentence with what it is ABOUT taken out ("forget use linux pipes ad an ai agent" -> "forget it"): what is forgotten says nothing about whether this is a request to forget, and a long topic
+    pulls the sentence towards ordinary talk about that topic (29 Nov: 0.611 for forget against 0.572 for ordinary, under the margin)."""
+    out, gap = [], False
+    for w in re.sub(r"[^\w\s'/+#.-]", " ", (text or "").lower().replace("’", "'")).split():
+        if w.strip(".-'") in _VOCAB:
+            out.append(w)
+            gap = False
+        elif not gap:
+            out.append("it")
+            gap = True
+    return " ".join(out)
 
 
 def question_like(text: str) -> bool:
