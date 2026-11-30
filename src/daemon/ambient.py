@@ -714,6 +714,7 @@ class AmbientRuntime:
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
         self._think = None
+        self._recommend_pending = None
         self.maker = None                        # the maker profile and the parts on hand (maker.py), made on first use
         self._ideas = None
         self.lexicon = None                      # how to say words (lexicon.py), made on first use; the voice reads meta["spoken"]
@@ -4300,6 +4301,40 @@ class AmbientRuntime:
         if len(th.lines) % 12 == 0:
             return say("Still listening -- say “I'm done thinking” when you want me back.")
         return True                                           # kept, nothing said back
+
+    def _recommend_request(self, ev, now: float) -> bool:
+        """'Recommend me a video' (recommend.py): offers a YouTube search for what you are studying (the lesson you keep missing, else the last one learned); a yes opens that search through the search handler."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import recommend, yesno
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        pend = getattr(self, "_recommend_pending", None)
+        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._recommend_pending = None
+            if now - pend[1] > 180.0:
+                return False
+            if yesno.is_no(text):
+                return say("Okay, I won't search.")
+            if self._search_request(self._as_said(ev, f"search youtube for {pend[0]}", "confirmed"), now):
+                return True                                   # (the search handler itself: the rule chain skips it for a line read loosely)
+            return say(f"I couldn't open the search; you can look for “{pend[0]}” yourself.")
+        if len(text.split()) > 14:
+            return False
+        route = self._meaning_route(text)
+        if route is None or not route.sure or route.label != "recommend_video":
+            return False
+        got = recommend.topic(self._learn_store(), now)
+        if got is None:
+            return say("I don't know what you're studying yet -- learn something first (“learn how a stack works”) and I'll find you a video on it.")
+        q = recommend.query(got[0])
+        self._recommend_pending = (q, now)
+        return say(f"I'd search YouTube for “{q}”, because {got[1]}. Say yes and I'll open it.")
 
     def _read_video_words(self):
         """(title, words, source) of the video in front -- captions when YouTube gives them, else title and description (youtube.py) -- online only, through net.py; ('', '', '') when not."""
@@ -8443,6 +8478,8 @@ class AmbientRuntime:
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
+            return True
+        if not loose and self._recommend_request(ev, now):
             return True
         if not loose and self._videonotes_request(ev, now):
             return True
