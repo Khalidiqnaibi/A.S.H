@@ -714,6 +714,7 @@ class AmbientRuntime:
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
         self._think = None
+        self.maker = None                        # the maker profile and the parts on hand (maker.py), made on first use
         self._ideas = None
         self.lexicon = None                      # how to say words (lexicon.py), made on first use; the voice reads meta["spoken"]
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
@@ -4299,6 +4300,46 @@ class AmbientRuntime:
         if len(th.lines) % 12 == 0:
             return say("Still listening -- say “I'm done thinking” when you want me back.")
         return True                                           # kept, nothing said back
+
+    def _maker_request(self, ev, now: float) -> bool:
+        """For building things where some parts don't arrive (maker.py): 'I can't get imported electronics here' and 'my budget is 50' are kept as a profile, 'I have a servo, a battery and an old phone lying
+        around' as the parts on hand, 'should I buy an ESP32 from Amazon' is checked against the profile, 'what can I build with what I have' (by meaning) matches builds to the parts."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import maker
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 200:
+            return False
+        if getattr(self, "maker", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.maker = maker.Maker(os.path.join(os.path.dirname(base), "maker.json") if base else None)
+        mk = self.maker
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        w = maker.parse_cant_get(text)
+        if w:
+            mk.cant_get(w)
+            return say(f"Noted: {w} don't reach you. I'll check what you want to buy against that.")
+        parts = maker.parse_have(text)
+        if parts:
+            mk.have(parts)
+            return say(f"Added to your parts: {', '.join(parts)} ({len(mk.d['have'])} in all). Ask “what can I build with what I have”.")
+        n = maker.parse_budget(text)
+        if n is not None:
+            mk.budget(n)
+            return say(f"Budget set to {n}. I'll tell you when something is over it.")
+        b = maker.parse_buy(text)
+        if b is not None and (mk.d["cant"] or mk.d.get("budget")):
+            warn = mk.check_buy(b["thing"], b["where"], b["price"])
+            if warn:
+                return say(warn)
+            return False                                       # nothing against it: an ordinary question, the other handlers go on
+        route = self._meaning_route(text) if len(text.split()) <= 14 else None
+        if route is not None and route.sure and route.label == "maker_builds":
+            return say(mk.say_builds())
+        return False
 
     def _lexicon_request(self, ev, now: float) -> bool:
         """'Say Iqnaibi as ick-nay-bee' keeps a respelling that every spoken line uses from now on; 'which words have you learned to pronounce' lists them; 'forget how to pronounce X' drops one (lexicon.py)."""
@@ -8356,6 +8397,8 @@ class AmbientRuntime:
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
+            return True
+        if not loose and self._maker_request(ev, now):
             return True
         if not loose and self._lexicon_request(ev, now):
             return True
