@@ -26,6 +26,7 @@ def k1_candidates():
         got = k.candidates(q)
         check(f"{q!r} -> {want}", got == want or (want == [] and got == []) or (q == "what time is it"), str(got))
     check("a noun chunk that carries the question word or 'I make' is cleaned", k.clean("how does a stack") == "stack" and k.clean("I make a CNC machine") == "CNC machine" and k.clean("the matrix multiplication") == "matrix multiplication")
+    check("arithmetic is not a concept to look up (live run 30 Nov: 'what is 12 times 7' was googled)", all(k.candidates(q) == [] and k.candidates(q, lambda t: ["12 times 7"]) == [] for q in ("what is 12 times 7", "what's 3 plus 4", "what is 2 x 3")), str([k.candidates("what is 12 times 7"), k.candidates("what is 2 x 3")]))
     chunks = lambda t: ["What", "a push down automaton", "how does a stack work"]
     got = k.candidates("What is a push down automaton and how does a stack work?", chunks)
     check("with a parser the noun chunks are used (pronouns and question words dropped)", "push down automaton" in got and "stack" in got and "What" not in got, str(got))
