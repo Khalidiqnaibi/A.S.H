@@ -4020,6 +4020,9 @@ class AmbientRuntime:
         if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:forget|reset|clear)\s+(?:how\s+(?:i|you)\s+(?:word|phrase)\s+things|the\s+way\s+you\s+word\s+things|your\s+phrasing)\W*$", text, re.I):
             n = self.phrasebook.forget()
             return say("Back to my plain wording." if n else "I hadn't learned any wording yet.")
+        from . import learnweb as _lw
+        if _lw.asks_status(text):
+            return False                                   # "what did you learn" is learnweb's own short answer
         route = self._meaning_route(text) if len(text.split()) <= 12 else None
         if not (route is not None and route.sure and route.label == "learned_list") and not learned.asks(text):
             return False
@@ -4096,6 +4099,8 @@ class AmbientRuntime:
             return say(" ".join(lg.why(x, known) for x in self._logic_last[0][:3]))
         if self._LOGIC_RULE.match(text):
             p = _lg.parse_rule(text)
+            if p is not None and re.search(r"\b(?:i\s+(?:say|tell|ask|type|mean)|you\s+(?:should|must|reply|answer)|i'm\s+probably|i\s+am\s+probably)\b", text, re.I):
+                p = None                                   # "when I say X I mean Y" teaches how to read the user (the rules of reading), not logic
             if p is not None:
                 r = lg.add_rule(text)
                 known, conflicts = lg.derive()
@@ -4119,6 +4124,30 @@ class AmbientRuntime:
                     if conflicts:
                         msg += " But " + lg.say_follows().split("But ", 1)[-1]
                     return say(msg)
+        from . import yesno as _yn
+        pend = getattr(self, "_logic_prop", None)
+        if pend is not None and now - pend[2] <= 180.0 and (_yn.is_yes(text) or _yn.is_no(text)):
+            self._logic_prop = None
+            props, i, _ = pend
+            cur = props[i]
+            if _yn.is_yes(text):
+                lg.add_rule(cur["rule"], source="proposed from " + cur["from"])
+                msg = f"Kept as rule {len(lg.rules)}: {cur['rule']}."
+            else:
+                lg.declined.append(cur["rule"])
+                lg.save()
+                msg = "Okay, dropped."
+            if i + 1 < len(props):
+                self._logic_prop = (props, i + 1, now)
+                return say(msg + f" Next: {props[i + 1]['rule']}? (from {props[i + 1]['why']}) Yes or no.")
+            return say(msg)
+        route0 = self._meaning_route(text) if len(text.split()) <= 12 else None
+        if (route0 is not None and route0.sure and route0.label == "logic_suggest") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:suggest|propose)\s+(?:me\s+)?(?:some\s+)?(?:logic\s+)?rules\W*$", text, re.I):
+            props = _lg.propose(self._learn_store(), lg.rules, set(lg.declined))
+            if not props:
+                return say("I can't read any new rule off what I've learned. Teach me more, or say “remember if ... then ...”.")
+            self._logic_prop = (props, 0, now)
+            return say(f"From what I've learned: {props[0]['rule']}? (from {props[0]['why']}) Say yes to keep it as a rule, no to drop it." + (f" ({len(props) - 1} more after this.)" if len(props) > 1 else ""))
         route = self._meaning_route(text) if len(text.split()) <= 12 and (lg.rules or lg.facts) else None
         if (route is not None and route.sure and route.label == "logic_follows") or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+follows(?:\s+from\s+(?:what\s+i\s+(?:told|said\s+to)\s+you|that|those|my\s+(?:rules|facts)))?\W*$", text, re.I):
             known, _ = lg.derive()
@@ -4142,37 +4171,48 @@ class AmbientRuntime:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
             return True
         st = self._learn_store()
-        pend = getattr(self, "_quiz", None)
+        pend = getattr(self, "_study_quiz", None)
 
         def ask() -> bool:
             for _ in range(6):
                 name = study.pick(st, now)
                 q = study.make_question(name, str(st.items[name].get("summary", ""))) if name else None
                 if q is not None:
-                    self._quiz = {"q": q, "at": now}
+                    self._study_quiz = {"q": q, "at": now}
                     return say(q["text"])
                 if name:
                     st.items[name]["quiz"] = dict(st.items[name].get("quiz") or {"right": 0, "wrong": 0}, at=now)       # nothing to blank in it: not picked again right away
                 else:
                     break
-            self._quiz = None
+            self._study_quiz = None
             return say("I haven't learned enough yet to quiz you. Try “learn how a stack works” first.")
         if pend is not None and now - pend["at"] <= 180.0:
             if study.ends(text):
-                self._quiz = None
+                self._study_quiz = None
                 return say("Okay, that's the quiz. " + study.score(st).capitalize() + ".")
             verdict = study.judge(pend["q"], text, getattr(self.cfg, "chooser_embed", None))
             if verdict == "wrong" and self._QUESTIONISH.search(text):
-                self._quiz = None                        # a question or an order, not an answer: the quiz is dropped and the line goes on
+                self._study_quiz = None                        # a question or an order, not an answer: the quiz is dropped and the line goes on
                 return False
             study.record(st, pend["q"]["name"], verdict, now)
             self._last_why = {"kind": "asked", "query": "a quiz question"}
             if verdict == "right":
-                self._quiz = None
+                self._study_quiz = None
                 return say("Right: " + pend["q"]["answer"] + " Say “quiz me” for another.")
-            self._quiz = None
+            self._study_quiz = None
             return say(("Here it is: " if verdict == "skip" else "Not quite -- ") + pend["q"]["answer"] + " Say “quiz me” for another.")
-        route = self._meaning_route(text) if len(text.split()) <= 12 else None
+        route = self._meaning_route(text) if len(text.split()) <= 14 else None
+        dt = study.diff_terms(text)
+        if dt is not None:
+            from . import learnweb
+            if re.search(r"\b(?:your|you|my|me|our)\b", dt[0] + " " + dt[1], re.I):
+                return False                               # "compare linux pipes with your pipes": a comparison with ASH's own features, learnweb's
+            both = learnweb.find_learned(st, dt[0]) is not None and learnweb.find_learned(st, dt[1]) is not None
+            if both or (route is not None and route.sure and route.label == "concept_diff"):
+                self._last_why = {"kind": "memory"}
+                return say(study.compare(st, dt[0], dt[1], learnweb.find_learned))
+        if re.search(r"\b(?:on|about)\s+(?!(?:what|everything|all|things|stuff|the\s+(?:things|lessons|terms|stuff)|my\s+(?:lessons|studies|notes)|it|that)\b)\w", text, re.I) and (route is not None and route.label == "quiz" or re.match(r"^\W*quiz\s+me\b", text, re.I)):
+            return False                                   # "quiz me on NoSQL": the notes quiz (pocket.py) has a topic; this one asks from everything learned
         if route is not None and route.sure and route.label == "quiz" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?quiz\s+me\W*$", text, re.I):
             return ask()
         if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):

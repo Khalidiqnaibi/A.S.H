@@ -105,3 +105,58 @@ def glossary(store, limit: int = 20) -> str:
     lines = [f"{name} -- {first_sentence(str(v.get('summary', '')))[:140]}" for name, v in items[:limit]]
     more = f"\n...and {len(items) - limit} more." if len(items) > limit else ""
     return f"Your glossary ({len(items)} terms):\n" + "\n".join(lines) + more
+
+
+# ---- S3: "what's the difference between X and Y" from two learned concepts ---------------------------------------------------------------------------------------------------------------------
+_DIFF_RX = [
+    r"(?:separates|distinguishes|sets)\s+(?:an?\s+|the\s+)?(?P<a>.+?)\s+(?:apart\s+)?from\s+(?:an?\s+|the\s+)?(?P<b>.+)",
+    r"(?:difference|differences|distinction|contrast)\s+(?:is\s+there\s+)?between\s+(?P<a>.+?)\s+(?:and|vs\.?|versus|&)\s+(?P<b>.+)",
+    r"(?:compare|contrast)\s+(?P<a>.+?)\s+(?:and|with|to|against|vs\.?|versus)\s+(?P<b>.+)",
+    r"how\s+(?:is|are|does|do)\s+(?:an?\s+|the\s+)?(?P<a>.+?)\s+(?:differ(?:ent)?|unlike|compare)\s+(?:from|to|with|than)\s+(?P<b>.+)",
+    r"(?P<a>[\w'-]+(?:\s+[\w'-]+){0,3})\s+(?:vs\.?|versus)\s+(?P<b>.+)",
+    r"(?:is|are)\s+(?:an?\s+|the\s+)?(?P<a>.+?)\s+(?:the\s+same\s+as|different\s+from|the\s+same\s+thing\s+as|like)\s+(?:an?\s+|the\s+)?(?P<b>.+)",
+]
+
+
+def _tidy(x: str) -> str:
+    x = re.sub(r"^(?:an?|the)\s+", "", re.sub(r"\s+", " ", x or "").strip(" .?!,'\""), flags=re.I)
+    return re.sub(r"\s+(?:please|for me|then|exactly)$", "", x, flags=re.I)
+
+
+def diff_terms(text: str) -> Optional[tuple]:
+    t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|okay|ok)[,\s]+)*(?:can\s+you\s+|could\s+you\s+|please\s+)*(?:tell\s+me\s+|explain\s+|what(?:'s|\s+is|s)\s+|what\s+are\s+)?(?:the\s+)?", "", (text or "").strip(), flags=re.I)
+    for rx in _DIFF_RX:
+        m = re.search(rx, t, re.I)
+        if m:
+            a, b = _tidy(m.group("a")), _tidy(m.group("b"))
+            if a and b and a.lower() != b.lower() and len(a.split()) <= 5 and len(b.split()) <= 5 and not re.fullmatch(r"(?:it|that|this|them|those)", b, re.I) and not re.fullmatch(r"(?:it|that|this|them|those)", a, re.I):
+                return a, b
+    return None
+
+
+def _terms(summary: str) -> set:
+    return {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z-]{4,}", summary or "") if w.lower() not in _STOP}
+
+
+def compare(store, a: str, b: str, find: Callable[[Any, str], Any]) -> str:
+    ha, hb = find(store, a), find(store, b)
+    miss = [x for x, h in ((a, ha), (b, hb)) if h is None]
+    if miss:
+        return (f"I haven't learned {' or '.join(miss)} yet, so I can't compare them. Say “learn how {miss[0]} works” and ask again." if len(miss) == 1
+                else f"I haven't learned either of them yet. Say “learn how {a} works” and “learn how {b} works”, then ask again.")
+    (ka, va), (kb, vb) = ha, hb
+    if ka == kb:
+        return f"Both of those are what I know as “{ka}”: {first_sentence(str(va.get('summary', '')))}"
+    sa, sb = first_sentence(str(va.get("summary", ""))), first_sentence(str(vb.get("summary", "")))
+    ta, tb = _terms(str(va.get("summary", ""))), _terms(str(vb.get("summary", "")))
+    both, only_a, only_b = sorted(ta & tb), sorted(ta - tb), sorted(tb - ta)
+    out = [f"{ka}: {sa}", f"{kb}: {sb}"]
+    if both:
+        out.append("They share: " + ", ".join(both[:6]) + ".")
+    else:
+        out.append("What I've kept about them shares no terms.")
+    if only_a:
+        out.append(f"Only in {ka}: " + ", ".join(only_a[:6]) + ".")
+    if only_b:
+        out.append(f"Only in {kb}: " + ", ".join(only_b[:6]) + ".")
+    return "\n".join(out)

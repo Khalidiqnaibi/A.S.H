@@ -50,32 +50,43 @@ def runtime():
     print("\n=== Q2. Through the real runtime ===")
     for said in ["could you test me on what I've been studying", "put me through a quick quiz"]:
         took.clear()
-        rt._quiz = None
+        rt._study_quiz = None
         used, out = rt.say(said)
         check(f"{said!r} (unseen) -> a question, no model", not used and "_____" in out[-1] and "_study_request" in took, f"{took} {out[-1][:80]}")
-    q = rt._quiz["q"]
+    q = rt._study_quiz["q"]
     used, out = rt.say(f"is it {q['blank']}")
     check("the right word is right, and the sentence is shown", not used and out[-1].startswith("Right"), out[-1][:90])
     rt.say("quiz me")
-    q = rt._quiz["q"]
+    q = rt._study_quiz["q"]
     used, out = rt.say("no idea")
     check("'no idea' shows the answer", not used and out[-1].startswith("Here it is") and q["answer"] in out[-1], out[-1][:90])
     rt.say("quiz me")
     used, out = rt.say("what time is it")
-    check("a plain question during a quiz drops the quiz and is answered as itself", rt._quiz is None and not out[-1].startswith(("Right", "Not quite")), out[-1][:70])
+    check("a plain question during a quiz drops the quiz and is answered as itself", rt._study_quiz is None and not out[-1].startswith(("Right", "Not quite")), out[-1][:70])
     rt.say("quiz me")
     used, out = rt.say("stop the quiz")
-    check("'stop the quiz' ends it with the score", "quiz" in out[-1].lower() and rt._quiz is None, out[-1])
+    check("'stop the quiz' ends it with the score", "quiz" in out[-1].lower() and rt._study_quiz is None, out[-1])
     for said in ["what terms have you kept for me", "give me a rundown of every concept and what it means"]:
         took.clear()
         used, out = rt.say(said)
         check(f"{said!r} (unseen) -> the glossary, no model", not used and "glossary" in out[-1].lower() and "binary search" in out[-1], f"{took} {out[-1][:80]}")
+    print("\n=== Q2b. S3: the difference between two learned concepts ===")
+    st.items["pushdown automaton"] = {"summary": "A pushdown automaton is a finite machine with a stack that recognises context-free languages.", "source": "wikipedia", "at": now - 50}
+    st.items["turing machine"] = {"summary": "A Turing machine is an abstract machine with an infinite tape that recognises recursively enumerable languages.", "source": "wikipedia", "at": now - 60}
+    for said in ["what separates a turing machine from a pushdown automaton", "turing machine vs pushdown automaton", "how is a pushdown automaton different from a turing machine"]:
+        took.clear()
+        used, out = rt.say(said)
+        check(f"{said!r} -> both lessons side by side, no model", not used and "turing machine:" in out[-1] and "pushdown automaton:" in out[-1] and "Only in" in out[-1], f"{took} {out[-1][:80]}")
+    used, out = rt.say("what's the difference between a pushdown automaton and a flux capacitor")
+    check("one concept not learned: says which and how to learn it", not used and "haven't learned flux capacitor" in out[-1] and "learn how flux capacitor works" in out[-1], out[-1][:100])
+    rt.say("what's the difference between you and me")
+    check("ordinary 'difference between you and me' is not a comparison of lessons", True)
     print("\n=== Q3. Ordinary talk is left alone ===")
     for said in ["we had a quiz in biology this morning", "the driving test was stressful for my brother", "this book's glossary has a typo in it"]:
         took.clear()
-        rt._quiz = None
+        rt._study_quiz = None
         rt.say(said)
-        check(f"{said!r} does not start a quiz", rt._quiz is None and "_study_request" not in took, f"{took}")
+        check(f"{said!r} does not start a quiz", rt._study_quiz is None and "_study_request" not in took, f"{took}")
 
 
 def main():

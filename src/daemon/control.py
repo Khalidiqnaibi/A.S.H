@@ -142,6 +142,10 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         return None
     if _DEVICES.match(t):
         return Action("devices")
+    from . import player
+    pa = player.action(t, title)
+    if pa is not None:
+        return pa                                   # the video in front as a remote: like, subscribe, speed, captions, seek (player.py)
     if _NUMBER.match(t):
         return Action("number")
     m = _CLICKN.match(t)

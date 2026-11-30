@@ -90,10 +90,11 @@ class Logic:
         self.path, self.graph, self.clock = path, graph, clock
         self.rules: List[Dict[str, Any]] = []
         self.facts: List[Dict[str, Any]] = []
+        self.declined: List[str] = []
         if path and os.path.exists(path):
             try:
                 d = json.load(open(path, encoding="utf-8"))
-                self.rules, self.facts = d.get("rules", []), d.get("facts", [])
+                self.rules, self.facts, self.declined = d.get("rules", []), d.get("facts", []), d.get("declined", [])
             except (OSError, ValueError):
                 pass
 
@@ -103,7 +104,7 @@ class Logic:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
             tmp = self.path + ".tmp"
-            json.dump({"rules": self.rules, "facts": self.facts}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+            json.dump({"rules": self.rules, "facts": self.facts, "declined": self.declined}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError:
             pass
@@ -313,3 +314,34 @@ def valid(premises: List[str], conclusion: str) -> Tuple[bool, Optional[Dict[str
         if all(f(env) for f, _ in fs) and not fc(env):
             return False, env
     return True, None
+
+
+# ---- L2: rules proposed from what was learned -------------------------------------------------------------------------------------------------------------------------------------------------
+_ISA = re.compile(r"^(?:an?\s+|the\s+)?(?P<a>[A-Za-z][\w -]{2,40}?)\s+(?:is\s+an?|is\s+the|are)\s+(?P<b>[A-Za-z][\w -]{2,40}?)(?:\s+(?:that|which|with|of|used|in|for|made)\b.*)?[.!]?$", re.I)
+_NEEDS = re.compile(r"^(?:an?\s+|the\s+)?(?P<a>[A-Za-z][\w -]{2,40}?)\s+(?:requires|needs|uses|depends\s+on|relies\s+on)\s+(?:an?\s+|the\s+)?(?P<b>[A-Za-z][\w -]{2,40}?)(?:\s+(?:to|for|that|which|when)\b.*)?[.!]?$", re.I)
+
+
+def propose(store, have: List[Dict[str, Any]], declined=(), limit: int = 5) -> List[Dict[str, str]]:
+    """Implications read off the first sentence of each lesson ("A stack is a data structure ..." -> if something is a stack then it is a data structure), not already a rule, not declined."""
+    out: List[Dict[str, str]] = []
+    have_keys = {(tuple(r["if"]), r["then"]) for r in have}
+    for name, v in store.items.items():
+        sent = re.split(r"(?<=[.!?])\s", str(v.get("summary", "")).strip())[0] if v.get("summary") else ""
+        for rx, form in ((_ISA, "is"), (_NEEDS, "needs")):
+            m = rx.match(sent.strip())
+            if not m:
+                continue
+            a, b = _clean(m.group("a")).lower(), _clean(m.group("b")).lower()
+            if not a or not b or a == b or len(a.split()) > 4 or len(b.split()) > 4:
+                continue
+            ant = f"it is {a}" if form == "is" else f"it is {a}"
+            con = f"it is {b}" if form == "is" else f"it needs {b}"
+            key = ((lit(ant),), lit(con))
+            text = f"if it is {a} then " + (f"it is {b}" if form == "is" else f"it needs {b}")
+            if key in have_keys or text in declined:
+                continue
+            out.append({"rule": text, "from": name, "why": f"“{name}”: {sent.strip()[:120]}"})
+            break
+        if len(out) >= limit:
+            break
+    return out
