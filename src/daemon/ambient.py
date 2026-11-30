@@ -3747,11 +3747,18 @@ class AmbientRuntime:
         embed = getattr(self.cfg, "chooser_embed", None)
         ch = self.chooser("intents", intents.seeds(), accept=0.6, margin=0.04)
         v = ch.classify(text) if ch is not None else None
+        if v is not None and v.label is None and intents.has_memory_verb(text):
+            v2 = ch.classify(intents.frame(text))                # what is forgotten says nothing about whether it is a request to forget: read the frame alone
+            if v2.label == "forget":
+                v = v2
         if v is not None and v.label == "forget":
             sub = intents.subject(text)
             if sub:
                 cands = kept.candidates(sub, st, sk)
                 if not cands:
+                    from .forget import wants_forget
+                    if wants_forget(text) is None and intents.has_memory_verb(text) and not re.search(r"\b(?:voice|face|rule)\b", sub):
+                        return say(self._forget_memory(sub, now))      # said in words the old forgetting rule does not read (a long subject, "scrap that ..."): the memory's turn, said honestly, not the model's
                     return False                              # not a lesson or a skill of that name: the other forgetting rules (people, notes, rules, faces) go on as before
                 if len(cands) > 1:
                     self._forget_pending = (cands, now)
@@ -3778,7 +3785,8 @@ class AmbientRuntime:
             return say("These don't look like what they say: " + "; ".join(kept.describe(c) for c in cands[:5]) + ". Forget them?")
         if v is not None and v.label in ("compare", "status"):
             return False                                      # a comparison with ASH's own features, or "what have you learned": learnweb's own rules answer those
-        if st.items and embed is not None and intents.question_like(text):
+        from . import knowabout as _knowabout
+        if st.items and embed is not None and intents.question_like(text) and not _knowabout.topic_of(text):
             hit = learnweb.find_semantic(self._sound_lessons(), text, embed, floor=0.55)
             if hit is not None:
                 self._last_lesson = (hit[0], now)
@@ -9421,16 +9429,19 @@ class AmbientRuntime:
                 from .tasks import _norm as _task_norm
                 if _task_norm(subject) in tk.saved:
                     return False          # "forget start work" is a saved task: tasks.py forgets it, not the memory
-            w = self.wonder
-            gone = forget_subject(subject, kb=(w.kb if w else None),
-                                  entities=getattr(self.ash, "entity_memory", None), wonderer=w, now=now,
-                                  episodic=getattr(self.ash, "episodic_memory", None), concepts=getattr(self.ash, "concepts", None))
-            if self.notes is not None:
-                gone = list(gone) + [f"the note that {n}" for n in self.notes.forget(subject)]
-            say = (f"Forgotten: {', '.join(gone)} -- for {subject}." if gone
-                   else f"I don't have anything about {subject} to forget.")
+            say = self._forget_memory(subject, now)
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
+
+    def _forget_memory(self, subject: str, now: float) -> str:
+        """Forget what the memory holds about `subject` (people, facts, notes) and say what went."""
+        w = self.wonder
+        gone = forget_subject(subject, kb=(w.kb if w else None),
+                              entities=getattr(self.ash, "entity_memory", None), wonderer=w, now=now,
+                              episodic=getattr(self.ash, "episodic_memory", None), concepts=getattr(self.ash, "concepts", None))
+        if self.notes is not None:
+            gone = list(gone) + [f"the note that {n}" for n in self.notes.forget(subject)]
+        return (f"Forgotten: {', '.join(gone)} -- for {subject}." if gone else f"I don't have anything about {subject} to forget.")
 
     def _explain_request(self, ev, now: float) -> bool:
         """"Why did you say that?": answered from the note left when it was

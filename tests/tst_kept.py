@@ -150,6 +150,12 @@ def main():
     took.clear()
     used, out = rt.say("clean up my memory")
     check("'clean up my memory' is still the memory's, not the lessons'", "_hygiene_request" in took and "_kept_request" not in took, f"{took}")
+    print("\n=== I3c. Forgetting what was never kept is answered, not sent to the model (journal replay, 29 Nov) ===")
+    st.items.clear()
+    took.clear()
+    used, out = rt.say("forget use linux pipes ad an ai agent")
+    reply = out[-1] if out else ""
+    check("a long subject that nothing learned matches: said honestly, no model", not used and "to forget" in reply and "linux pipes" in reply, f"model={used} took={took} {reply[:140]!r}")
     print("\n=== I4. What a lesson keeps must be about it (the real blurbs) ===")
     from src.daemon import learnweb
     emb = rt.cfg.chooser_embed
