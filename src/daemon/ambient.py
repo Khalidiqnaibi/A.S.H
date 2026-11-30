@@ -8155,8 +8155,8 @@ class AmbientRuntime:
             return False
         fixed = cm.spelled(text)
         fixed = fixed if fixed != text else None
-        if near is not None and near.phrase in ("look at me", "can you see me") and not re.search(r"\b(?:me|myself|i|i'm)\b", text, re.I):
-            near = None            # "what can you see" is not "can you see me": a question about the room is not a check for the person
+        if near is not None and near.phrase in ("look at me", "can you see me") and (not re.search(r"\b(?:me|myself|i|i'm)\b", text, re.I) or len(text.split()) > 5):
+            near = None            # (30 Nov: "look up the history of the printing press for me" was offered as "look at me": a long line is not the two-word camera command)           # "what can you see" is not "can you see me": a question about the room is not a check for the person
         if near is not None and near.kind == "rule":
             if near.sure:
                 if self._rules(self._as_said(ev, near.phrase, "nearest"), now):

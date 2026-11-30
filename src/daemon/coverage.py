@@ -12,6 +12,8 @@ COVERAGE = {
     "_voice_command": "meaning:mic_off", "_away_request": "meaning:away", "_calendar_request": "meaning:calendar", "_notes_request": "meaning:note",
     "_search_request": "meaning:search", "_speed_request": "meaning:slow", "_digest_request": "meaning:yesterday", "_briefing_request": "meaning:plan",
     "_fun_request": "meaning:joke", "_storage_request": "meaning:downloads",
+    "_reminder_request": "meaning:reminder", "_weather_request": "meaning:weather", "_clipboard_request": "meaning:clipboard", "_email_request": "meaning:email",
+    "_filesearch_request": "meaning:filesearch", "_media_request": "meaning:music_pause",
     # answers to what ASH said or asked, or the tone of the line
     "_backchannel_request": "conversational", "_ask_followthrough": "conversational", "_correction_step": "conversational", "_dangling_request": "conversational",
     "_redo_request": "conversational", "_followup_request": "conversational", "_dryrun_request": "conversational", "_misheard_request": "conversational",
