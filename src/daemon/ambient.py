@@ -3919,6 +3919,7 @@ class AmbientRuntime:
                 return learnlink.say(out)
             ack = self.jobs.start("reading a page", work_link, done_link, ack="Reading it -- I'll tell you what I kept.")
             return say(ack) if ack else True
+        problem, tell = learnweb.split_tell(problem)           # "learn about logic gates and tell me what you learned": learn it, then say it
         fetch = self._learn_fetch()
 
         def work():
@@ -3927,10 +3928,11 @@ class AmbientRuntime:
         def done(out):
             self._learn_last = (out, self.clock())              # "why?" afterwards is answered from this
             if out["saved"]:
-                self._learn_pending = (list(out["saved"]), self.clock())
+                if not tell:
+                    self._learn_pending = (list(out["saved"]), self.clock())
                 self._learn_undo_push(list(out["saved"]))
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
-            return learnweb.say(out)
+            return learnweb.say(out, tell=tell)
         # Offline or private (no fetch) is instant; going to the web takes seconds, so it runs beside the loop (28 Nov: ASH heard nothing while it looked).
         if fetch is None or not net_mod.online():
             return say(done(work()))
