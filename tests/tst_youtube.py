@@ -54,6 +54,10 @@ def y2_pipe():
     print("\n=== Y2. As a pipe ===")
     check("'learn from this video' stands for a pipe", pl.learn_this("learn from this video") == "read the video, summarize it, learn from it" and pl.learn_this("Ash, learn from this page.") == "read the page, summarize it, learn from it"
           and pl.learn_this("learn how to open discord") is None)
+    from src.daemon import learnweb as lw
+    for said in ("Learn from this video everything it has to offer.", "Learn from this video what you can.", "learn from this page everything", "Learn from this video."):
+        check(f"{said!r} is the video in front (a pipe), NOT a topic to google (30 Nov: 'I couldn't find a thing to learn in that')", pl.learn_this(said) is not None and lw.parse(said) is None, f"{pl.learn_this(said)} {lw.parse(said)}")
+    check("a topic is still a topic", lw.parse("learn about logic gates") == "logic gates" and pl.learn_this("learn about logic gates") is None)
     p = pl.parse("read the video, summarize it, learn from it")
     check("three stages: read the video | summarize | learn", p and [s.name for s in p["parallel"][0]] == ["read_video", "summarize", "learn"] and pl.check_types(p["parallel"][0]) is None and not pl.needs_yes(p["parallel"]), str(p))
 
