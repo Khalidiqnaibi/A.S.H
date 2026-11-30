@@ -155,11 +155,11 @@
   "manual_overview": {
     "rule_id": "manual_overview",
     "category": "capability",
-    "text": "ASH manual, overview. ASH can: set reminders, timers and alarms; remind you when you get home; watch things and tell you when they happen; open, switch to and close apps; control music; do several steps after you approve a plan; keep scenes, quiet time and focus mode; answer short who/what facts from Wikipedia; read your calendar, weather and mail when set up; remember people, what you tell it and what you like; play games and tell stories; read or copy your clipboard when asked; show a face and clock. ASH cannot browse the web, send email or messages, make calls, buy things or see your location. Ask \"what can you do?\" for what is switched on right now.",
+    "text": "ASH manual, overview. ASH can: set reminders, timers and alarms; remind you when you get home; watch things and tell you when they happen; open, switch to and close apps; control music; do several steps after you approve a plan; keep scenes, quiet time and focus mode; answer short who/what facts from Wikipedia; read your calendar, weather and mail when set up; remember people, what you tell it and what you like; play games and tell stories; read or copy your clipboard when asked; show a face and clock. ASH cannot browse the web, make calls, buy things or see your location. Emails and texts: drafted, read back, sent only on \"send it\". Ask \"what can you do?\" for what is switched on right now.",
     "priority": 6,
     "hard": false,
     "created_at": 1794288508.2551916,
-    "updated_at": 1794320943.6915863
+    "updated_at": 1795529066.71488
   },
   "manual_reminders": {
     "rule_id": "manual_reminders",
@@ -227,11 +227,11 @@
   "manual_quiet": {
     "rule_id": "manual_quiet",
     "category": "capability",
-    "text": "ASH manual, quiet and focus. \"Quiet for an hour\", \"quiet for forty five minutes\", \"quiet until 9\", \"go to sleep\" (wake up ends it): ASH stops volunteering but still answers you. \"Focus for 45 minutes\", \"do not disturb until 3\", \"I'm done focusing\": same, and it tells you in one line what it held back. Reminders and watches still go off. It silences itself only, not other apps' notifications.",
+    "text": "ASH manual, quiet and focus. \"Quiet for an hour\", \"quiet for forty five minutes\", \"quiet until 9\", \"go to sleep\" (wake up ends it): ASH stops volunteering but still answers you. \"Focus for 45 minutes\", \"do not disturb until 3\", \"I'm done focusing\": same, and it tells you in one line what it held back. So does saying where you are (\"I'm in lecture\", \"I'm in a meeting\", \"I have an exam\", \"I'm driving\") or \"stop interrupting me\"; \"I'm done\" ends it. Reminders and watches still go off. It silences itself only, not other apps' notifications.",
     "priority": 6,
     "hard": false,
     "created_at": 1794288508.2551916,
-    "updated_at": 1794645721.0845876
+    "updated_at": 1794751230.288691
   },
   "manual_scenes": {
     "rule_id": "manual_scenes",
@@ -353,11 +353,11 @@
   "manual_limits": {
     "rule_id": "manual_limits",
     "category": "capability",
-    "text": "ASH manual, what ASH cannot do. It cannot browse the web or open links, send email, texts or chat messages, make calls, buy or order anything, know your location, control other people's devices, or see the screen unless screen capture is on. It must never say it did one of these: only say something was done when a tool really did it. If asked, say plainly that it can't, and offer the nearest thing it can do.",
+    "text": "ASH manual, what ASH cannot do. It cannot browse the web or open links, send chat messages, make calls, buy or order anything, know your location, control other people's devices, or see the screen unless screen capture is on (or you say \"look at my screen\"). Email and texts it can send, only after reading the draft back and hearing \"send it\" (email needs email.allow_send; texts need KDE Connect). It must never say it did one of these: only say something was done when a tool really did it.",
     "priority": 7,
     "hard": false,
     "created_at": 1794288508.2551916,
-    "updated_at": 1794288508.2551916
+    "updated_at": 1795529066.71488
   },
   "manual_models": {
     "rule_id": "manual_models",
@@ -434,11 +434,11 @@
   "manual_camera": {
     "rule_id": "manual_camera",
     "category": "capability",
-    "text": "ASH manual, the camera. Off until switched on (vision.enabled in daemon.json). Then, when asked: \"look around\", \"what am I holding?\", \"remember this as my blue mug\", \"remember Omar's face\", \"who's this?\", \"is this my mug?\", \"where are my keys?\", \"what have you saved?\", \"forget Omar's face\", \"save that photo\". It keeps labels and numbers, not pictures, only on this computer, and never looks in privacy mode or for a guest. Things are told apart by colour and shape and can be mixed up; faces need the face models (python ashctl.py vision install). With presence on it knows who is here and holds private read-outs while a stranger is in view.",
+    "text": "ASH manual, the camera. Looking when asked is on (vision.enabled in daemon.json, on by default; background watching needs sensors.camera, which is off). When asked: \"look around\", \"what am I holding?\", \"remember this as my blue mug\", \"remember Omar's face\", \"who's this?\", \"is this my mug?\", \"where are my keys?\", \"what have you saved?\", \"forget Omar's face\", \"save that photo\". It keeps labels and numbers, not pictures, only on this computer, and never looks in privacy mode or for a guest. Things are told apart by colour and shape and can be mixed up; faces need the face models (python ashctl.py vision install). With presence on it knows who is here and holds private read-outs while a stranger is in view.",
     "priority": 4,
     "hard": false,
     "created_at": 1794645721.0845876,
-    "updated_at": 1794645721.0845876
+    "updated_at": 1795529066.71488
   },
   "manual_game": {
     "rule_id": "manual_game",
@@ -448,5 +448,68 @@
     "hard": false,
     "created_at": 1794674270.6127279,
     "updated_at": 1794674270.6127279
+  },
+  "core_immortal_is_trying_to_build_up": {
+    "rule_id": "core_immortal_is_trying_to_build_up",
+    "category": "constraint",
+    "text": "Immortal is trying to build up Ash's concepts and make it better. Remember that.",
+    "priority": 6,
+    "hard": false,
+    "created_at": 1794729249.5380588,
+    "updated_at": 1794729249.5380588
+  },
+  "manual_samsung": {
+    "rule_id": "manual_samsung",
+    "category": "capability",
+    "text": "ASH manual, Samsung Notes. Say: \"new Samsung note called Lecture 5 saying hash tables are fast\", \"write buy milk in Samsung Notes\", or \"start a Samsung note\" and dictate until \"that's the note\". ASH reads back what it will write and waits for a yes, then drives the app for a few seconds (it takes the mouse) and checks the note really arrived; if not, the text stays on your clipboard. \"Add X to my Groceries Samsung note\" works only for plain text notes with one match. Never into a PDF, handwritten or picture note. \"List/read/find ... in my Samsung notes\" reads the app's database, read-only. Your own voice only.",
+    "priority": 4,
+    "hard": false,
+    "created_at": 1794751230.288691,
+    "updated_at": 1794751230.288691
+  },
+  "manual_timetable": {
+    "rule_id": "manual_timetable",
+    "category": "capability",
+    "text": "ASH manual, your timetable. Tell it once: \"my NoSQL class is on Sunday and Tuesday from 10 to 11:30\" (or \"I have databases every Monday at 2pm for 2 hours\"). Then \"when is my next class?\", \"when is my NoSQL class?\", \"do I have class tomorrow?\", \"how long until my class?\", \"what's my timetable?\". It says so 10 minutes before a class starts, stays quiet while you are in one, and never guesses a class time it was not told. \"Remove my NoSQL class\" or \"clear my timetable\" take them off.",
+    "priority": 5,
+    "hard": false,
+    "created_at": 1794751230.288691,
+    "updated_at": 1794751230.288691
+  },
+  "manual_control": {
+    "rule_id": "manual_control",
+    "category": "capability",
+    "text": "ASH manual, computer control. By voice, for whatever is in front of you: \"press space\" / \"click space\" / \"press enter\" / \"press control S\", \"full screen\", \"scroll down\" / \"scroll up a lot\", \"click\" / \"double click\" / \"right click\", \"move the mouse left\", \"click subscribe\" (it finds the words on the screen), \"type hello there\", \"copy\", \"paste\", \"undo\", \"new tab\", \"close this tab\", \"go back a page\", \"minimize\", \"show the desktop\", \"take a screenshot\", \"what devices are connected\", \"what games do I have\", \"open <a game or app>\", \"restart yourself\". Delete, closing a window and long typing ask first. Never into a window on the privacy blocklist or while privacy mode is on, and never lock, Run or Ctrl+Alt+Delete.",
+    "priority": 5,
+    "hard": false,
+    "created_at": 1795709590.6221714,
+    "updated_at": 1795709590.6221714
+  },
+  "core_remember_that_when_i_tell_you": {
+    "rule_id": "core_remember_that_when_i_tell_you",
+    "category": "standard",
+    "text": "Remember that when I tell you to see how something works, I'm probably talking about watching our YouTube video about it.",
+    "priority": 8,
+    "hard": false,
+    "created_at": 1795852076.8436255,
+    "updated_at": 1795852076.8436255
+  },
+  "core_remember_that_:_when_i_tell": {
+    "rule_id": "core_remember_that_:_when_i_tell",
+    "category": "standard",
+    "text": "Remember that : when I tell you to see how something works, I'm probably talking about watching our YouTube video about it.",
+    "priority": 5,
+    "hard": false,
+    "created_at": 1795852116.3755538,
+    "updated_at": 1795852116.3755538
+  },
+  "manual_dictation": {
+    "rule_id": "manual_dictation",
+    "category": "capability",
+    "text": "ASH manual, dictation. \"Start dictating\" and everything you say is typed into the window in front, with \"comma\", \"full stop\", \"question mark\", \"new line\", \"new paragraph\", \"open quote\" / \"close quote\"; \"scratch that\" removes the last phrase, \"read that back\" says it; \"stop dictating\" ends it. It also ends on its own after ten quiet minutes, in a window on the privacy blocklist, or in privacy mode. Nothing typed is kept in memory.",
+    "priority": 5,
+    "hard": false,
+    "created_at": 1795871897.312027,
+    "updated_at": 1795871897.312027
   }
 }
