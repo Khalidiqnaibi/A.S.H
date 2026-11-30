@@ -440,6 +440,25 @@ class ControlExecutor:
         items = [(t, x, y) for t, x, y in self._ocr_lines() if 1 <= len(t.split()) <= 4 and len(t) <= 30 and re.search(r"[A-Za-z]{2}", t)]
         return sorted(items, key=lambda i: (round(i[2] / 40), i[1]))[:limit]
 
+    def address_bar(self, read_clip, write_clip, settle: float = 0.25) -> str:
+        """The address of the page in front of any browser: focus the address bar (Ctrl+L), copy it (Ctrl+C), Escape, read the clipboard, and put back what was there. For when the browser-tabs
+        extension is not feeding the address (30 Nov: 'Learn from this video' -- 'is a video in front, and am I online?' -- the title was known, the address was not)."""
+        before = read_clip() or ""
+        try:
+            write_clip("")
+            self.keys(("ctrl", "l"))
+            time.sleep(settle)
+            self.keys(("ctrl", "c"))
+            time.sleep(settle)
+            self.keys(("esc",))
+            got = (read_clip() or "").strip()
+        finally:
+            try:
+                write_clip(before)
+            except Exception:
+                pass
+        return got if re.match(r"^https?://", got, re.I) else ""
+
     def devices(self) -> List[Tuple[str, str]]:
         """(kind, name) for what the computer lists as present: monitors, audio, Bluetooth, printers, cameras, drives."""
         if not self._ok:
