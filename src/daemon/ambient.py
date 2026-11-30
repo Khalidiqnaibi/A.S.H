@@ -4126,6 +4126,59 @@ class AmbientRuntime:
             return say(lg.say_follows())
         return False
 
+    _QUESTIONISH = re.compile(r"^\W*(?:what|who|when|where|why|how|which|open|close|play|set|remind|show|tell|list|search|find|is|are|do|does|can|could|will|would)\b|\?\s*$", re.I)
+
+    def _study_request(self, ev, now: float) -> bool:
+        """'Quiz me' -- one fill-in-the-blank from what ASH has learned at a time, judged by the blanked word or by meaning; 'show my glossary' -- every learned term with its one-line meaning (study.py).
+        While a question is open (3 minutes) the next line is the answer, unless it is plainly something else."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import study
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        st = self._learn_store()
+        pend = getattr(self, "_quiz", None)
+
+        def ask() -> bool:
+            for _ in range(6):
+                name = study.pick(st, now)
+                q = study.make_question(name, str(st.items[name].get("summary", ""))) if name else None
+                if q is not None:
+                    self._quiz = {"q": q, "at": now}
+                    return say(q["text"])
+                if name:
+                    st.items[name]["quiz"] = dict(st.items[name].get("quiz") or {"right": 0, "wrong": 0}, at=now)       # nothing to blank in it: not picked again right away
+                else:
+                    break
+            self._quiz = None
+            return say("I haven't learned enough yet to quiz you. Try “learn how a stack works” first.")
+        if pend is not None and now - pend["at"] <= 180.0:
+            if study.ends(text):
+                self._quiz = None
+                return say("Okay, that's the quiz. " + study.score(st).capitalize() + ".")
+            verdict = study.judge(pend["q"], text, getattr(self.cfg, "chooser_embed", None))
+            if verdict == "wrong" and self._QUESTIONISH.search(text):
+                self._quiz = None                        # a question or an order, not an answer: the quiz is dropped and the line goes on
+                return False
+            study.record(st, pend["q"]["name"], verdict, now)
+            self._last_why = {"kind": "asked", "query": "a quiz question"}
+            if verdict == "right":
+                self._quiz = None
+                return say("Right: " + pend["q"]["answer"] + " Say “quiz me” for another.")
+            self._quiz = None
+            return say(("Here it is: " if verdict == "skip" else "Not quite -- ") + pend["q"]["answer"] + " Say “quiz me” for another.")
+        route = self._meaning_route(text) if len(text.split()) <= 12 else None
+        if route is not None and route.sure and route.label == "quiz" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?quiz\s+me\W*$", text, re.I):
+            return ask()
+        if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):
+            return say(study.glossary(st))
+        return False
+
     def _declined(self):
         from . import proposals
         if getattr(self, "_declined_store", None) is None:
@@ -8084,6 +8137,8 @@ class AmbientRuntime:
             return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
+        if not loose and self._study_request(ev, now):
+            return True
         if not loose and self._logic_request(ev, now):
             return True
         if not loose and self._learned_request(ev, now):
