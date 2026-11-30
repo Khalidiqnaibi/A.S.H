@@ -183,6 +183,20 @@ CASES = [
     ("what apps do I have installed", lambda t: True, True),
     # the knowing gate: an unknown concept is learned (online) before the answer -- the model may answer after, with the lesson in hand
     ("what is a stellarator", lambda t: len(t) > 25 and "I don't know" not in t[:30], True),
+    # 30 Nov, the features of this session on a real instance (no model for any of them)
+    ("remember if the camera is off then I can't see you", lambda t: t.startswith("Rule 1:"), False),
+    ("assume the camera is off", lambda t: "Assuming" in t and "see you" in t, False),
+    ("what must be true given what I've told you", lambda t: "follows" in t, False),
+    ("why does that follow", lambda t: t.startswith("Because"), False),
+    ("truth table for A and not B", lambda t: "contingent" in t or t.startswith("a |"), False),
+    ("is this valid: if A then B; A; so B", lambda t: t.startswith("Valid"), False),
+    ("show me everything you've learned", lambda t: t.startswith("What I've learned") or "haven't learned" in t, False),
+    ("show my glossary", lambda t: "glossary" in t.lower(), False),
+    ("I want you to be able to keep track of my gym days", lambda t: "Noted as request" in t, False),
+    ("what have I asked you to add", lambda t: "asked me to add" in t or "gym days" in t, False),
+    ("what have you not understood", lambda t: "model" in t or "Nothing" in t, False),
+    ("quiz me", lambda t: "_____" in t or "haven't learned enough" in t, False),
+    ("stop the quiz", lambda t: "quiz" in t.lower(), False),
 ]
 
 
