@@ -42,7 +42,7 @@ _THING = (r"(?:(?:the|this|that|my|some|a)\s+)?(?:(?:youtube|netflix|stremio|twi
 _WHERE = r"(?:\s+(?:in\s+front\s+of\s+me|on\s+(?:the\s+)?screen|right\s+now|for\s+me|please|there|here|now))*"
 # (a trailing "please" is not enough for "next one": overheard, it is just speech)
 _WHERE_NEXT = _WHERE.replace("please|", "")
-_PAUSE = r"(?:pause|stop)"
+_PAUSE = r"(?:pause|stop|boss(?=\s+(?:the|my|this|that)\s+(?:video|music|song|track|movie|show)))"       # "Boss the video" (30 Nov) is the microphone's "pause the video"
 _PLAY = r"(?:resume|play|continue|un-?\s?pause|unboss|un\s?paws|on\s+pause|un\s?pass)"
 _MUSIC = [
     (re.compile(r"^\s*(?:please\s+)?" + _PAUSE + r"\s+" + _THING + _WHERE + r"\s*[.!]?\s*$"

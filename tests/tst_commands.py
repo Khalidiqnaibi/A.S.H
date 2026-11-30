@@ -277,9 +277,20 @@ def c11_overheard_instructions():
     check("an instruction a rule does take still works without the name", "play_pause" in r["keys"], str(r))
 
 
+def c12_by_sound():
+    print("\n=== C12. A media verb as the microphone heard it (30 Nov: 'Unbose my video' x4, 'Boss the video') ===")
+    from src.daemon import commands as cmd, media
+    cm = cmd.Commands()
+    check("'Unbose' / 'unboss' are 'unpause' by how they sound", cm.speller.correct("Unbose my video") == "unpause my video" and cm.speller.correct("unboss the music") == "unpause the music")
+    check("a real word is never turned into a verb ('the boss is here', 'a long pause', 'pass the salt')", all(cm.speller.correct(t) == t for t in ("the boss is here", "a long pause", "pass the salt", "what time is it")))
+    check("'Boss the video' / 'boss the music' pause it; 'my boss is here' is nothing", [k for rx, k, _ in media._MUSIC if rx.match("Boss the video")] == ["play_pause"] and [k for rx, k, _ in media._MUSIC if rx.match("boss the music")] == ["play_pause"]
+          and not [k for rx, k, _ in media._MUSIC if rx.match("my boss is here")] and not [k for rx, k, _ in media._MUSIC if rx.match("boss")])
+    check("'unpause' (the corrected line) is the play key", [k for rx, k, _ in media._MUSIC if rx.match("unpause my video")] == ["play_pause"])
+
+
 if __name__ == "__main__":
     for fn in (c1_clean, c2_spelling, c3_nearest, c4_catalog_is_real, c5_runtime, c6_did_you_mean, c7_never_overheard,
-               c8_brain_spelling, c9_fast_and_switch, c10_not_set_up, c11_overheard_instructions):
+               c8_brain_spelling, c9_fast_and_switch, c10_not_set_up, c11_overheard_instructions, c12_by_sound):
         fn()
     print("\nALL PASS" if tw.OK else "\nFAILED")
     sys.exit(0 if tw.OK else 1)

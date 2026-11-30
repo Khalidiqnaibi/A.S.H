@@ -134,11 +134,24 @@ class Speller:
                 if d <= cap:
                     best.append((d, v))
         if not best:
-            return w
+            return self._by_sound(low, w)
         best.sort()
         if len(best) > 1 and best[0][0] == best[1][0]:
             return w                                     # two equally close command words: do not guess
         return best[0][1]
+
+    # The few verbs that are said to a video or a song and that the microphone keeps getting wrong ("Unbose my video", "Boss the video" for unpause / pause, 30 Nov).
+    SOUND_VERBS = ("pause", "unpause", "resume", "mute", "unmute", "skip", "stop")
+
+    def _by_sound(self, low: str, w: str) -> str:
+        """A word that is not a word and not near one in spelling, but sounds like one of the media verbs (phonetic.skeleton: b~p, d~t, vowels dropped): that verb.
+        Only those verbs, and only when exactly one fits -- 'a pause' never turns into a boss."""
+        from .phonetic import skeleton
+        sk = skeleton(low)
+        if len(sk) < 2:
+            return w
+        hits = [v for v in self.SOUND_VERBS if v in self.vocab and skeleton(v) == sk and abs(len(v) - len(low)) <= 3]
+        return hits[0] if len(hits) == 1 else w
 
     def correct(self, text: str) -> str:
         return re.sub(r"[A-Za-z]+", lambda m: self.word(m.group(0)), text or "")
@@ -298,7 +311,7 @@ class Commands:
 
 # Words the rules know beyond the catalog's phrases (so "notpad", "calender", "wether", "remnd" are fixed too).
 EXTRA_VOCAB = (
-    "open launch start close quit exit stop pause resume play skip next previous louder quieter softer volume mute unmute "
+    "open launch start close quit exit stop pause unpause resume play skip next previous louder quieter softer volume mute unmute "
     "music song track video playback microphone camera screen capture privacy private sleep wake status memory cpu "
     "remind reminder reminders timer alarm focus minutes hours tomorrow tonight morning evening weather forecast rain "
     "calendar meetings schedule email emails inbox briefing brief notepad calculator chrome firefox edge word excel "
