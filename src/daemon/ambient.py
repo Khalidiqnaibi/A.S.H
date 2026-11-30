@@ -4301,6 +4301,52 @@ class AmbientRuntime:
             return say("Still listening -- say “I'm done thinking” when you want me back.")
         return True                                           # kept, nothing said back
 
+    def _read_video_words(self):
+        """(title, words, source) of the video in front -- captions when YouTube gives them, else title and description (youtube.py) -- online only, through net.py; ('', '', '') when not."""
+        from . import youtube
+        url = self._front_url()
+        if not url or not youtube.is_video(url) or not net_mod.online():
+            return "", "", ""
+
+        def fetch(u, why):
+            r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+            if not r.ok:
+                raise OSError(r.status)
+            return r.text
+        got = youtube.learnable(url, fetch)
+        title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (got.get("title") or self._front_title() or "").strip())[:80]
+        return title, got.get("text", ""), got.get("source", "")
+
+    def _videonotes_request(self, ev, now: float) -> bool:
+        """'Take notes from this video' / 'save what he said about stacks as a note' (videonotes.py): the key sentences of the captions kept as one note under the video's title."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text.split()) > 16:
+            return False
+        route = self._meaning_route(text)
+        if route is None or not route.sure or route.label != "video_notes":
+            return False
+        if not re.search(r"\b(?:notes?|write|jot|save|keep|capture|record|down)\b", str((getattr(ev, "meta", None) or {}).get("heard_as") or text), re.I):
+            return False                                       # "what's the point of this lecture" is the gist (the watching handler), not a note
+        from . import videonotes
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        if self.notes is None:
+            return say("My notes are switched off, so I can't keep this.")
+        title, words, source = self._read_video_words()
+        if not words:
+            return say("I can't read the video in front of me -- it isn't a video page I can read, or I'm offline. Open it on YouTube and say that again.")
+        topic = videonotes.topic_of(text)
+        note = videonotes.body(title, words, topic)
+        if not note:
+            return say(f"I couldn't find anything in it about {topic}." if topic else "There wasn't enough in it to take notes from.")
+        self.notes.keep_note(note[:900])
+        self._last_why = {"kind": "memory"}
+        return say(f"Noted from {'the captions' if source == 'captions' else 'the title and description (no captions)'}: " + note[:240])
+
     def _maker_request(self, ev, now: float) -> bool:
         """For building things where some parts don't arrive (maker.py): 'I can't get imported electronics here' and 'my budget is 50' are kept as a profile, 'I have a servo, a battery and an old phone lying
         around' as the parts on hand, 'should I buy an ESP32 from Amazon' is checked against the profile, 'what can I build with what I have' (by meaning) matches builds to the parts."""
@@ -8397,6 +8443,8 @@ class AmbientRuntime:
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
+            return True
+        if not loose and self._videonotes_request(ev, now):
             return True
         if not loose and self._maker_request(ev, now):
             return True
