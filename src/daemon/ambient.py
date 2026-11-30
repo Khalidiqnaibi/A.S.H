@@ -8320,7 +8320,6 @@ class AmbientRuntime:
         in "what time is it" is still a fast answer, not a model call."""
         if not self._loose_ok(ev):
             return False
-        self._carry_over(ev, now)
         cm = self._commands
         text = str(ev.text)
         try:
@@ -8363,6 +8362,7 @@ class AmbientRuntime:
                 self._wonder_say(ev, type("R", (), {"say": f"Did you mean “{near.phrase}”?",
                                                     "outcome": "desktop"})())
                 return True
+        self._carry_over(ev, now)                       # last: nothing else wanted the line, and the later stages must not read the question it is put in terms of
         if fixed is not None:
             # For the brain: the words that were not words, put right. Only non-words are ever changed.
             ev.meta = dict(getattr(ev, "meta", None) or {})
