@@ -713,6 +713,7 @@ class AmbientRuntime:
         from .logic import Logic
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
+        self.lexicon = None                      # how to say words (lexicon.py), made on first use; the voice reads meta["spoken"]
         self.jobs = Jobs(say=lambda text: self._speech_say(text, "job"), clock=lambda: self.clock())        # network work runs beside the loop (jobs.py)
         self.inventory: Optional[Inventory] = Inventory(path=self.cfg.inventory_path) if self.cfg.inventory_path else None
         # The keyboard, the mouse and the screen by voice (control.py): on with the media keys unless daemon.json control.enabled is false.
@@ -1149,6 +1150,11 @@ class AmbientRuntime:
             with self._waiters_lock:
                 for q in list(self._waiters):
                     q.put((text, meta))
+        lx = getattr(self, "lexicon", None)
+        if text and lx is not None and lx.words:
+            said_as = lx.apply(str(meta.get("spoken") or text))
+            if said_as != str(meta.get("spoken") or text):
+                meta = {**meta, "spoken": said_as}            # the voice gets the respelling; the screen keeps the word as written (lexicon.py)
         return self._sink(text, meta)
 
     # ------------------------------------------------------------------
@@ -4237,6 +4243,40 @@ class AmbientRuntime:
         if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):
             return say(study.glossary(st))
         return False
+
+    def _lexicon_request(self, ev, now: float) -> bool:
+        """'Say Iqnaibi as ick-nay-bee' keeps a respelling that every spoken line uses from now on; 'which words have you learned to pronounce' lists them; 'forget how to pronounce X' drops one (lexicon.py)."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import lexicon
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 140:
+            return False
+        if getattr(self, "lexicon", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.lexicon = lexicon.Lexicon(os.path.join(os.path.dirname(base), "lexicon.json") if base else None)
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        w = lexicon.forget_word(text)
+        if w is not None:
+            old = self.lexicon.words.get(w.lower())
+            if old is None or not self.lexicon.remove(w):
+                return say(f"I hadn't learned a special way to say {w}.")
+            self.undo.push(f"how to say {w}", lambda w=w, old=old: self.lexicon.add(w, old), now)
+            return say(f"Okay, I'll say {w} the plain way again. Say “undo” to bring it back.")
+        _r = self._meaning_route(text) if len(text.split()) <= 12 else None
+        if lexicon.asks_list(text) or (_r is not None and _r.sure and _r.label == "lexicon_list"):
+            rows = self.lexicon.rows()
+            return say("I say " + "; ".join(f"{a} as “{b}”" for a, b in rows) + "." if rows else "I haven't learned to pronounce any word differently yet. Say “say Iqnaibi as ick-nay-bee”.")
+        p = lexicon.parse(text)
+        if p is None:
+            return False
+        old = self.lexicon.words.get(p[0].lower())
+        self.lexicon.add(*p)
+        self.undo.push(f"how to say {p[0]}", (lambda p=p, old=old: self.lexicon.add(p[0], old) if old else self.lexicon.remove(p[0])), now)
+        return say(f"Got it: I'll say {p[0]} as “{p[1]}”. Say “undo” to take it back.")
 
     def _wish_request(self, ev, now: float) -> bool:
         """'I want you to be able to read my mail aloud' is kept as a request (wishes.py); if a feature of mine already does it, I say which. 'What have I asked you to add' lists them; 'forget wish 2'."""
@@ -8258,6 +8298,8 @@ class AmbientRuntime:
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
+            return True
+        if not loose and self._lexicon_request(ev, now):
             return True
         if not loose and self._wish_request(ev, now):
             return True
