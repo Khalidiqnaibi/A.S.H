@@ -4634,7 +4634,7 @@ class AmbientRuntime:
         if not m:
             return False
         words = (m.group("w") or m.group("w2") or "").strip()
-        if re.fullmatch(r"(?:a\s+)?(?:new|another|other|next|previous|last|private|incognito)", words, re.I):
+        if re.fullmatch(r"(?:a\s+)?(?:new|another|other|next|previous|last|private|incognito|fresh|blank|empty|extra|one\s+more|one\s+other)", words, re.I):
             return False                          # "open a new tab", "switch to the next tab": not a tab by name
         bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
         if bt is None or not hasattr(bt, "find_tab"):
@@ -5337,6 +5337,8 @@ class AmbientRuntime:
         # Whisper's own "..." at the end: it stopped mid-sentence ("What are the biomarkers that tend to...", "can I be here on..." -- both went to the
         # model). That is a cut whatever the words before it.
         cut = mic and text.endswith(("...", "\u2026")) and len(words) <= 14
+        if not cut and re.search(r"\b(?:i'?m|i\s+am|i'?ve\s+got|i\s+have\s+got|we'?re|it'?s|that'?s|you'?re|i\s+got)\s+(?:on|in|at|with)\s*[.,]?\s*$", text, re.I):
+            return False                    # "close the tab I'm on", "what's this clip I've got on": a whole line that ends on a preposition
         if not (3 <= len(words) <= (14 if cut else 10)) or text.endswith(("?", "!")) or not (cut or self._DANGLING.match(text)):
             return False
         low = [re.sub(r"[^\w']+", "", w).lower() for w in words]
@@ -7922,7 +7924,7 @@ class AmbientRuntime:
             return True
         if not loose and self._digest_request(ev, now):
             return True
-        if not loose and self._sent_request(ev, now):
+        if self._sent_request(ev, now):                  # read-only status: reachable by meaning (meaning:net_sent)
             return True
         if not loose and self._read_aloud_request(ev, now):
             return True
@@ -8065,7 +8067,7 @@ class AmbientRuntime:
             return True
         if not loose and self._filemake_request(ev, now):
             return True
-        if not loose and self._machine_request(ev, now):
+        if self._machine_request(ev, now):               # reachable by meaning (meaning:canrun)
             return True
         if not loose and self._search_request(ev, now):
             return True

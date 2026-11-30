@@ -418,3 +418,13 @@ def _classify(chooser, text: str, said: str) -> Optional[Route]:
     if not sure and v.score < chooser.accept + 0.1:
         return None                                  # a weak match is not worth interrupting for: an ordinary line goes on as it always did
     return Route(v.label, phrase, v.score, v.margin, runner, BUILD[runner](said) if runner and runner in BUILD else None, sure)
+
+
+# Computer control, the page in front, installed apps, can-it-run, what left this computer and learn-from-the-web, reached by meaning too (meaning_more.py).
+from . import meaning_more as _more  # noqa: E402
+
+SEEDS.update(_more.SEEDS)
+BUILD.update(_more.BUILD)
+EFFECT |= _more.EFFECT
+SIBLINGS.extend(_more.SIBLINGS)
+NONE.extend(_more.NONE)

@@ -31,7 +31,6 @@ BASELINE = {
     "_pocket_request",
     "_dial_request",
     "_pipeline_request",
-    "_learn_request",
     "_teach_request",
     "_samsung_request",
     "_look_request",
@@ -40,7 +39,6 @@ BASELINE = {
     "_about_my_code_request",
     "_word_request",
     "_usage_request",
-    "_sent_request",
     "_read_aloud_request",
     "_working_request",
     "_dwell_request",
@@ -55,7 +53,6 @@ BASELINE = {
     "_identity_request",
     "_relations_request",
     "_who_is_request",
-    "_watching_request",
     "_playing_request",
     "_taste_request",
     "_explain_request",
@@ -69,8 +66,6 @@ BASELINE = {
     "_guard_request",
     "_tab_request",
     "_ask_gemini_request",
-    "_desktop_request",
-    "_inventory_request",
     "_scene_request",
     "_persona_request",
     "_ritual_request",
@@ -84,7 +79,6 @@ BASELINE = {
     "_facts_request",
     "_saved_request",
     "_filemake_request",
-    "_machine_request",
     "_builder_request",
 }
 
@@ -101,6 +95,11 @@ def main():
     new = [n for n in names if n not in COVERAGE and n not in BASELINE]
     check("every handler in _rules is classified (new ones: " + ", ".join(new) + ")", not new, "add it to coverage.COVERAGE, reached by meaning, or justify it")
     stale = [n for n in BASELINE if n not in names or n in COVERAGE]
+    from daemon.coverage import JUSTIFY
+    conv = [n for n, how in COVERAGE.items() if how == "conversational"]
+    bare = [n for n in conv if len((JUSTIFY.get(n) or "").strip()) < 20]
+    check("every 'conversational' handler says why it is not reached by meaning (a hiding place otherwise)", not bare, ", ".join(bare))
+    check("JUSTIFY names only conversational handlers", all(n in conv for n in JUSTIFY), ", ".join(n for n in JUSTIFY if n not in conv))
     check("BASELINE holds only handlers that are still regex-only", not stale, ", ".join(stale))
     check("COVERAGE names only handlers that exist", all(n in names for n in COVERAGE), ", ".join(n for n in COVERAGE if n not in names))
     seeds = meaning.make_seeds()

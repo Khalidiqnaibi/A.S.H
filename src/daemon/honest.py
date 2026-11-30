@@ -44,7 +44,7 @@ _CAPS = re.compile(_A + r"(?:what\s+(?:can|could|do)\s+you\s+(?:do|help\s+(?:me\
                    r"|what\s+(?:are|is)\s+your\s+(?:limits|limitations|restrictions|weaknesses)|what\s+can'?t\s+you\s+do"
                    r"|help(?:\s+me)?|list\s+(?:your\s+)?(?:commands|features))" + _Z, re.I)
 
-_WEB = re.compile(_A + r"(?:(?:show|find|get|fetch|search|look\s+up|look\s+for|pull\s+up|bring\s+up)\b[^.?!]{0,60}"
+_WEB = re.compile(_A + r"(?:(?:show|find(?!\s+out\b)|get|fetch|search|look\s+up|look\s+for|pull\s+up|bring\s+up)\b[^.?!]{0,60}"
                   r"\b(?:online|on\s+the\s+(?:web|internet|net)|on\s+google|on\s+youtube|in\s+google|from\s+the\s+(?:web|internet))\b"
                   r"|(?:search|browse|surf|google)\s+(?:the\s+)?(?:web|internet|net)\b"
                   r"|google\s+(?!it\b)\S+|(?:open|go\s+to)\s+(?:a\s+)?(?:new\s+)?(?:browser\s+)?tab"
