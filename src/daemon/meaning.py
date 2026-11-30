@@ -253,6 +253,9 @@ SEEDS: Dict[str, List[str]] = {
     "joke": ["tell me a joke", "got anything funny", "make me laugh", "say something amusing"],
     "doctor": ["is everything installed properly", "am I missing anything you need to run", "do you have all the packages you need", "why aren't you starting, is something not installed", "verify your installation"],
     "selftest": ["did the update break anything in you", "is anything broken in you", "make sure you still work", "run a self check", "are all your features still working", "test yourself please", "verify that nothing broke"],
+    "wish": ["it would be amazing if you could read my emails aloud", "I wish you could translate what I say live", "you should also learn to track my gym days", "one day you should be able to order food for me", "I want you to be able to wake me up gently", "it would be great if you could sort my photos"],
+    "wish_list": ["what have I asked you to add so far", "show me my wish list", "list the features I have requested", "what did I ask you to learn", "remind me what I wanted you to be able to do"],
+    "review": ["which of my lessons should I look at again", "which lessons are due for another look", "what should I go over again today", "anything I should revise from what I learned", "lessons I haven't seen in a while", "go over the things that are due for review", "what do I need to revise today", "time for my spaced review", "revise the lessons I am about to forget", "which of my lessons should I look at again", "run through my flashcards for today"],
     "prereq": ["what should I learn before pushdown automata", "what do I need to know first to understand compilers", "which basics come before turing machines", "where do I start with logic gates", "give me a reading order for automata theory", "what are the prerequisites for matrix multiplication"],
     "concept_diff": ["what separates a stack from a queue", "how is a turing machine different from a pushdown automaton", "compare dfa and nfa for me", "tell me the difference between tcp and udp", "is a compiler the same as an interpreter", "stack versus heap, what is the difference"],
     "quiz": ["quiz me on what you taught me", "test what I remember from the lessons", "ask me a question about what I studied", "give me a pop quiz", "see if I know the things you learned", "drill me on the terms"],
@@ -296,6 +299,8 @@ NONE: List[str] = [
     # 27-29 Nov, the lines of the real journal that were taken by a feature they were not for
     "what?", "huh", "write a file to desktop with what you can do", "you did nothing all the time", "what type of ram do you use", "nope forget that", "forget that one",
     "the glossary at the back of the book is useless", "I have a quiz tomorrow in physics", "that was a hard test at school", "our teacher gave a surprise quiz yesterday", "the definitions in this textbook are confusing", "my vocabulary is terrible in french",
+    "I wish I could fly like a bird", "I wish I had more time to read", "she wants to be able to swim before summer", "it would be great if it stopped raining", "you should be able to see the stars from there",
+    "clean up what you learned", "tidy the lessons you kept", "delete the lessons that look wrong", "remove the junk you learned",
     "the song was too loud at the concert", "play some coldplay", "play a song by adele on youtube", "put on the new album by drake", "the forecast was wrong again last week", "that playlist is my favourite",
 ]
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {
@@ -304,7 +309,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "yesterday": _fixed("what did I do yesterday"), "update": _fixed("what's your latest update"), "away": _fixed("what happened while I was away"),
     "mic_off": _fixed("turn off the mic"), "mic_on": _fixed("turn on the mic"), "quiet": _quiet, "smile": _fixed("smile"), "surprised": _fixed("look surprised"),
     "sad": _fixed("make a sad face"), "wink": _fixed("wink"), "search": _search, "note": _note, "skills": _fixed("what have I taught you"), "joke": _fixed("tell me a joke"),
-    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "prereq": lambda t: (lambda x: f"what should I learn before {x}" if x else None)(_prereq_topic(t)), "concept_diff": lambda t: (lambda d: f"difference between {d[0]} and {d[1]}" if d else None)(_diff_terms(t)), "quiz": _fixed("quiz me"), "glossary": _fixed("show my glossary"), "logic_suggest": _fixed("suggest some rules"), "logic_follows": _fixed("what follows"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
+    "capabilities": _fixed("what can you do"), "doctor": _fixed("check your setup"), "selftest": _fixed("run your tests"), "wish": _fixed("i want you to be able to"), "wish_list": _fixed("what have i asked you to add"), "review": _fixed("review what's due"), "prereq": lambda t: (lambda x: f"what should I learn before {x}" if x else None)(_prereq_topic(t)), "concept_diff": lambda t: (lambda d: f"difference between {d[0]} and {d[1]}" if d else None)(_diff_terms(t)), "quiz": _fixed("quiz me"), "glossary": _fixed("show my glossary"), "logic_suggest": _fixed("suggest some rules"), "logic_follows": _fixed("what follows"), "learned_list": _fixed("show me everything you have learned"), "proposals": _fixed("what have you not understood"), "hygiene_check": _fixed("check my memory"),
     "listfolder": _listfolder, "hygiene_clean": _fixed("clean up my memory"), "model": _fixed("what model are you running"), "teach_how": _fixed("how to teach you a new concept"), "know_all": _fixed("what do you know"),
     "reminder": _reminder, "weather": _weather, "clipboard": _fixed("what's on my clipboard"), "email": _fixed("any new email"), "filesearch": _findfile,
     "music_pause": _fixed("pause the music"), "music_play": _fixed("resume the music"), "music_next": _fixed("next song"), "music_prev": _fixed("previous song"),
@@ -313,7 +318,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
 # Things that change something are confirmed when the match is not certain; these only look or say.
 EFFECT = {"awake", "calendar", "downloads", "mic_off", "mic_on", "quiet", "volume", "note", "reminder", "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 # Features about the same stretch of time are easily confused: close scores between them are asked about, not guessed.
-SIBLINGS = [{"plan", "reflect", "yesterday", "away"}, {"memory", "slow"}, {"mic_off", "quiet"}, {"smile", "surprised", "sad", "wink"}, {"hygiene_check", "hygiene_clean"}, {"doctor", "selftest"},
+SIBLINGS = [{"quiz", "review"}, {"plan", "reflect", "yesterday", "away"}, {"memory", "slow"}, {"mic_off", "quiet"}, {"smile", "surprised", "sad", "wink"}, {"hygiene_check", "hygiene_clean"}, {"doctor", "selftest"},
             {"know_all", "skills", "teach_how", "capabilities"}, {"search", "filesearch"}, {"music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}, {"reminder", "note", "calendar"}]
 
 
@@ -330,7 +335,7 @@ class Route:
 
 # The features added after the router was written: wordings by construction (a way of asking x something to ask about), so a new phrasing is near one of them, not near whichever few sentences were
 # written down. (The unit and live tests use other sentences.)
-NEW_FEATURES = {"logic_suggest", "concept_diff", "quiz", "glossary", "logic_follows", "learned_list", "proposals", "doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder", "reminder", "weather", "clipboard", "email", "filesearch",
+NEW_FEATURES = {"wish", "wish_list", "review", "prereq", "logic_suggest", "concept_diff", "quiz", "glossary", "logic_follows", "learned_list", "proposals", "doctor", "selftest", "hygiene_check", "hygiene_clean", "model", "teach_how", "know_all", "listfolder", "reminder", "weather", "clipboard", "email", "filesearch",
                 "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 _GEN = {
     "doctor": (["is", "are", "did I install", "check whether you have", "verify"], ["everything installed that you need", "all your packages in place", "anything missing for you to run", "your setup complete", "your dependencies there"]),

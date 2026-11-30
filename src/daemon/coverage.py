@@ -7,7 +7,7 @@ Every `_xxx_request` / step handler in ambient._rules is listed here as one of:
 """
 COVERAGE = {
     # reached by meaning (encoder + example sentences)
-    "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz",
+    "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish",
     "_listfolder_request": "meaning:listfolder", "_selfknow_request": "meaning:model", "_capability_request": "meaning:teach_how", "_selfmodel_request": "meaning:know_all",
     "_voice_command": "meaning:mic_off", "_away_request": "meaning:away", "_calendar_request": "meaning:calendar", "_notes_request": "meaning:note",
     "_search_request": "meaning:search", "_speed_request": "meaning:slow", "_digest_request": "meaning:yesterday", "_briefing_request": "meaning:plan",

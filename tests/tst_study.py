@@ -91,6 +91,23 @@ def runtime():
         check(f"{said!r} -> finite automaton then stack, no model", not used and "finite automaton, then stack" in out[-1], f"{took} {out[-1][:90]}")
     used, out = rt.say("what should I learn before flux capacitors")
     check("a topic not learned says so and how to learn it", not used and "haven't learned flux capacitors" in out[-1], out[-1][:90])
+    print("\n=== Q2d. S6: spaced review ===")
+    day = 86400.0
+    for k, v in st.items.items():
+        v["at"], v.pop("quiz", None)
+        v["at"] = now - 5 * day
+    st.items["stack"]["quiz"] = {"right": 2, "wrong": 0, "streak": 2, "at": now - 2 * day}          # right twice: next due after 7 days, not yet
+    check("never asked and learned five days ago: due; a lesson right twice and asked two days ago: not", "stack" not in study.due(st, now) and "binary search" in study.due(st, now), str(study.due(st, now)))
+    took.clear()
+    used, out = rt.say("which of my lessons should I look at again")
+    check("'which of my lessons should I look at again' (unseen) lists what is due, no model", not used and "due for review" in out[-1] and "stack" not in out[-1].split(":")[-1], f"{took} {out[-1][:100]}")
+    used, out = rt.say("go over the things that are due for review")
+    check("'review' starts a quiz on a due lesson only", not used and "_____" in out[-1] and rt._study_quiz["q"]["name"] != "stack", out[-1][:100])
+    rt.say("no idea")
+    for k in list(st.items):
+        st.items[k]["quiz"] = {"right": 1, "wrong": 0, "streak": 1, "at": now}
+    used, out = rt.say("what's due for review")
+    check("everything just reviewed: nothing is due", "Nothing is due" in out[-1], out[-1][:90])
     print("\n=== Q3. Ordinary talk is left alone ===")
     for said in ["we had a quiz in biology this morning", "the driving test was stressful for my brother", "this book's glossary has a typo in it"]:
         took.clear()
