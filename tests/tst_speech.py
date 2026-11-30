@@ -307,8 +307,26 @@ def p5_runtime():
     check("and not speaking once stopped", not bus.state.get("speaking"), str(bus.state))
 
 
+def p6_shutup_and_stutter():
+    print("\n=== P6. 'Shut up' in any sentence, and a command said four times (30 Nov) ===")
+    from src.daemon import speech as spc
+    check("'shut up' anywhere in a short line is the quiet command", spc.wants_shutup("That's no time for jokes, shut the fuck up.") and spc.wants_shutup("ash shut up") and spc.wants_shutup("be quiet now please")
+          and not spc.wants_shutup("the shutter is up there") and not spc.wants_shutup("what time is it"))
+    check("a command said again and again is said once", spc.collapse_repeats("Stop, stop, stop, stop.") == "Stop." and spc.collapse_repeats("no no no") == "No" and spc.collapse_repeats("stop the music") == "stop the music"
+          and spc.collapse_repeats("go go go go") == "Go")
+    rt = rig()
+    rt.sp.act(LONG)
+    time.sleep(0.05)
+    n = len(rt.ash.calls) if hasattr(rt, "ash") else 0
+    rt.say("That's no time for jokes, shut the fuck up.")
+    time.sleep(0.05)
+    check("said while it talks: it stops, and says nothing back, and the model is not asked", not rt.sp.speaking and (not hasattr(rt, "ash") or len(rt.ash.calls) == n), str(rt.out[-2:]))
+    rt.say("Stop, stop, stop, stop.")
+    check("a four-times 'stop' is never a four-step plan", not any("plan" in str(o).lower() for o in rt.out), str(rt.out[-2:]))
+
+
 if __name__ == "__main__":
-    for fn in (p1_stop, p2_phrases, p3_control, p4_speaker, p4b_windows_player, p5_runtime):
+    for fn in (p1_stop, p2_phrases, p3_control, p4_speaker, p4b_windows_player, p5_runtime, p6_shutup_and_stutter):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

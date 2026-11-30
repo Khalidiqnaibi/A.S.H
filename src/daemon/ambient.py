@@ -87,7 +87,7 @@ from . import net as net_mod
 from . import watching as watching_mod
 from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
 from .remarks import RemarkLog
-from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop
+from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop, wants_shutup, collapse_repeats
 from .tasks import Tasks
 from . import honest, voicectl
 from . import filemake
@@ -7591,6 +7591,10 @@ class AmbientRuntime:
         self._reaction = None
         self._repair_hear(ev, now)
         if self._user_source(ev) and getattr(ev, "text", ""):
+            once = collapse_repeats(str(ev.text))
+            if once != ev.text:                              # "Stop, stop, stop, stop." is "Stop." (it was read as a four-step plan)
+                ev.meta = dict(getattr(ev, "meta", None) or {}, heard_as=str(ev.text))
+                ev.text = once
             self._recent_user.append(str(ev.text))
             try:
                 tt = str(ev.text).strip()
@@ -9248,6 +9252,14 @@ class AmbientRuntime:
         sp = self.periphery.actuators.get("speak")
         talking = bool(sp is not None and (getattr(sp, "speaking", False)
                                            or time.time() - getattr(sp, "ended_at", 0.0) <= self.speech.stop_grace_s))
+        if wants_shutup(text) and (getattr(ev, "addressed", False) or talking or self._thinking or self._meant_for_ash(ev)):
+            if sp is not None and hasattr(sp, "stop"):
+                sp.stop()
+            if self._thinking:
+                self.cancel_thinking(speak=False)
+            self.speech.stats["stopped"] += 1
+            self._last_why = {"kind": "stopped"}
+            return True                      # said in any words, with or without the rest of the sentence: quiet, and nothing said back
         if wants_stop(text, talking):
             if sp is not None and hasattr(sp, "stop"):
                 sp.stop()
