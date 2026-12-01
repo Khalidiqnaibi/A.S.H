@@ -9265,6 +9265,10 @@ class AmbientRuntime:
             return False
         if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
             return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
+        from . import comprehend
+        reading = self._last_reading = comprehend.read(text, addressed=True, stack=getattr(self, "_topic_stack", ()))
+        if reading.act in ("hypothesis", "statement", "feeling", "correction", "chatter", "answer"):
+            return False   # M1: a belief, a remark or a feeling asks for nothing -- looking up its phrases ("really the idea", "most inefficient way") was the 14:54 mistake
         gate = getattr(self, "_knowing", None)
         if gate is None:
             try:
