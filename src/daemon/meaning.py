@@ -484,3 +484,13 @@ BUILD.update(_more.BUILD)
 EFFECT |= _more.EFFECT
 SIBLINGS.extend(_more.SIBLINGS)
 NONE.extend(_more.NONE)
+
+
+# What is said about or after a control action, a key pressed until something shows, reading the screen or a list, a mood face (meaning_ctl.py).
+from . import meaning_ctl as _ctl  # noqa: E402
+
+SEEDS.update(_ctl.SEEDS)
+BUILD.update(_ctl.BUILD)
+EFFECT |= _ctl.EFFECT
+SIBLINGS.extend(_ctl.SIBLINGS)
+NONE.extend(_ctl.NONE)
