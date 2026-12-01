@@ -80,7 +80,7 @@ class Music:
         player = self._player(front_title)
         if kind == "now":
             np = now_playing(self.windows())
-            return f"{np[0]}, by {np[1]}, on {np[2]}." if np else "I can't see anything playing."
+            return f"{np[0]}, by {np[1]}, on {np[2]}." if np else None      # no music app window: the media handler reads whatever is in front
         if not player:
             return None                                          # not a music app on this machine: the line is somebody else's (media keys, the model)
         if kind == "like":

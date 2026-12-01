@@ -38,6 +38,8 @@ def parse(text: str) -> Optional[Tuple[str, str]]:
     t = (text or "").strip()
     if not t or len(t.split()) > 18:
         return None
+    if re.search(r"\b(?:lear\w*|lern\w*|taught)\b", t, re.I) and not _THINK.match(t):
+        return None                                  # "what did you learn about X" (any spelling) is the learning handler's
     m = _THINK.match(t)
     if m:
         topic = (m.group("t") or m.group("t2") or "").strip(" .?!")

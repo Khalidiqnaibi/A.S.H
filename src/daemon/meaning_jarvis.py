@@ -34,6 +34,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in 
 EFFECT: set = set()
 SIBLINGS: List[set] = [{"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
+    "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
     "the music at the party was too loud", "my brother recommended a good song yesterday", "I should learn to cook", "why did the bus come late", "that suggestion box is always empty",
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
