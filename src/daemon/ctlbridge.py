@@ -62,6 +62,9 @@ def handle(rt, ev, now: float) -> bool:
         return _why(rt, ev, now, ctlmore.kind(heard) or "why")
     if loose:
         return False
+    say = _screens_and_music(rt, text)
+    if say is not None:
+        return _say(rt, ev, say)
     # -- only what was really said below here ----------------------------------------------------------------------------------------------
     nm = getattr(rt, "_nevermind", None)
     if nm is None:
@@ -179,3 +182,29 @@ def _read(rt, ev, now: float, screen: bool) -> bool:
     if not items:
         return _say(rt, ev, "I can't read anything on the screen right now.")
     return _say(rt, ev, "On the screen: " + ctlmore.read_lines(items), "answer")
+
+
+def _screens_and_music(rt, text: str):
+    """Which screen (monitors.py) and music by position / what's playing (musicctl.py); None when the line is neither. Tests set rt.monitors / rt.music to fakes; nothing real is moved or clicked there."""
+    from . import monitors, musicctl
+    if monitors.parse(text) is not None:
+        mo = getattr(rt, "monitors", None)
+        if mo is None:
+            mo = rt.monitors = monitors.Monitors()
+        title = rt._front_title()
+        blocked = False
+        try:
+            aw = getattr(rt.periphery, "sensors", {}).get("active_window")
+            blocked = bool(aw is not None and title and aw.is_blocked(title))
+        except Exception:
+            pass
+        return mo.hear(text, privacy_blocked=blocked)
+    if musicctl.parse(text) is not None:
+        mu = getattr(rt, "music", None)
+        c = getattr(rt, "control", None)
+        if mu is None and c is not None:
+            from .desktop import Executor
+            mu = rt.music = musicctl.Music(c.ex, Executor().windows)
+        if mu is not None and not rt.privacy.paused:
+            return mu.hear(text, rt._front_title())
+    return None
