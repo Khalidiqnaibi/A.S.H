@@ -1848,6 +1848,7 @@ class AmbientRuntime:
             self._step("learning", self._learn_step, now)
             self._step("scheduled pipes", self._pipe_schedule_step, now)
             self._step("deferred questions", self._deferred_step, now)
+            self._step("tips", self._tip_step, now)
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
             self._step("guard", self._guard_step, now)
@@ -3635,6 +3636,204 @@ class AmbientRuntime:
             if pk:
                 return say(f"{term}: {pk[:260]}")
         return say("Which part do you mean? Say the word and I'll look it up -- “what is <word>” -- or I'll learn it if you say “learn how to <word>”.")
+
+    def _manualdesk_request(self, ev, now: float) -> bool:
+        """The manual as man pages generated from the coverage table (manualpages.py): 'which command is for X', 'how do I ...' (the one example), 'list your features', 'show section learning', 'export what you know', 'no tips'."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import manualpages as mp
+        text = str(getattr(ev, "text", "") or "").strip()
+        op = mp.parse(text)
+        if op is None and 0 < len(text.split()) <= 14:
+            route = self._meaning_route(text)
+            if (route is not None and route.sure and route.label in ("manual_find", "manual_list", "manual_export")
+                    and not re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:can|could|do|does|are|will|would)\s+you\b", text, re.I) and re.search(r"\b(?:features?|commands?|sections?|manual|abilities|how\s+(?:do|can)\s+i|way\s+to|export|file)\b", text, re.I)):
+                op = mp.parse(route.phrase)
+        if op is None:
+            return False
+        kind, arg = op
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "manual"}
+            return True
+        if kind == "list":
+            return say(mp.features_index())
+        if kind == "section":
+            return say(mp.section_text(arg))
+        if kind == "tips_off" or kind == "tips_on":
+            self._tips_on = kind == "tips_on"
+            return say("Okay, no more tips. Say “tips on” to bring them back." if kind == "tips_off" else "Okay, I'll tell you about a feature you haven't tried now and then.")
+        if kind == "export":
+            base = getattr(self.cfg, "life_dir", None) or tempfile.gettempdir()
+            path = mp.export_markdown(self, os.path.join(base, "ash-knowledge.md"), now)
+            return say(f"Wrote my manual and what you taught me to {path}.")
+        ch = self.chooser("manualpages", mp.apropos_seeds(), accept=0.5, margin=0.03)
+        page = mp.match(ch, arg)
+        if page is None or page.handler in ("_manualdesk_request",):
+            return False
+        if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?)[,\s]+)*how\b", text, re.I):
+            return say(mp.how_to(page))
+        return say(f"That's {page.title}: {page.name.rstrip('.')}. " + mp.how_to(page))
+
+    def _plan_model(self, prompt: str) -> str:
+        """One strict-format call to the language model for a breakdown (planning.py); '' when no model is reachable. Tests set rt._plan_llm."""
+        fn = getattr(self, "_plan_llm", None)
+        if fn is None:
+            llm = getattr(getattr(self, "ash", None), "llm", None)
+            for nm in ("generate", "complete", "chat", "ask"):
+                fn = getattr(llm, nm, None)
+                if callable(fn):
+                    break
+            else:
+                return ""
+        try:
+            return str(fn(prompt) or "")
+        except Exception:
+            logger.debug("plan model call failed", exc_info=True)
+            return ""
+
+    def _planning_request(self, ev, now: float) -> bool:
+        """Planning and separating tasks (planning.py): 'break this down' (3-7 ordered sub-tasks from a learned plan, else the model once; kept in a project only on a yes), 'what's next', 'what's blocking me',
+        'I'm done with the first one', 'give each of those 25 minutes' (time boxes into the timetable), 'how long will this take'."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import planning, projects, yesno
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 300:
+            return False
+        if getattr(self, "projects", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.projects = projects.Projects(os.path.join(os.path.dirname(base), "projects.json") if base else None, clock=lambda: self.clock())
+        pj = self.projects
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "planning"}
+            return True
+        pend = getattr(self, "_plan_pending", None)
+        if pend is not None and now - pend[2] <= 120.0 and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._plan_pending = None
+            if yesno.is_no(text):
+                return say("Okay, I won't keep it.")
+            self._project_focus = planning.commit(pj, pend[0], pend[1])
+            return say(f"Kept as the project {pend[0]}. Say “what's next” to start, or “give each of those 25 minutes”.")
+        op = planning.parse(text)
+        if op is None and len(text.split()) <= 14:
+            route = self._meaning_route(text)
+            if route is not None and route.sure and route.label.startswith("plan_"):
+                op = planning.parse(route.phrase)
+        if op is None:
+            return False
+        kind, arg = op
+        focus = getattr(self, "_project_focus", None)
+        if focus not in pj.items:
+            focus = max(pj.items, key=lambda k: pj.items[k].get("at", 0)) if pj.items else None
+        logic = getattr(self, "logic", None)
+        if kind == "breakdown":
+            goal = arg or (pj.items[focus]["name"] if focus else "")
+            if not goal:
+                return say("Break what down? Say “break down building the robot arm into steps”.")
+            src, steps = "from what I learned", planning.steps_from_learned(self._learn_store(), goal)
+            if not steps:
+                src, steps = "from the model, once", planning.parse_list(self._plan_model(planning.strict_prompt(goal)))
+            if len(steps) < 3:
+                return say(f"I don't have a plan for {goal} learned, and I couldn't get one worked out. Tell me the steps -- “add to the {goal} project: ...” -- or say “learn how to {goal}”.")
+            self._plan_pending = (goal, steps, now)
+            return say(planning.propose(goal, steps, src))
+        if focus is None:
+            return say("You have no project with steps yet. Say “break down <a goal> into steps”.")
+        p = pj.items[focus]
+        self._project_focus = focus
+        if kind == "next":
+            n = planning.next_up(p, logic)
+            return say(f"Next in {p['name']}: {n}." if n else f"Nothing is open in {p['name']}." if not [t for t in p["todo"] if not t["done"]] else f"Everything left in {p['name']} waits on something else.")
+        if kind == "blocking":
+            b = planning.blocking(p, logic)
+            return say(f"{b[0]} blocks the most in {p['name']}: {b[1]} other step{'s' if b[1] != 1 else ''} wait on it." if b else f"Nothing in {p['name']} is blocked.")
+        if kind == "tick":
+            got = planning.tick(pj, focus, arg)
+            if got is None:
+                return say(f"I don't have that step open in {p['name']}.")
+            n = planning.next_up(p, logic)
+            return say(f"Ticked off: {got}." + (f" Next: {n}." if n else " That was the last one."))
+        boxes = planning.timebox(p, int(arg) if kind == "timebox" else 25)
+        if not boxes:
+            return say(f"Nothing open in {p['name']} to time.")
+        if kind == "howlong":
+            return say(f"About {planning.total_minutes(boxes)} minutes for {len(boxes)} steps in {p['name']} at 25 minutes each with short breaks.")
+        tt = getattr(self, "timetable", None)
+        added = 0
+        if tt is not None:
+            import datetime as _dt
+            d = _dt.datetime.fromtimestamp(now)
+            start = (d.hour * 60 + d.minute) // 5 * 5 + 10
+            for off, mins, nm in boxes:
+                if start + off + mins <= 24 * 60 and tt.add_once(f"{p['name']}: {nm}", d.strftime("%Y-%m-%d"), start + off, start + off + mins):
+                    added += 1
+        return say(f"{len(boxes)} boxes of {arg} minutes with a five minute break after every second one, {planning.total_minutes(boxes)} minutes in all"
+                   + (f"; {added} are in your timetable from today." if added else "."))
+
+    def _tip_step(self, now: float) -> None:
+        """Once a day, at a free moment, one line about a feature never used (the use record is kept by _wonder_say); off with 'no tips'."""
+        if not getattr(self, "_tips_on", True) or self.privacy.paused or now - getattr(self, "_tip_at", 0.0) < 86400.0 or not self._is_free_moment(now):
+            return
+        from . import manualpages as mp
+        used = getattr(self, "_used_features", {})
+        for h, p in mp.pages().items():
+            if p.synopsis and p.label and h not in used and h not in ("_manualdesk_request", "_memdesk_request"):
+                self._tip_at = now
+                self.response_sink(f"Did you know? {mp.render(p, short=True)} (say “no tips” to stop these)", {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+                return
+
+    def _memdesk_request(self, ev, now: float) -> bool:
+        """The memory front desk (memdesk.py): every 'what do you know / remember / hold / think about X' goes through knowabout.gather once, with where the answer came from; with no topic it asks which store
+        (counts) and a number or a name answers; 'what do you think about X' hands the model what is held as a note and lets the line go on."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import memdesk, learnweb
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+        at = getattr(self, "_memdesk_note_at", None)
+        if at is not None and now - at > 120.0:
+            self._memdesk_note_at = None
+            self.brain.learned_note = ""
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "memory"}
+            return True
+        pend = getattr(self, "_memdesk_pending", None)
+        if pend is not None and now - pend[1] <= 120.0:
+            s = memdesk.choose(text, pend[0])
+            if s is not None:
+                self._memdesk_pending = None
+                return say(memdesk.listing(self, s, now))
+        parsed = memdesk.parse(text)
+        if parsed is None and len(text.split()) <= 14:
+            route = self._meaning_route(text)
+            if route is not None and route.sure and route.label == "memory_ask":
+                parsed = memdesk.parse(route.phrase)
+        if parsed is None or learnweb.asks_status(text):
+            return False
+        kind, topic = parsed
+        if kind == "think":
+            from . import knowabout
+            parts = knowabout.gather(self, topic)
+            if parts:
+                self.brain.learned_note = memdesk.note_for(topic, parts)
+                self._memdesk_note_at = now
+            return False
+        if not topic:
+            ss = memdesk.stores(self, now)
+            self._memdesk_pending = (ss, now) if len(ss) > 1 else None
+            return say(memdesk.listing(self, ss[0], now) if len(ss) == 1 else memdesk.ask_which(ss))
+        from . import knowabout
+        parts = knowabout.gather(self, topic)
+        if not parts or (len(parts) == 1 and parts[0][0].startswith("people")):
+            return False
+        return say(memdesk.answer(self, topic))
 
     def _know_about_request(self, ev, now: float) -> bool:
         """'What do you know about X?' -- one answer from everything kept about X, each part with its source (knowabout.py). Nothing known: the line goes on to the other rules."""
@@ -8318,6 +8517,15 @@ class AmbientRuntime:
             logger.debug("handled turn not kept", exc_info=True)
 
     def _wonder_say(self, ev, rep):
+        try:                                     # the use record: which handler answered (for the once-a-day tip about a feature never used)
+            _n = sys._getframe(1).f_code.co_name
+            if _n == "say":
+                _n = sys._getframe(2).f_code.co_name
+            if _n.endswith("_request"):
+                _u = self.__dict__.setdefault("_used_features", {})
+                _u[_n] = _u.get(_n, 0) + 1
+        except Exception:
+            pass
         if self._capture is not None:            # a step of a task: said once, all together
             self._capture.append(str(getattr(rep, "say", "") or ""))
             return
@@ -8631,6 +8839,12 @@ class AmbientRuntime:
         if not loose and self._study_request(ev, now):
             return True
         if not loose and self._logic_request(ev, now):
+            return True
+        if not loose and self._memdesk_request(ev, now):
+            return True
+        if not loose and self._manualdesk_request(ev, now):
+            return True
+        if not loose and self._planning_request(ev, now):
             return True
         if not loose and self._learned_request(ev, now):
             return True
