@@ -7,7 +7,7 @@ Every `_xxx_request` / step handler in ambient._rules is listed here as one of:
 """
 COVERAGE = {
     # reached by meaning (encoder + example sentences)
-    "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish", "_constraints_request": "meaning:my_rules", "_lexicon_request": "meaning:lexicon_list", "_thinking_request": "meaning:think_start", "_maker_request": "meaning:maker_builds", "_videonotes_request": "meaning:video_notes", "_recommend_request": "meaning:recommend_video", "_projects_request": "meaning:project_list",
+    "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish", "_constraints_request": "meaning:my_rules", "_lexicon_request": "meaning:lexicon_list", "_thinking_request": "meaning:think_start", "_maker_request": "meaning:maker_builds", "_videonotes_request": "meaning:video_notes", "_recommend_request": "meaning:recommend_video", "_projects_request": "meaning:project_list", "_memdesk_request": "meaning:memory_ask", "_manualdesk_request": "meaning:manual_find", "_planning_request": "meaning:plan_breakdown",
     "_listfolder_request": "meaning:listfolder", "_selfknow_request": "meaning:model", "_capability_request": "meaning:teach_how", "_selfmodel_request": "meaning:know_all",
     "_voice_command": "meaning:mic_off", "_away_request": "meaning:away", "_calendar_request": "meaning:calendar", "_notes_request": "meaning:note",
     "_search_request": "meaning:search", "_speed_request": "meaning:slow", "_digest_request": "meaning:yesterday", "_briefing_request": "meaning:plan",
@@ -15,7 +15,7 @@ COVERAGE = {
     "_control_request": "meaning:ctl_fullscreen", "_watching_request": "meaning:watch_what", "_inventory_request": "meaning:apps_list", "_sent_request": "meaning:net_sent",
     "_machine_request": "meaning:canrun", "_graph_request": "meaning:graph_path", "_desktop_request": "meaning:app_switch", "_learn_request": "meaning:learn_web",
     "_reminder_request": "meaning:reminder", "_weather_request": "meaning:weather", "_clipboard_request": "meaning:clipboard", "_email_request": "meaning:email",
-    "_filesearch_request": "meaning:filesearch", "_jarvis_request": "meaning:what_did", "_media_request": "meaning:music_pause",
+    "_filesearch_request": "meaning:filesearch", "_jarvis_request": "meaning:what_did", "_media_request": "meaning:music_pause", "_ctlmore_request": "meaning:ctl_why",
     # answers to what ASH said or asked, or the tone of the line
     "_backchannel_request": "conversational", "_ask_followthrough": "conversational", "_correction_step": "conversational", "_dangling_request": "conversational",
     "_redo_request": "conversational", "_followup_request": "conversational", "_dryrun_request": "conversational", "_misheard_request": "conversational",

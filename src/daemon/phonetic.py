@@ -37,3 +37,20 @@ def nearest(word: str, names: Iterable[str]) -> Optional[str]:
         if any(sounds_like(word, part) for part in re.findall(r"[A-Za-z]+", n)) and n not in found:
             found.append(n)
     return found[0] if len(found) == 1 else None
+
+
+def sounds_like_loose(a: str, b: str) -> bool:
+    """For a short command word (verb, key, page noun): three letters or more, the same skeleton (so brush~press, boss~pause, lift~left, beige~page), about the same length; the first letter need not match."""
+    a, b = (a or "").lower(), (b or "").lower()
+    if " " in a or " " in b or a == b or len(a) < 3 or len(b) < 3 or abs(len(a) - len(b)) > 2:
+        return False
+    sa = skeleton(a)
+    return len(sa) >= 2 and sa == skeleton(b)
+
+
+def candidates(word: str, vocab: Iterable[str]) -> List[str]:
+    """Every word of `vocab` that `word` could be a mishearing of (sorted, no duplicates); empty when `word` is already one of them."""
+    vocab = list(vocab)
+    if (word or "").lower() in vocab:
+        return []
+    return sorted({v for v in vocab if sounds_like_loose(word, v)})
