@@ -619,6 +619,11 @@ def split_tell(problem: str):
 def gist_line(concept: str, summary: str, source: str, full: bool = False) -> str:
     """One kept item as it is shown: what it is, in its first sentence or two, and where it came from -- so a 'yes' is a judgement of something you read."""
     s = re.sub(r"\s+", " ", summary or "").strip()
+    if not full:
+        from . import lessons
+        lines, rest = lessons.three(s)           # a long lesson is said as three useful things (what it is, an example, a prerequisite); the rest waits for "more"
+        if lines:
+            return f"{concept} -- " + "; ".join(lines) + f" ({_SRC_WORDS.get(source, source)}). Say “more” for the rest"
     first = re.split(r"(?<=[.!?])\s", s, 1)[0]
     cut = s if full else (first if len(s) > 120 and len(first) >= 30 else s)[:220]
     if len(cut) < len(s) and not full and not cut.endswith((".", "!", "?")):

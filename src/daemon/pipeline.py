@@ -58,6 +58,7 @@ _DEFS: List[Tuple[str, str, str, bool, str]] = [
     ("note", TEXT, NONE, True, r"(?:save|keep|put|write|store)\s+(?:it|that|this|them)\s+(?:as|in|into|to)\s+(?:a\s+|my\s+)?note|(?:make\s+a\s+)?note\s+(?:of\s+)?(?:it|that)|note\s+(?:it|that)\s+down"),
     ("remember_as", TEXT, NONE, True, r"(?:remember|keep|learn)\s+(?:it|that)\s+as\s+(?:what\s+)?(?:the\s+)?(?P<a>[\w .'-]{2,40}?)"),
     ("copy", TEXT, NONE, True, r"copy\s+(?:it|that|this)(?:\s+to\s+(?:the\s+)?clipboard)?"),
+    ("list_ideas", TEXT, TEXT, False, r"(?:list|give|suggest|generate)\s+(?:me\s+)?(?:some\s+)?(?:project\s+)?ideas(?:\s+(?:for|from)\s+(?:it|that|this|projects))?"),
     ("say", TEXT, NONE, False, r"(?:tell|say|read)\s+(?:it|that|them)(?:\s+(?:out|to\s+me|back))?|tell\s+me|let\s+me\s+know|(?:and\s+)?show\s+me\s+(?:it|that)"),
 ]
 _RX = [(n, t, g, e, re.compile(r"^\s*(?:(?:and|then|and\s+then|next|finally|also)\s+)*(?:" + p + r")\s*[.,;!?]*\s*$", re.I)) for n, t, g, e, p in _DEFS]
@@ -388,6 +389,9 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 if not last_say:
                     return _fail(run, i, st, "nothing was kept")
                 kind = NONE
+            elif n == "list_ideas":
+                from . import lessons
+                val = lessons.ideas(str(val), getattr(ctx, "maker", None))
             elif n == "summarize":
                 val = summarize(str(val))
             elif n == "about":
