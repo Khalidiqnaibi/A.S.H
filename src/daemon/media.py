@@ -146,6 +146,7 @@ class Media:
         self.ex = executor or MediaExecutor()
         self.episodic = episodic
         self.clock = clock
+        self.on_act: Optional[Callable[[str, Callable[[], None]], None]] = None     # told of a volume step with the way back (the runtime's action ledger)
         self.stats = {"keys": 0, "chimes": 0, "photos": 0, "failed": 0}
 
     def hear(self, text: str, privacy_paused: bool = False) -> Optional[str]:
@@ -160,6 +161,9 @@ class Media:
                 if rx.match(t):
                     ok = self.ex.key(key)
                     self.stats["keys" if ok else "failed"] += 1
+                    if ok and key in ("volume_up", "volume_down") and self.on_act is not None:
+                        inv = "volume_down" if key == "volume_up" else "volume_up"
+                        self.on_act(("turning the volume up" if key == "volume_up" else "turning the volume down"), lambda k=inv: self.ex.key(k))
                     return say if ok else "I couldn't reach the media controls."
         if self.cfg.photos and _PHOTO.match(t):
             if privacy_paused:
