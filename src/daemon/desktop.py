@@ -215,6 +215,37 @@ class Executor:
         user32.EnumWindows(cb, 0)
         return pick_window(cands)
 
+    def foreground(self) -> Optional[str]:
+        """The process name of the window in front (lower case), or None when it cannot be read: what a switch is checked against."""
+        if not sys.platform.startswith("win"):
+            return None
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+            import psutil
+            user32 = ctypes.windll.user32
+            hwnd = user32.GetForegroundWindow()
+            if not hwnd:
+                return None
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            return (psutil.Process(pid.value).name() or "").lower()
+        except Exception:
+            return None
+
+    def focus_alt(self, process: str) -> bool:
+        """The second way to bring a window forward: minimise what is in front, then restore the target."""
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            fg = user32.GetForegroundWindow()
+            if fg:
+                user32.ShowWindow(fg, 6)              # SW_MINIMIZE
+            return self.focus(process)
+        except Exception:
+            logger.exception("The second way to switch to %s failed", process)
+            return False
+
     def focus(self, process: str) -> bool:
         try:
             import ctypes
@@ -264,6 +295,8 @@ class Desktop:
         self.clock = clock
         self.fresh = Fresh()                      # the same acknowledgement twice in a row changes its opening word
         self._pending: Optional[Tuple[str, str, float]] = None   # (name, process, asked at)
+        from .verify import Verifier
+        self.verifier = Verifier(clock=clock)                # reads the front window back after a switch (verify.py)
         self.on_act: Optional[Callable[[str, Callable[[], None]], None]] = None   # told of each open/close with the way back (the runtime's "undo that")
         self.stats = {"opened": 0, "closed": 0, "switched": 0, "routines": 0, "failed": 0, "unseen": 0}
         self.extra: Optional[Callable[[str], Optional[Tuple[str, str, str]]]] = None     # apps.Registry.lookup: installed / open apps the built-in list does not have
@@ -431,10 +464,18 @@ class Desktop:
             proc = self._running(app[2])
             if proc is None:
                 return f"{app[0]} isn't open. Want me to open it? Say \"open {app[0]}\"."
-            ok = self.ex.focus(proc)
-            self.stats["switched" if ok else "failed"] += 1
-            return (self.fresh.apply(f"Switching to {app[0]}.", self.clock()) if ok
-                    else f"I couldn't bring {app[0]} to the front.")
+            before = self.ex.foreground() if hasattr(self.ex, "foreground") else None
+            want = proc.lower().removeprefix("win:")
+
+            def in_front():
+                fg = self.ex.foreground() if hasattr(self.ex, "foreground") else None
+                return None if fg is None else fg == want            # None: the front window cannot be read, so the executor's own word is believed
+            out = self.verifier.run(f"bring {app[0]} to the front", [lambda: self.ex.focus(proc), lambda: self.ex.focus_alt(proc) if hasattr(self.ex, "focus_alt") else False], in_front)
+            self.stats["switched" if out.ok else "failed"] += 1
+            if out.ok and before and before != want:
+                self._acted(f"switching to {app[0]}", lambda b=before: self.ex.focus(b))
+            return (self.fresh.apply(out.say(f"Switching to {app[0]}."), self.clock()) if out.ok
+                    else f"I tried twice to bring {app[0]} to the front and it is still not in front.")
         m = _CLOSE.match(t)
         if m:
             app = self._app(m.group("t"))

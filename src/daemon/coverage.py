@@ -15,7 +15,7 @@ COVERAGE = {
     "_control_request": "meaning:ctl_fullscreen", "_watching_request": "meaning:watch_what", "_inventory_request": "meaning:apps_list", "_sent_request": "meaning:net_sent",
     "_machine_request": "meaning:canrun", "_graph_request": "meaning:graph_path", "_desktop_request": "meaning:app_switch", "_learn_request": "meaning:learn_web",
     "_reminder_request": "meaning:reminder", "_weather_request": "meaning:weather", "_clipboard_request": "meaning:clipboard", "_email_request": "meaning:email",
-    "_filesearch_request": "meaning:filesearch", "_media_request": "meaning:music_pause", "_ctlmore_request": "meaning:ctl_why",
+    "_filesearch_request": "meaning:filesearch", "_jarvis_request": "meaning:what_did", "_media_request": "meaning:music_pause", "_ctlmore_request": "meaning:ctl_why",
     # answers to what ASH said or asked, or the tone of the line
     "_backchannel_request": "conversational", "_ask_followthrough": "conversational", "_correction_step": "conversational", "_dangling_request": "conversational",
     "_redo_request": "conversational", "_followup_request": "conversational", "_dryrun_request": "conversational", "_misheard_request": "conversational",

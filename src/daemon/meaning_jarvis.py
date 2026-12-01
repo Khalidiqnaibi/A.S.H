@@ -1,0 +1,44 @@
+"""
+src/daemon/meaning_jarvis.py
+
+The JARVIS-direction features (documentation/ideas-2026-12-01c.md) reached by MEANING: the action ledger, the recommender, start of work, deadlines, research goals, watchers, scenes, the phone. meaning.py
+merges this in; jarvis.py answers the labels. Each label has example sentences, a builder (the canonical phrase) and ordinary sentences about the same topics that must NOT be taken.
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Dict, List, Optional
+
+
+def _fixed(phrase: str) -> Callable[[str], Optional[str]]:
+    return lambda text: phrase
+
+
+SEEDS: Dict[str, List[str]] = {
+    "what_did": ["what did you just do", "what have you done lately", "list the things you changed today", "what was the last thing you did on my computer", "tell me what you did for me just now",
+                 "which actions did you take recently", "show me what you have done in the last few minutes"],
+    "rec_now": ["what should I listen to right now", "suggest some music for me", "what should I watch tonight", "give me an idea of what to do now", "recommend me a song for coding", "pick something good for me to listen to",
+                "I'm bored, what should I do", "what do you think I'd enjoy playing", "put together something for me to listen to while I work"],
+    "rec_learn": ["what should I learn next", "what should I study now", "what topic should I work on next", "which lesson should I go over again", "what do you think I should revise", "tell me what to study next",
+                  "which of my lessons needs more work"],
+    "rec_why": ["why did you suggest that", "why that one", "what made you recommend that", "how did you come up with that suggestion", "why are you recommending this to me", "on what basis did you pick that"],
+    "rec_less": ["less like this", "don't suggest that kind of thing again", "I don't want more of that", "stop recommending that to me", "show me fewer suggestions like that", "that's not my taste, less of it please"],
+    "research_goal": ["look into FPGA projects with parts I can get here and tell me tomorrow", "research cheap 3d printers and get back to me later", "dig into how solar panels are priced and tell me tonight",
+                      "investigate good laptops for programming and let me know tomorrow", "find out about learning rust from scratch and report back", "can you look into drone regulations and tell me when you are done",
+                      "go and research the best books on compilers and tell me tomorrow"],
+    "watch_web": ["tell me when this page changes", "let me know when that website is updated", "keep an eye on this page and tell me if it changes", "watch this site for me and notify me when something new appears",
+                  "tell me when the video gets uploaded on that channel page", "notify me when this listing changes", "check this page every so often and tell me when it says available"],
+}
+
+BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
+EFFECT: set = set()
+SIBLINGS: List[set] = [{"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+NONE: List[str] = [
+    "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
+    "the music at the party was too loud", "my brother recommended a good song yesterday", "I should learn to cook", "why did the bus come late", "that suggestion box is always empty",
+    "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
+    "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
+    "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
+    "the things she did for me were kind", "my brother did the dishes lately", "what did the teacher do in class",
+]
+LABELS = set(SEEDS)
