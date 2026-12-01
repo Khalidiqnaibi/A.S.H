@@ -1,0 +1,298 @@
+"""
+src/daemon/jarvis.py
+
+The one handler the JARVIS-direction features share (documentation/ideas-2026-12-01c.md). ambient._jarvis_request asks `answer(rt, label, text, now)` for the line a meaning label stands for; a feature
+that needs a yes keeps `rt._jarvis_pending` (what, the way to do it, when) and `reply(rt, text, now)` takes the yes or the no. Features live in their own modules; this only routes.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Callable, Dict, Optional
+
+PENDING_S = 180.0
+
+
+def pending_set(rt, what: str, do: Callable[[], str], now: float, no: str = "Okay, I won't.") -> None:
+    rt._jarvis_pending = {"what": what, "do": do, "at": now, "no": no}
+
+
+def reply(rt, text: str, now: float) -> Optional[str]:
+    """A yes or a no to what a JARVIS feature offered; None when nothing is pending or the line is neither."""
+    from . import yesno
+    p = getattr(rt, "_jarvis_pending", None)
+    if not p or not (yesno.is_yes(text) or yesno.is_no(text)):
+        return None
+    rt._jarvis_pending = None
+    if now - p["at"] > PENDING_S:
+        return None
+    if yesno.is_no(text):
+        return p["no"]
+    try:
+        return p["do"]() or "Done."
+    except Exception:
+        return "I couldn't do that one."
+
+
+def answer(rt, label: str, text: str, now: float) -> Optional[str]:
+    fn = HANDLERS.get(label)
+    return fn(rt, text, now) if fn else None
+
+
+def _what_did(rt, text: str, now: float) -> str:
+    return rt.undo.describe(3, now)
+
+
+# ---- the recommender (recsys.py): items 1-5 -------------------------------------------------------------------------------------------------
+def recsys(rt):
+    r = getattr(rt, "_recsys", None)
+    if r is None:
+        import os
+        from .recsys import Recommender
+        base = getattr(rt.cfg, "life_dir", None)
+        r = rt._recsys = Recommender(clock=lambda: rt.clock(), path=os.path.join(base, "recsys.json") if base else None)
+    return r
+
+
+def rec_ctx(rt, now: float):
+    from datetime import datetime
+    from .recsys import Ctx
+    try:
+        sitting = rt.care.at_it(now) / 60.0 if rt.care is not None else 0.0
+    except Exception:
+        sitting = 0.0
+    try:
+        act = str(rt.occasion.now() or "")
+    except Exception:
+        act = ""
+    return Ctx(hour=datetime.fromtimestamp(now).hour, activity=act, sitting_min=sitting)
+
+
+def _do_candidate(rt, c) -> str:
+    """What a yes does: through the desktop executor, like any open (a fake in tests)."""
+    from urllib.parse import quote
+    kind, _, arg = c.do.partition(":")
+    ex = getattr(rt.desktop, "ex", None) if getattr(rt, "desktop", None) is not None else None
+    url = {"play": "spotify:search:" + quote(arg), "search": "https://www.youtube.com/results?search_query=" + quote(arg),
+           "learn": "https://www.youtube.com/results?search_query=" + quote(arg + " explained"), "open": arg}.get(kind, "")
+    recsys(rt).taken(c)
+    if not url or ex is None:
+        return "Okay."
+    ok = ex.open(url)
+    if kind == "learn":
+        return (f"Opened a video on {arg}. Say “quiz me” when you have watched it." if ok else f"I couldn't open that; look up {arg} yourself, then say “quiz me”.")
+    return "Done." if ok else "I couldn't open that one."
+
+
+def _offer(rt, kinds, now: float, empty: str) -> str:
+    from .recsys import gather
+    r = recsys(rt)
+    ctx = rec_ctx(rt, now)
+    got = r.pick(gather(rt, ctx), ctx, 2, kinds)
+    if not got:
+        return empty
+    lead = got[0]
+    if lead.do:
+        pending_set(rt, "recommendation", lambda c=lead: _do_candidate(rt, c), now, no="Okay, not that one.")
+    tail = " Say yes and I'll do the first." if lead.do else ""
+    if len(got) == 1:
+        return f"I'd suggest {lead.line()}.{tail}"
+    return f"Two ideas: {lead.line()}; or {got[1].line()}.{tail}"
+
+
+def _rec_now(rt, text: str, now: float) -> str:
+    t = text.lower()
+    kinds = (["music"] if re.search(r"listen|music|song|play", t) else ["video"] if re.search(r"watch|video|show", t)
+             else ["break", "music", "learn", "file", "build"])
+    return _offer(rt, kinds, now, "I don't know your taste well enough yet -- tell me what you like (“I love lofi”) and ask again." if kinds == ["music"] else "I have nothing good to suggest yet.")
+
+
+def _rec_learn(rt, text: str, now: float) -> str:
+    return _offer(rt, ["learn"], now, "Nothing stands out: you have no lessons you keep missing. Learn something first (“learn how a stack works”).")
+
+
+def _rec_why(rt, text: str, now: float) -> str:
+    return recsys(rt).why()
+
+
+def _rec_less(rt, text: str, now: float) -> str:
+    r = recsys(rt)
+    c = r.less()
+    if c is None:
+        return "I haven't suggested anything lately to take back."
+    if c.kind == "music":
+        try:
+            rt.taste.observe(f"I don't like {c.title}", now=now)          # written into taste.py: it shows in the Learned pane and can be forgotten there
+        except Exception:
+            pass
+    rt._jarvis_pending = None
+    return f"Okay, less {c.kind} like that -- I won't suggest {c.title.split(':')[0]} for a day, and I'll lean away from that kind."
+
+
+# ---- anticipation (anticipate.py): items 6-10 -----------------------------------------------------------------------------------------------
+def anticipate_world(rt, now: float, idle_s: Optional[float] = None):
+    from .anticipate import World
+    sw = rt._situation_world(now, idle_s)
+    w = World(now=now, idle_s=float(idle_s or 0.0), activity=str(sw.activity or ""))
+    w.events = [(s, t, 0.0) for s, t in sw.events]
+    try:
+        w.sitting_min = rt.care.at_it(now) / 60.0 if rt.care is not None else 0.0
+    except Exception:
+        pass
+    notes = getattr(rt, "notes", None)
+
+    def find_notes(title: str):
+        words = [x for x in re.findall(r"[a-z0-9]{4,}", title.lower())]
+        out = []
+        for n in list(getattr(notes, "items", []) or []):
+            text = " ".join(str(getattr(n, a, "") or "") for a in ("front", "back"))
+            if words and any(x in text.lower() for x in words):
+                out.append(str(getattr(n, "back", "") or text))
+        return out
+    w.notes = find_notes
+    gap = now - getattr(rt, "_jv_last_active", now) if (idle_s or 0) < 60 else 0.0
+    w.gap_s = max(0.0, gap)
+    pj = getattr(rt, "projects", None)
+    if pj is not None and getattr(pj, "items", None):
+        p = list(pj.items.values())[-1]
+        todo = [t["text"] for t in p.get("todo", []) if not t.get("done")]
+        note = (p.get("note") or [{}])[-1].get("text", "")
+        where = (f"the {p.get('name')} project" + (f", next to do: {todo[0]}" if todo else "") + (f"; the last note says {note}" if note else ""))
+        apps = list(getattr(getattr(rt, "_jv_apps", None), "__iter__", lambda: iter(()))())
+        w.restore = {"apps": apps, "where": where, "do": lambda: "Okay -- " + where + "."}
+    try:
+        w.usual = rt._habits.usual(now)
+    except Exception:
+        w.usual = []
+    return w
+
+
+def anticipate_step(rt, now: float, idle_s: Optional[float] = None) -> None:
+    """Every half minute or so: at most one prepared offer, through the attention gate, once, with its reason; none when quiet (a game, a call, private mode...)."""
+    from .anticipate import Anticipator, Habits
+    from src.senses.base import Modality, SensorEvent
+    a = getattr(rt, "_anticipator", None)
+    if a is None:
+        a = rt._anticipator = Anticipator(clock=lambda: rt.clock())
+        rt._habits = Habits()
+    if (idle_s or 0) < 60:
+        try:
+            aw = rt.periphery.sensors.get("active_window")
+            cur = aw.current() if aw is not None else None
+            if cur and len(cur) > 1 and cur[1]:
+                rt._habits.observe(str(cur[1]).lower().removesuffix(".exe"), now)
+        except Exception:
+            pass
+    quiet = quiet_now(rt)
+    deliver_step(rt, now, quiet)
+    n = a.step(anticipate_world(rt, now, idle_s), quiet)
+    if (idle_s or 0) < 60:
+        rt._jv_last_active = now
+    if n is None:
+        return
+    do = n.do
+    if n.kind == "predict":
+        app = n.key.split(":")[1]
+        do = lambda: (rt.desktop._open_one(app), "Opening " + app + ".")[1] if rt.desktop is not None else "Okay."
+    if do is not None:
+        pending_set(rt, n.kind, do, now, no="Okay, I won't.")
+    rt.submit(SensorEvent(source="flow", modality=Modality.TEXT, text=n.say, salience=0.6, urgency=0.3, ts=now, persistable=False,
+                          meta={"offer": "situation", "offer_strength": 0.7, "say": n.say, "topic": n.kind, "situation": n.kind, "reason": n.reason}))
+
+
+# ---- delegation (delegate.py): items 11 and 12 ----------------------------------------------------------------------------------------------
+def goals(rt):
+    g = getattr(rt, "_goals", None)
+    if g is None:
+        import os
+        from .delegate import Goals
+        base = getattr(rt.cfg, "life_dir", None)
+        g = rt._goals = Goals(os.path.join(base, "goals.json") if base else None, clock=lambda: rt.clock())
+    return g
+
+
+def _research(rt, text: str, now: float) -> Optional[str]:
+    from . import delegate, net as net_mod
+    p = delegate.parse_goal(text)
+    if p is None:
+        return None
+    g = goals(rt).add(p["goal"], p["when"])
+    st = rt._learn_store()
+    fetch = rt._learn_fetch() if net_mod.online() else None        # online only because the goal was handed over; offline it is queued, private mode never goes out
+
+    def work():
+        g["state"] = "running"
+        return delegate.run_goal(g, st, fetch, rt._learn_history, teach=lambda l: rt._skills_obj().teach(l, source="learned"), embed=getattr(rt.cfg, "chooser_embed", None))
+
+    def done(out):
+        goals(rt).save()
+        if g["state"] == "done" and getattr(rt, "notes", None) is not None:
+            try:
+                rt.notes.keep_note(f"Research on {g['goal']}: " + " | ".join(g["sources"]))
+            except Exception:
+                pass
+        return ""                                                    # said at the next free moment (deliver_step), not the instant it ends
+
+    when = {"tomorrow": " tomorrow morning", "tonight": " this evening"}.get(p["when"], " at the next quiet moment")
+    ack = rt.jobs.start("researching " + p["goal"][:40], work, done, ack=f"Okay, I'll look into {p['goal']} (up to {g['budget']} lookups) and tell you{when}.")
+    return ack or f"Okay, I looked into {p['goal']}; I'll tell you{when}."
+
+
+def _webwatch(rt, text: str, now: float) -> str:
+    from . import delegate
+    ww = getattr(rt, "_webwatch", None)
+    if ww is None:
+        ww = rt._webwatch = delegate.WebWatchers(clock=lambda: rt.clock())
+    m = re.search(r"https?://\S+", text)
+    url = m.group(0).rstrip(".,") if m else (rt._front_url() or "")
+    if not url:
+        return "Which page? Open it in the browser first, or say its address, and ask again."
+    appears = ""
+    am = re.search(r"\b(?:says|mentions|shows|has)\s+[\"“']?([\w .'-]{3,40}?)[\"”']?\s*(?:\.|$)", text, re.I)
+    if am:
+        appears = am.group(1).strip()
+    w = ww.add(url, "that page" if not m else url.split("/")[2], appears=appears)
+    if w is None:
+        return "I'm already watching five pages; say “stop watching” first."
+    return f"Okay -- I'll check {url.split('/')[2]} every {int(w['interval'] // 60)} minutes for a day and tell you once when it {'mentions ' + appears if appears else 'changes'}. Each check goes on the network record. Say “stop watching” to end it."
+
+
+def deliver_step(rt, now: float, quiet: bool) -> None:
+    """Finished research goals whose time has come, and web watchers that are due: one line each, through the gate, once."""
+    from src.senses.base import Modality, SensorEvent
+    from . import net as net_mod
+    if quiet:
+        return
+
+    def offer(line: str, topic: str) -> None:
+        rt.submit(SensorEvent(source="flow", modality=Modality.TEXT, text=line, salience=0.6, urgency=0.3, ts=now, persistable=False,
+                              meta={"offer": "situation", "offer_strength": 0.7, "say": line, "topic": topic, "situation": topic}))
+    g = goals(rt).ready(now)
+    if g is not None:
+        g["said"] = True
+        goals(rt).save()
+        offer(g["summary"], "research")
+    ww = getattr(rt, "_webwatch", None)
+    if ww is not None and not rt.privacy.paused and net_mod.online():
+        for w in ww.due(now)[:1]:
+            def fetch(url, why):
+                r = net_mod.fetch(url, why, 8.0)
+                return r.text if r.ok else None
+            line = ww.check(w, fetch, now)
+            if line:
+                offer(line, "watch")
+
+
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+
+
+def quiet_now(rt) -> bool:
+    """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation)."""
+    try:
+        if rt.privacy.paused or rt.gate.muted:
+            return True
+        if getattr(rt, "focus", None) is not None and rt.focus.active():
+            return True
+        return str(rt.occasion.now() or "") in ("gaming", "call", "meeting", "presenting", "presentation")
+    except Exception:
+        return False
