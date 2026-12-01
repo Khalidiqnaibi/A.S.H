@@ -53,6 +53,11 @@ def due_at(when: str, now: float) -> float:
     return now
 
 
+def wants_goal(text: str) -> bool:
+    """A goal handed over: the work AND a report-back clause ("... and tell me tomorrow"). Plain "look into X" stays learnweb's."""
+    return parse_goal(text) is not None and bool(re.search(r"\b(?:tell|let|get\s+back\s+to|report\s+back)\b", text or "", re.I))
+
+
 class Goals:
     def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time):
         self.path, self.clock = path, clock
