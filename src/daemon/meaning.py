@@ -484,3 +484,11 @@ BUILD.update(_more.BUILD)
 EFFECT |= _more.EFFECT
 SIBLINGS.extend(_more.SIBLINGS)
 NONE.extend(_more.NONE)
+
+# The JARVIS-direction features (meaning_jarvis.py): action ledger, recommender, anticipation, delegation, scenes.
+from . import meaning_jarvis as _jv  # noqa: E402
+SEEDS.update(_jv.SEEDS)
+BUILD.update(_jv.BUILD)
+EFFECT |= _jv.EFFECT
+SIBLINGS.extend(_jv.SIBLINGS)
+NONE.extend(_jv.NONE)

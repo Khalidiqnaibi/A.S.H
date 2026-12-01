@@ -53,6 +53,9 @@ class FakeEx(Executor):
         self.focused.append(process)
         return True
 
+    def foreground(self):
+        return None                          # cannot be read: the executor's word is believed
+
 
 def drig(**cfg):
     t = [T0]
