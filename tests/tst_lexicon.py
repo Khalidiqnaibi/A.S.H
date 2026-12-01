@@ -28,7 +28,7 @@ def main():
     sent = []
     orig = rt._sink
     rt._sink = lambda text, meta: (sent.append((text, meta)), orig(text, meta))[1]
-    used, out = rt.say("say Iqnaibi as ick-nay-bee")
+    used, out = rt.say("the pronunciation of Iqnaibi is ick-nay-bee")
     check("kept, no model", not used and "ick-nay-bee" in out[-1], out[-1])
     sent.clear()
     rt.response_sink("The file is ready, Iqnaibi.", {"addressed": True, "source": "test", "pathway": "wonder"})

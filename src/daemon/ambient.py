@@ -4505,8 +4505,8 @@ class AmbientRuntime:
             rows = self.lexicon.rows()
             return say("I say " + "; ".join(f"{a} as “{b}”" for a, b in rows) + "." if rows else "I haven't learned to pronounce any word differently yet. Say “say Iqnaibi as ick-nay-bee”.")
         p = lexicon.parse(text)
-        if p is None:
-            return False
+        if p is None or self._PRONOUNCE.match(text):
+            return False  # the older rule (E3) owns plain teaching
         old = self.lexicon.words.get(p[0].lower())
         self.lexicon.add(*p)
         self.undo.push(f"how to say {p[0]}", (lambda p=p, old=old: self.lexicon.add(p[0], old) if old else self.lexicon.remove(p[0])), now)
@@ -4555,6 +4555,9 @@ class AmbientRuntime:
         text = str(getattr(ev, "text", "") or "").strip()
         if not text or len(text.split()) > 30:
             return False
+        _heard = str(((getattr(ev, "meta", None) or {}).get("heard_as")) or text)
+        if re.search(r"\bfollows?\b|^\W*(?:ash[,\s]+)?why\b", _heard, re.I):
+            return False  # 'why does that follow' is the logic engine's proof
         route = self._meaning_route(text)
         if route is None or not route.sure or route.label not in ("my_rules", "would_break", "rule_check"):
             return False
