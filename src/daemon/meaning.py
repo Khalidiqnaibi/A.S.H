@@ -484,3 +484,12 @@ BUILD.update(_more.BUILD)
 EFFECT |= _more.EFFECT
 SIBLINGS.extend(_more.SIBLINGS)
 NONE.extend(_more.NONE)
+
+# The memory front desk and the 1 Dec manual / planning / learning labels (meaning_mem.py).
+from . import meaning_mem as _mem  # noqa: E402
+
+SEEDS.update(_mem.SEEDS)
+BUILD.update(_mem.BUILD)
+EFFECT |= _mem.EFFECT
+SIBLINGS.extend(_mem.SIBLINGS)
+NONE.extend(_mem.NONE)
