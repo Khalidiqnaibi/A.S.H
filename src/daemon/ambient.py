@@ -2238,6 +2238,7 @@ class AmbientRuntime:
             return say(awake.answer(a[0], a[1], time.time()))
         v = vol.parse(text)
         if v is not None and (acts or v[0] == "get"):
+            self._vol_ctx = now                                # a bare number said next is the volume (ctlbridge.py)
             return say(vol.answer(v[0], v[1]))
         return False
 
@@ -5700,6 +5701,16 @@ class AmbientRuntime:
             logger.debug("no window title", exc_info=True)
         return ""
 
+    def _ctlmore_request(self, ev, now: float) -> bool:
+        """What is said about or after a control action: why / that was wrong / a third "never mind" / a frustration remark / a bare number after a volume line / keep pressing a key until X is on the
+        screen / read me that list / a mood face (ctlbridge.py). Reached by meaning (meaning_ctl.py labels) and by the plain wording."""
+        try:
+            from . import ctlbridge
+            return bool(ctlbridge.handle(self, ev, now))
+        except Exception:
+            logger.exception("ctlmore failed")
+            return False
+
     def _control_request(self, ev, now: float, dictating: bool = False) -> bool:
         """"Press space", "full screen", "scroll down", "click subscribe", "copy", "new tab", "what's connected" (control.py): the keyboard and mouse
         for whatever is in front. Only a line meant for ASH, never a guest's, never into a blocklisted window; the sharp ones ask first."""
@@ -5717,7 +5728,11 @@ class AmbientRuntime:
         try:
             from src.senses.mic import MicrophoneSensor
             text = MicrophoneSensor.strip_address(str(getattr(ev, "text", "") or "")) or str(getattr(ev, "text", "") or "")
+            before = c.last
             say = c.hear(text, now, title=title, blocked=blocked, privacy_paused=bool(self.privacy.paused))
+            if c.last is not before and c.last is not None:
+                m_ = getattr(ev, "meta", None) or {}
+                c.last["heard"], c.last["read_as"] = str(m_.get("heard_as") or text), m_.get("read_as")
         except Exception:
             logger.exception("Computer control failed")
             return False
@@ -8671,6 +8686,8 @@ class AmbientRuntime:
 
         if self._ask_followthrough(ev, now):
             return True
+        if self._ctlmore_request(ev, now):                # before the backchannel: 'bruh' right after a control action is "that was wrong"
+            return True
         if not loose and self._backchannel_request(ev, now):
             return True
         if not loose and self._asks_request(ev, now):
@@ -9028,6 +9045,17 @@ class AmbientRuntime:
             for alt, how in variants:
                 if self._rules(self._as_said(ev, alt, how), now):
                     self.stats["loose_" + how] = self.stats.get("loose_" + how, 0) + 1
+                    return True
+            # What was HEARD wrong, by sound (ctlhear.py): "Brush up" is "press up", "Boss song" is "pause song". Only a proposal: it must be taken by an ordinary rule.
+            from . import ctlhear
+            fx = ctlhear.repair(text)
+            if fx is not None:
+                if fx.alts:
+                    self._dym = (fx.phrase, now)
+                    self._wonder_say(ev, type("R", (), {"say": f"Did you mean “{fx.phrase}” or “{fx.alts[0]}”?", "outcome": "desktop"})())
+                    return True
+                if self._rules(self._as_said(ev, fx.phrase, "heard"), now):
+                    self.stats["loose_heard"] = self.stats.get("loose_heard", 0) + 1
                     return True
             # What was MEANT (meaning.py): the sentence encoder picks the feature, a builder fills its slots, and the feature's own rule runs on the canonical phrase.
             # Before the nearest-command stage, which only counts shared words.
