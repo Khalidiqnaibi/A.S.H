@@ -716,6 +716,10 @@ class Brain:
         if ln:                                   # what was just learned for this very question (daemon/knowing.py): used once
             note = (note + " " + ln).strip()
             self.learned_note = ""
+        bn = str(getattr(self, "briefing_note", "") or "")
+        if bn:                                   # what the mind holds about the subject, and what it does not (daemon/briefing.py): for this one line
+            note = (note + " " + bn).strip()
+            self.briefing_note = ""
         rn = str(getattr(self, "repair_note", "") or "")
         if rn:                                   # the person is frustrated (daemon/repair.py): short, no guessing, no questions back
             note = (note + " " + rn).strip()

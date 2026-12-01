@@ -8753,10 +8753,20 @@ class AmbientRuntime:
                     from . import comprehend, topicstack
                     if getattr(self, "_tstack", None) is None:
                         self._tstack = topicstack.Stack(clock=lambda: self.clock())
-                    _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics())
+                    try:
+                        from .commands import english_words
+                        _words = english_words()
+                    except Exception:
+                        _words = set()
+                    _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
+                                                               everyday=lambda w, _w=_words: w.lower() in _w)
                     if _rd.act not in ("chatter", "feeling", "correction") and _rd.focus:
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                     self._topic_stack = self._tstack.topics()
+                    if self._meant_for_ash(ev):                  # M3: what the model is told about this line (a belief, "what do you think?"); nothing for a plain question or a command
+                        from . import mindbrief, knowabout
+                        _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []
+                        self.brain.briefing_note = mindbrief.build(_rd, self._topic_stack, self._tstack.claim(), _parts, _rd.gaps)
                 except Exception:
                     pass
         except Exception:
