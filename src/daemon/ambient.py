@@ -3794,6 +3794,8 @@ class AmbientRuntime:
         """Once a day, at a free moment, one line about a feature never used (the use record is kept by _wonder_say); off with 'no tips'."""
         if not getattr(self, "_tips_on", True) or self.privacy.paused or now - getattr(self, "_tip_at", 0.0) < 86400.0 or not self._is_free_moment(now):
             return
+        if not self.started_at or time.time() - self.started_at < 1200.0 or self.stats.get("responded", 0) < 5:
+            return   # a tip is for a settled session (20 minutes up, a few exchanges), never the first free moment: that one belongs to whatever else is waiting
         from . import manualpages as mp
         used = getattr(self, "_used_features", {})
         for h, p in mp.pages().items():
@@ -3832,7 +3834,7 @@ class AmbientRuntime:
         parsed = memdesk.parse(text)
         if parsed is None and len(text.split()) <= 14:
             route = self._meaning_route(text)
-            if route is not None and route.sure and route.label == "memory_ask":
+            if route is not None and route.sure and route.label == "memory_ask" and not re.search(r"\b(?:lear\w*|lern\w*|taught)\b", text, re.I):
                 parsed = memdesk.parse(route.phrase)
         if parsed is None or learnweb.asks_status(text):
             return False
@@ -3846,6 +3848,12 @@ class AmbientRuntime:
             return False
         if not topic:
             ss = memdesk.stores(self, now)
+            mine = [x for x in ss if x["key"] != "manual"]    # "what do you remember" is about what the user gave me; my own manual is only there when asked for by name
+            if not mine:
+                return False                                  # nothing of the user's here: the older handlers (camera, notes, "nothing saved yet") answer as they did
+            ss = mine
+            if len(ss) == 1 and ss[0]["key"] == "notes":
+                return False                                  # only notes are held: the notes handler lists them in full (the one answer every wording of it gets)
             self._memdesk_pending = (ss, now) if len(ss) > 1 else None
             return say(memdesk.listing(self, ss[0], now) if len(ss) == 1 else memdesk.ask_which(ss))
         from . import knowabout
@@ -4635,6 +4643,9 @@ class AmbientRuntime:
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
             if label not in meaning_jarvis.LABELS:
                 return False
+            _heard = str(((getattr(ev, "meta", None) or {}).get("heard_as")) or text)
+            if label in ("rec_now", "rec_learn") and not re.search(r"\b(?:listen|watch|play|music|songs?|videos?|movies?|shows?|series|do|learn|study|read|next|recommend\w*|suggest\w*|break|rest|open|work|build|make)\b", _heard, re.I):
+                return False   # "what should I cook tonight" is not a recommendation request for anything I can offer
             line = jarvis.answer(self, label, text, now)
             if line is None:
                 return False
@@ -4844,7 +4855,7 @@ class AmbientRuntime:
         route = self._meaning_route(text)
         if route is None or not route.sure or route.label not in ("my_rules", "would_break", "rule_check"):
             return False
-        if route.label != "my_rules" and not re.search(r"\b(?:rules?|allowed|permitted|break|breaks|violate|against|supposed|ok(?:ay)? to)\b", _heard, re.I):
+        if route.label != "my_rules" and not re.search(r"\b(?:rules?|allowed|permitted|break|breaks|violate|against|supposed|may|without(?:\s+(?:asking|permission|telling))?|ok(?:ay)? to)\b", _heard, re.I):
             return False  # a command ("privacy mode for 10 minutes") is not a question about my rules
         from . import constraints
 

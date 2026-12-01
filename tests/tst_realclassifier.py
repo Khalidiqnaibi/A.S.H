@@ -20,7 +20,7 @@ REAL = [
     ("what can you do with concepts", "_capability_request"),
     ("what model are you running", "_selfknow_request"),
     ("what concepts do you know", "_selfmodel_request"),
-    ("what do you know", "_selfmodel_request"),
+    ("what do you know", "_memdesk_request"),   # the memory front desk owns the topic-less question now (it asks which store)
     ("show me the concept tree for you", "_selfmodel_request"),
     ("how do you make a coverage check", "_kept_request"),
     ("learn from this : C:\\no-such-folder\\kb", "_learn_request"),

@@ -63,6 +63,8 @@ def main():
     rt.response_sink = lambda text, meta=None: sent.append(text)
     rt._is_free_moment = lambda now: True
     rt._tip_at = 0.0
+    rt.started_at = time.time() - 3600.0      # a settled session: up an hour, a few exchanges (a tip never takes the first free moment)
+    rt.stats["responded"] = max(rt.stats.get("responded", 0), 10)
     rt._tip_step(time.time())
     check("a tip about a feature never used, with the way to stop it", sent and sent[0].startswith("Did you know?") and "no tips" in sent[0], str(sent))
     rt._tip_step(time.time() + 60)
