@@ -206,7 +206,7 @@ class Timetable:
                         and all(isinstance(d, int) and 0 <= d <= 6 for d in c["days"]) and isinstance(c.get("start"), int)
                         and isinstance(c.get("end"), int) and 0 <= c["start"] < c["end"] <= 24 * 60):
                     ok.append({"id": str(c.get("id") or uuid.uuid4().hex[:6]), "name": str(c["name"])[:40], "days": sorted(set(c["days"])),
-                               "start": c["start"], "end": c["end"]})
+                               "start": c["start"], "end": c["end"], **({"once": str(c["once"])} if c.get("once") else {})})
             self.classes = ok
         except Exception:
             logger.exception("Timetable unreadable; starting empty")
@@ -229,6 +229,8 @@ class Timetable:
         for k in range(-1, days + 1):
             day = (base + timedelta(days=k)).replace(hour=0, minute=0, second=0, microsecond=0)
             for c in self.classes:
+                if c.get("once") and c["once"] != day.strftime("%Y-%m-%d"):
+                    continue                                     # a one-off slot (a time box): only on its own date
                 if day.weekday() in c["days"]:
                     s = day + timedelta(minutes=c["start"])
                     e = day + timedelta(minutes=c["end"])
@@ -336,6 +338,16 @@ class Timetable:
                         self.save()
                     return f"Okay, I took {hit[0]['name']} off your timetable."
         return None
+
+    def add_once(self, name: str, date: str, start: int, end: int) -> bool:
+        """A one-off slot on `date` (YYYY-MM-DD), minutes since midnight: a time box (planning.py)."""
+        if not (0 <= start < end <= 24 * 60) or not name:
+            return False
+        wd = datetime.strptime(date, "%Y-%m-%d").weekday()
+        with self._lock:
+            self.classes.append({"id": uuid.uuid4().hex[:6], "name": name[:40], "days": [wd], "start": start, "end": end, "once": date})
+            self.save()
+        return True
 
     def _add(self, name: str, rest: str) -> Optional[str]:
         name = _title(name)

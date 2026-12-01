@@ -103,7 +103,7 @@ SEEDS: Dict[str, List[str]] = {
     "ctl_scroll_up": ["scroll up", "go back up the page", "take me to the top of the page", "move up a little", "show me what was above", "head back to the top"],
     "ctl_newtab": ["open a new tab", "give me a fresh tab", "I need another tab", "start a blank tab for me", "put a new tab next to this one"],
     "ctl_closetab": ["close this tab", "get rid of this tab", "shut the current tab", "I'm done with this tab, close it", "kill this tab"],
-    "ctl_number": ["number the screen", "what can I click on here", "label the buttons and links", "show me what's clickable", "list the things I can press on this page", "put numbers on the links"],
+    "ctl_number": ["number the screen", "what can I click on here", "label the buttons and links", "show me what's clickable", "list the things I can press on this page", "put numbers on the links", "what on this screen can I press", "which things here can I press on"],
     "dictate": ["start dictating", "I want to dictate something", "type what I say", "take down everything I say", "switch to dictation mode", "write out my words as I speak",
                 "I'll talk and you type it all out", "turn my speech into typed text", "keep typing whatever I say from now on"],
     "watch_what": ["what am I watching", "what video is this", "which show is playing right now", "what's this I'm looking at on the screen", "tell me what this video is called", "what is currently playing in front of me",
