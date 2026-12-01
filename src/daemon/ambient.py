@@ -3679,7 +3679,7 @@ class AmbientRuntime:
         if cap is None:
             return False
         self.stats["capability_answer"] = self.stats.get("capability_answer", 0) + 1
-        self._wonder_say(ev, type("R", (), {"say": cap.says, "outcome": "desktop"})())
+        self._wonder_say(ev, type("R", (), {"say": capabilities.opening(str(getattr(ev, "text", "") or ""), cap.says), "outcome": "desktop"})())
         return True
 
     def _learn_store(self):
@@ -4561,6 +4561,8 @@ class AmbientRuntime:
         route = self._meaning_route(text)
         if route is None or not route.sure or route.label not in ("my_rules", "would_break", "rule_check"):
             return False
+        if route.label != "my_rules" and not re.search(r"\b(?:rules?|allowed|permitted|break|breaks|violate|against|supposed|ok(?:ay)? to)\b", _heard, re.I):
+            return False  # a command ("privacy mode for 10 minutes") is not a question about my rules
         from . import constraints
 
         def say(line: str) -> bool:
@@ -8932,6 +8934,8 @@ class AmbientRuntime:
         text = str(getattr(ev, "text", "") or "").strip()
         if not text or len(text.split()) > 30 or text.endswith("...") or self.privacy.paused:
             return False
+        if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
+            return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
         gate = getattr(self, "_knowing", None)
         if gate is None:
             try:
