@@ -969,7 +969,10 @@ class AmbientRuntime:
         self._last_why: Optional[Dict[str, Any]] = None      # why ASH said its last thing ("why?")
         self._why_hist: Deque[Tuple[str, Optional[Dict[str, Any]]]] = deque(maxlen=10)
         self._mood_seen: Any = None                          # the brain sentiment reading last folded in
-        self.undo = UndoStack(clock=lambda: self.clock())   # "undo that": what was last learned or set up
+        from .actledger import ActionLedger
+        self.undo = ActionLedger(clock=lambda: self.clock())   # "undo that": what was last learned or set up -- and the one action ledger (actledger.py)
+        if getattr(self, "media", None) is not None:
+            self.media.on_act = lambda label, fn: self.undo.record("volume", label, fn)
         if getattr(self, "desktop", None) is not None:      # ...and the last app opened or closed by voice
             self.desktop.on_act = lambda label, fn: self.undo.push(label, fn)
         self.focus: Optional[Focus] = Focus(clock=lambda: self.clock(), path=self.cfg.focus_path) if self.cfg.focus else None
@@ -1834,6 +1837,10 @@ class AmbientRuntime:
                 except Exception:
                     logger.exception("Camera-change watching failed on a tick")
             self._step("situation", self._situation_step, now, idle_s)
+            if self.cfg.situation and now - getattr(self, "_jv_at", 0.0) >= 30.0:
+                self._jv_at = now
+                from . import jarvis
+                self._step("anticipation", jarvis.anticipate_step, now, idle_s)
             self._step("toasts", self._toast_step, now)
             self._step("life", self._life_steps, now)
             self._step("skill triggers", self._skill_trigger_step, now)
@@ -4556,6 +4563,27 @@ class AmbientRuntime:
             return say(f"Added it to {pj.items[k]['name']}.")
         pj.add(k, p["kind"], p["text"])
         return say(f"Added to {pj.items[k]['name']}: {p['text']}.")
+
+    def _jarvis_request(self, ev, now: float) -> bool:
+        """The JARVIS-direction features (jarvis.py): a yes or no to what one offered, else a line whose MEANING is one of theirs (meaning_jarvis.py)."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+            return False
+        from . import jarvis, meaning_jarvis
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text:
+            return False
+        line = jarvis.reply(self, text, now)
+        if line is None:
+            if len(text.split()) > 24:
+                return False
+            route = self._meaning_route(text)
+            if route is None or not route.sure or route.label not in meaning_jarvis.LABELS:
+                return False
+            line = jarvis.answer(self, route.label, text, now)
+            if line is None:
+                return False
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+        return True
 
     def _recommend_request(self, ev, now: float) -> bool:
         """'Recommend me a video' (recommend.py): offers a YouTube search for what you are studying (the lesson you keep missing, else the last one learned); a yes opens that search through the search handler."""
@@ -8782,6 +8810,8 @@ class AmbientRuntime:
         if not loose and self._projects_request(ev, now):
             return True
         if not loose and self._recommend_request(ev, now):
+            return True
+        if not loose and self._jarvis_request(ev, now):
             return True
         if not loose and self._videonotes_request(ev, now):
             return True
