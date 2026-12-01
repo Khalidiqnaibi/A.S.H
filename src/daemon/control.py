@@ -543,6 +543,8 @@ class Control:
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
         self._recent: List[float] = []
+        self.last: Optional[Dict[str, Any]] = None              # the last thing done, for "why did you do that" / "that was wrong" (ctlmore.py)
+        self._cur_text = ""
         self.stats = {"done": 0, "refused": 0, "asked": 0, "failed": 0}
 
     @property
@@ -591,6 +593,7 @@ class Control:
         a = parse(t, title)
         if a is None:
             return None
+        self._cur_text = t
         if a.kind == "devices":
             return devices_say(self.ex.devices())
         if a.kind == "refuse":
@@ -667,6 +670,8 @@ class Control:
             ok = self.ex.click("click", where)
             a.say = f"Clicked {a.arg}."
         self.stats["done" if ok else "failed"] += 1
+        if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "move"):
+            self.last = {"kind": a.kind, "keys": tuple(a.keys), "arg": a.arg if a.kind != "scroll" else a.repeat, "at": now, "title": title, "text": self._cur_text}
         return a.say if ok else "I couldn't do that -- I couldn't reach the keyboard or mouse."
 
     def status(self) -> Dict[str, Any]:
