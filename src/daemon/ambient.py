@@ -4063,6 +4063,9 @@ class AmbientRuntime:
             return False
         from . import learnweb, yesno
         text = str(getattr(ev, "text", "") or "").strip()
+        from . import delegate
+        if delegate.wants_goal(text):
+            return False                                         # "look into X and tell me tomorrow" is a goal handed over (jarvis.py), not a lesson now
 
         def say(line: str) -> bool:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
@@ -4577,10 +4580,12 @@ class AmbientRuntime:
         if line is None:
             if len(text.split()) > 24:
                 return False
+            from . import delegate
             route = self._meaning_route(text)
-            if route is None or not route.sure or route.label not in meaning_jarvis.LABELS:
+            label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
+            if label not in meaning_jarvis.LABELS:
                 return False
-            line = jarvis.answer(self, route.label, text, now)
+            line = jarvis.answer(self, label, text, now)
             if line is None:
                 return False
         self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
