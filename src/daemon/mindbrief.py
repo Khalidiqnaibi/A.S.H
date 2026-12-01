@@ -1,0 +1,53 @@
+"""
+src/daemon/mindbrief.py
+
+M3 of documentation/design-2026-12-01-mind-as-the-driver.md: what the language model is told. The model is the filler of the sentence, so it is handed what the mind holds, in a fixed shape, and told not to invent what the mind lacks.
+At 14:54 it was given a bare sentence and answered "I don't know how to change your conspiracy theory" and "Let's focus on refining your ideas"; with a Briefing it knows the user is thinking aloud about a claim, which claim, what ASH holds
+about its subject, what it does not hold (and so must not pretend to), and to name one point for and one against and ask at most one question.
+
+    build(reading, topics, claim, parts, gaps) -> str     "" when the line needs no briefing (a plain question, a command)
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+def _short(parts: Sequence[Tuple[str, str]], limit: int = 3) -> str:
+    out = []
+    for label, text in list(parts)[:limit]:
+        t = " ".join(str(text).split())
+        out.append(f"{label}: {t[:140]}")
+    return "; ".join(out)
+
+
+def build(reading: Any, topics: Sequence[str] = (), claim: Optional[Dict[str, Any]] = None, parts: Sequence[Tuple[str, str]] = (),
+          gaps: Sequence[str] = ()) -> str:
+    act = getattr(reading, "act", "")
+    focus = str(getattr(reading, "focus", "") or "")
+    refers = bool(getattr(reading, "refers_to_claim", False))
+    if act not in ("hypothesis", "opinion") and not (act == "question" and refers):
+        return ""
+    bits: List[str] = []
+    if act == "hypothesis":
+        st = getattr(reading, "stance", {}) or {}
+        strength = "strong belief" if st.get("strength", 0) >= 0.8 else "tentative idea" if st.get("strength", 0) < 0.5 else "belief"
+        bits.append("[Conversation: the user is thinking aloud about an idea of their own. Engage with the idea itself; it is not a request, so do not try to act on it, change it, or say you cannot.]")
+        bits.append(f"[The user's {strength}, about {focus or 'this'}: \"{st.get('claim', getattr(reading, 'text', ''))}\".]")
+    else:
+        c = claim or {}
+        if c.get("claim"):
+            bits.append(f"[Conversation: the user asks what you think of the idea they put forward: about {c.get('topic') or focus}, \"{c['claim']}\". Answer about that idea, not about anything else you hold.]")
+        elif focus:
+            bits.append(f"[Conversation: the user asks what you think, and the last minutes were about {focus} (before that: {', '.join(list(topics)[1:3]) or 'nothing'}). Answer about {focus}.]")
+        else:
+            return ""
+    if parts:
+        bits.append(f"[What I hold on {focus or 'it'}: {_short(parts)}.]")
+    else:
+        bits.append(f"[I hold nothing yet on {focus or 'it'}: say so plainly instead of guessing.]")
+    gaps = [g for g in gaps if g]
+    if gaps:
+        bits.append(f"[What I do not hold: {', '.join(gaps[:4])}. I may offer to look these up; I must not claim to know them or invent details about them.]")
+    bits.append("[Name one thing that supports the idea and one that cuts against it, tagged with where it comes from if it is something I hold. Ask at most one question.]")
+    return " ".join(bits)
