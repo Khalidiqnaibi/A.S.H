@@ -1849,6 +1849,7 @@ class AmbientRuntime:
             self._step("scheduled pipes", self._pipe_schedule_step, now)
             self._step("deferred questions", self._deferred_step, now)
             self._step("tips", self._tip_step, now)
+            self._step("teach", self._teach_step, now)
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
             self._step("guard", self._guard_step, now)
@@ -3679,13 +3680,11 @@ class AmbientRuntime:
         """One strict-format call to the language model for a breakdown (planning.py); '' when no model is reachable. Tests set rt._plan_llm."""
         fn = getattr(self, "_plan_llm", None)
         if fn is None:
-            llm = getattr(getattr(self, "ash", None), "llm", None)
-            for nm in ("generate", "complete", "chat", "ask"):
-                fn = getattr(llm, nm, None)
-                if callable(fn):
-                    break
-            else:
+            s2 = getattr(getattr(self, "brain", None), "system2", None)
+            call = getattr(s2, "_call_llm", None)      # the real path: System2Deliberator._call_llm(human, system) over tools/LLM.py
+            if not callable(call):
                 return ""
+            fn = lambda p: call(p, system="Answer exactly in the format asked, nothing else.")  # noqa: E731
         try:
             return str(fn(prompt) or "")
         except Exception:
@@ -3773,6 +3772,23 @@ class AmbientRuntime:
         return say(f"{len(boxes)} boxes of {arg} minutes with a five minute break after every second one, {planning.total_minutes(boxes)} minutes in all"
                    + (f"; {added} are in your timetable from today." if added else "."))
 
+    def _teach_step(self, now: float) -> None:
+        """'Teach me X': the first quiz question (study.py) at the next free moment after X is learned; the review after that is study.due's (1, 3, 7 ... days)."""
+        td = getattr(self, "_teach_due", None)
+        if td is None or self.privacy.paused or not self._is_free_moment(now):
+            return
+        from . import study
+        st = self._learn_store()
+        for name in td[0]:
+            if name in st.items:
+                q = study.make_question(name, str(st.items[name].get("summary", "")))
+                if q is not None:
+                    self._teach_due = None
+                    self._study_quiz = {"q": q, "at": now}
+                    self.response_sink("Ready for the first question? " + q["text"], {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+                    return
+        self._teach_due = None
+
     def _tip_step(self, now: float) -> None:
         """Once a day, at a free moment, one line about a feature never used (the use record is kept by _wonder_say); off with 'no tips'."""
         if not getattr(self, "_tips_on", True) or self.privacy.paused or now - getattr(self, "_tip_at", 0.0) < 86400.0 or not self._is_free_moment(now):
@@ -3803,6 +3819,9 @@ class AmbientRuntime:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
             self._last_why = {"kind": "memory"}
             return True
+        from . import lessons as _ls
+        if _ls.asks_status(text):
+            return say(_ls.status_line(self))
         pend = getattr(self, "_memdesk_pending", None)
         if pend is not None and now - pend[1] <= 120.0:
             s = memdesk.choose(text, pend[0])
@@ -4068,6 +4087,17 @@ class AmbientRuntime:
             return True
         st = self._learn_store()
         pend = getattr(self, "_learn_pending", None)
+        from . import lessons
+        more = getattr(self, "_learn_more", None)
+        if more is not None and now - more[1] <= 180.0 and lessons.asks_more(text) and self._meant_for_ash(ev):
+            self._learn_more = None
+            return say(more[0])
+        teach = lessons.teach_topic(text)
+        if teach and self._meant_for_ash(ev) and not getattr(ev, "meta", {}).get("taught"):
+            self._teach_topic = (teach, now)
+            from src.senses.base import SensorEvent
+            self.submit(SensorEvent(source=ev.source, modality=ev.modality, text="learn about " + teach, addressed=True, salience=0.9, urgency=0.6, meta=dict(getattr(ev, "meta", None) or {}, taught=True)))
+            return say(f"Okay, I'll learn {teach} and then teach it to you -- first question when it's a good moment.")
         if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
             self._learn_pending = None
             if now - pend[1] <= 180.0:
@@ -4153,6 +4183,7 @@ class AmbientRuntime:
                 return learnlink.say(out)
             ack = self.jobs.start("reading a page", work_link, done_link, ack="Reading it -- I'll tell you what I kept.")
             return say(ack) if ack else True
+        problem, want_ideas = lessons.strip_ideas(problem)      # "learn how to use FPGAs and list me ideas for projects": learn, then a list
         problem, tell = learnweb.split_tell(problem)           # "learn about logic gates and tell me what you learned": learn it, then say it
         fetch = self._learn_fetch()
 
@@ -4166,7 +4197,26 @@ class AmbientRuntime:
                     self._learn_pending = (list(out["saved"]), self.clock())
                 self._learn_undo_push(list(out["saved"]))
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
-            return learnweb.say(out, tell=tell)
+            said = learnweb.say(out, tell=tell)
+            gs = out.get("gists") or {}
+            rests = [lessons.three(s)[1] for c, (s, src) in gs.items()]
+            if any(rests) and not tell:
+                self._learn_more = (" ".join(r for r in rests if r)[:900], self.clock())
+            if want_ideas and gs:
+                if getattr(self, "maker", None) is None:
+                    from . import maker as _mk
+                    _b = getattr(self.cfg, "corpus_path", None)
+                    self.maker = _mk.Maker(os.path.join(os.path.dirname(_b), "maker.json") if _b else None)
+                said += " " + lessons.ideas(" ".join(s for c, (s, src) in gs.items()) + " " + problem, self.maker)
+            tp = getattr(self, "_teach_topic", None)
+            if tp is not None and out["saved"]:
+                self._teach_topic = None
+                self._teach_due = (list(out["saved"]), self.clock())
+                for k in out["saved"]:
+                    if k in st.items:
+                        st.items[k]["quiz"] = dict(st.items[k].get("quiz") or {"right": 0, "wrong": 0}, at=self.clock())      # spaced review (study.due) counts from now
+                st.save()
+            return said
         # Offline or private (no fetch) is instant; going to the web takes seconds, so it runs beside the loop (28 Nov: ASH heard nothing while it looked).
         if fetch is None or not net_mod.online():
             return say(done(work()))
@@ -4895,6 +4945,8 @@ class AmbientRuntime:
             def memory(self, q):
                 nt = me.notes
                 return " ".join(n.said for n in (getattr(nt, "items", None) or []) if q.lower() in n.said.lower()) if nt is not None else ""
+
+            maker = property(lambda s: me.maker)             # the maker profile for the "list ideas" stage
 
             def note(self, text):
                 if me.notes is None:
