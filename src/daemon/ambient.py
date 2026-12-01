@@ -8749,6 +8749,16 @@ class AmbientRuntime:
                 self._phrase_step(_t0, now)
                 self._prev_line_before = getattr(self, "_prev_line", None)      # the line before this one, for "give me an example" (this line is the follow-up, not the topic)
                 self._prev_line = (_t0, now)               # what "what about now" and "what does that mean" refer to (with the last thing said)
+                try:                                        # M1/M2: read the line, and keep what the conversation is about
+                    from . import comprehend, topicstack
+                    if getattr(self, "_tstack", None) is None:
+                        self._tstack = topicstack.Stack(clock=lambda: self.clock())
+                    _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics())
+                    if _rd.act not in ("chatter", "feeling", "correction") and _rd.focus:
+                        self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
+                    self._topic_stack = self._tstack.topics()
+                except Exception:
+                    pass
         except Exception:
             pass
         handled = self._rules(ev, now)
