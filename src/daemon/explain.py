@@ -272,7 +272,10 @@ def explain(why: Optional[Dict[str, Any]]) -> str:
     if kind == "notes":
         return "You asked me to remember that, or asked about something you'd told me to remember."
     if kind == "asked":
-        return f"You asked me to: \"{why.get('query', '')}\"."
+        q = str(why.get("query", ""))
+        if q.strip(" .!?,").lower() in ("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "no", "nope", "nevermind", "never mind"):
+            return "You answered my question with a " + ("no" if q.strip(" .!?,").lower().startswith(("no", "never")) else "yes") + ", so I went by it."   # never describe the user's own answer as what they asked for
+        return f"You asked me to: \"{q}\"."
     if kind == "answered":
         return "You'd just answered my question, so I said what I'd taken from it."
     if kind == "correction":

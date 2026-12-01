@@ -60,7 +60,7 @@ def affected(since="origin/master"):
     texts = {n: open(os.path.join(HERE, n), encoding="utf-8", errors="replace").read() for n in names}
     hit = set(tests)
     for m in mods:
-        rx = re.compile(r"" + re.escape(m) + r"")
+        rx = re.compile(r"\b" + re.escape(m) + r"\b")
         hit.update(n for n, t in texts.items() if rx.search(t))
     # the rig and the router are used by almost everything through featurerig / tst_meaning4: a change to them is the one case to run it all
     if mods & {"ambient", "meaning", "meaning_more", "coverage", "featurerig"} and not (mods - {"ambient", "meaning", "meaning_more", "coverage", "featurerig"}):

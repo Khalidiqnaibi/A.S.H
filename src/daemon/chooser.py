@@ -19,6 +19,7 @@ No encoder (a bare runtime, a test without one): it says nothing, and the caller
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -48,6 +49,9 @@ def clean(text: str) -> str:
     t = re.sub(r"^\s*(?:hey\s+)?ash[\s,]+", "", t)
     t = re.sub(r"[\s,]+ash\s*$", "", t)                       # "good night ash" is "good night"
     return re.sub(r"\s+", " ", t).strip()
+
+
+_VEC_LOCK = threading.Lock()
 
 
 class Chooser:
@@ -95,11 +99,26 @@ class Chooser:
             pass
 
     # -- embedding ------------------------------------------------------------------------------------------
+    def _cache_tag(self) -> Optional[str]:
+        """Names the encoder by what it does to a fixed probe, so a different model (or a retrained one) never reads another's vectors."""
+        tag = getattr(self, "_tag", 0)
+        if tag == 0:
+            try:
+                probe = np.asarray(self.embed(["the quick brown fox", "open the second video"]), dtype=np.float32)
+                tag = hashlib.sha1(np.round(probe, 3).tobytes()).hexdigest()[:12]
+            except Exception:
+                tag = None
+            self._tag = tag
+        return tag
+
     def _encode(self, texts: Sequence[str]) -> Optional[np.ndarray]:
         if self.embed is None or not texts:
             return None
         try:
-            v = np.asarray(self.embed(list(texts)), dtype=np.float32)
+            if len(texts) > 8 and not os.environ.get("ASH_NO_VEC_CACHE"):
+                v = self._encode_cached(list(texts))
+            else:
+                v = np.asarray(self.embed(list(texts)), dtype=np.float32)
         except Exception:
             return None
         if v.ndim != 2 or v.shape[0] != len(texts):
@@ -107,17 +126,62 @@ class Chooser:
         n = np.linalg.norm(v, axis=1, keepdims=True)
         return v / np.maximum(n, 1e-9)
 
+    def _encode_cached(self, texts: List[str]) -> np.ndarray:
+        """The seed phrases never change between runs, so their vectors are kept on disk (a temp-folder file per encoder) and only new phrases are encoded:
+        the test files and a daemon start no longer re-embed thousands of seeds each time. A bad or missing file just means everything is encoded.
+        Several choosers (threads) and several test processes write the same file, so a write first re-reads the file and adds to what is there."""
+        tag = self._cache_tag()
+        if not tag:
+            return np.asarray(self.embed(texts), dtype=np.float32)
+        path = os.path.join(tempfile.gettempdir(), f"ash-seedvec-{tag}.npz")
+
+        def load() -> Dict[str, np.ndarray]:
+            try:
+                z = np.load(path, allow_pickle=False)
+                return dict(zip(z["keys"].tolist(), z["vecs"]))
+            except Exception:
+                return {}
+        with _VEC_LOCK:
+            have = load()
+            miss = [t for t in dict.fromkeys(texts) if t not in have]
+            if miss:
+                new = np.asarray(self.embed(miss), dtype=np.float32)
+                for t, row in zip(miss, new):
+                    have[t] = row
+                try:
+                    merged = load()
+                    merged.update(have)
+                    keys = list(merged)
+                    fd, tmp = tempfile.mkstemp(dir=tempfile.gettempdir(), suffix=".npz")
+                    os.close(fd)
+                    np.savez(tmp, keys=np.array(keys), vecs=np.stack([merged[k] for k in keys]))
+                    os.replace(tmp, path)
+                except Exception:
+                    pass
+            return np.stack([have[t] for t in texts])
+
     def _build(self) -> bool:
         with self._lock:
             if not self._dirty:
                 return bool(self._vecs)
             vecs: Dict[str, np.ndarray] = {}
+            per: Dict[str, List[str]] = {}
             for label in set(self.seeds) | set(self.learned):
                 texts = [clean(t) for t in self.seeds.get(label, []) + self.learned.get(label, [])]
-                texts = [t for t in dict.fromkeys(texts) if t]
-                v = self._encode(texts)
-                if v is not None:
-                    vecs[label] = v
+                per[label] = [t for t in dict.fromkeys(texts) if t]
+            # one batch for every label: on disk the vectors are kept per phrase (see _encode_cached), so a start only encodes what is new
+            flat = list(dict.fromkeys(t for ts in per.values() for t in ts))
+            allv = self._encode(flat) if len(flat) > 8 else None
+            if allv is not None:
+                row = {t: i for i, t in enumerate(flat)}
+                for label, texts in per.items():
+                    if texts:
+                        vecs[label] = allv[[row[t] for t in texts]]
+            else:
+                for label, texts in per.items():
+                    v = self._encode(texts)
+                    if v is not None:
+                        vecs[label] = v
             self._vecs = vecs
             self._dirty = bool(self.embed is None) or not vecs
             return bool(vecs)

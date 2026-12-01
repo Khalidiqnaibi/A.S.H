@@ -61,6 +61,16 @@ _ASKING = re.compile(r"\b(?:can|could|will|would|do|does|did|how|what|which|able
 _DENY = re.compile(r"\b(?:can(?:'?t|not)|can\s+not|don'?t|do\s+not|unable|not\s+able|isn'?t\s+possible|no\s+way|doesn'?t|am\s+not)\b", re.I)
 
 
+_CAN_FORM = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but)[,\s]+)*(?:can|could|will|would|do|does|are|is|am|may|should)\b", re.I)
+
+
+def opening(text: str, says: str) -> str:
+    """A leading "Yes." answers a yes/no question; a how/what question ("how do I teach you a concept?") is not one, so its answer starts at the content."""
+    if _CAN_FORM.match((text or "").strip()):
+        return says
+    return re.sub(r"^Yes[.,]?\s*(?:--\s*)?", "", says, count=1)
+
+
 def _stem(w: str) -> str:
     for suf in ("ing", "ed", "es", "s"):
         if w.endswith(suf) and len(w) - len(suf) >= 3:

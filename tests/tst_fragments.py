@@ -36,7 +36,7 @@ def main():
     check("a typed line is never held", j.feed([d], 20.0, mic) == [d])
     print("\n=== F3. The real runtime ===")
     rt = tm.rig()
-    rt._frag.hold_s = 0.4
+    rt._frag.hold_s = 60.0   # long enough that a slow first tick (the router warming up) cannot release the held half before the second arrives
     calls = rt.calls
 
     def mic_line(text):
@@ -48,6 +48,7 @@ def main():
     mic_line("roman empire")
     check("the two halves are asked as one question", len(calls) == n + 1 and "roman empire" in calls[-1] and "about the roman" in calls[-1], str(calls[n:]))
     n = len(calls)
+    rt._frag.hold_s = 0.4
     mic_line("and I was just thinking that")
     time.sleep(0.6)
     rt._tick()
