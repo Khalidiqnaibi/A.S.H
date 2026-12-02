@@ -10086,7 +10086,24 @@ class AmbientRuntime:
         return True
 
     _STEP_HANDLERS = ("_watch_request", "_reminder_request", "_media_request", "_desktop_request",
-                      "_smarthome_request", "_research_request")
+                      "_smarthome_request", "_research_request", "_tab_request", "_control_request")
+
+    def _step_why(self, step: str) -> str:
+        """Why a plan step could not be done, in plain words (2 Dec 14:49: 'I couldn't do: Close this tab, open YouTube.' and nothing else)."""
+        t = str(step or "").lower()
+        if self.privacy.paused:
+            return "I'm paused for privacy"
+        if re.search(r"\b(?:tab|page|browser|window|youtube|site)\b", t):
+            try:
+                title = str(self._front_title() or "")
+            except Exception:
+                title = ""
+            if not re.search(r"opera|chrome|edge|firefox|brave|youtube", title, re.I):
+                return "no browser window is in front"
+        c = getattr(self, "control", None)
+        if c is not None and not getattr(getattr(c, "cfg", None), "enabled", True) and re.search(r"\b(?:click|press|scroll|type|tab|close|full\s*screen)\b", t):
+            return "keyboard and mouse control is off"
+        return "I don't know how to do that one yet"
 
     def _run_steps(self, ev, steps: List[str], now: float) -> List[Dict[str, Any]]:
         """Each step through the part of ASH that does it; what each said is
@@ -10109,7 +10126,7 @@ class AmbientRuntime:
                 logger.exception("Task step failed: %s", step)
             finally:
                 said, self._capture = " ".join(x for x in (self._capture or []) if x), None
-            out.append({"step": step, "said": said})
+            out.append({"step": step, "said": said, **({} if said else {"why": self._step_why(step)})})
         return out
 
     def _context_step(self, ev, now: float) -> bool:
