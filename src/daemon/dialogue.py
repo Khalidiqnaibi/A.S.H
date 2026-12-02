@@ -73,7 +73,8 @@ def card(rt: Any, now: Optional[float] = None) -> Dict[str, Any]:
     why = getattr(rt, "_last_why", None) or {}
     return {"topics": list(getattr(rt, "_topic_stack", ()) or ())[:5], "reading": rd.brief() if rd is not None else "", "act": getattr(rd, "act", "") if rd is not None else "",
             "claim": claim, "pending": pending(rt, now), "last_said": str(getattr(rt, "_last_out", "") or "")[:240], "route": str(why.get("kind", "")),
-            "claims": [{"text": c["text"], "kind": c.get("kind"), "status": c.get("status")} for c in (rt._claims().all()[:5] if hasattr(rt, "_claims") else [])]}
+            "claims": [{"text": c["text"], "kind": c.get("kind"), "status": c.get("status")} for c in (rt._claims().all()[:5] if hasattr(rt, "_claims") else [])],
+            "lecture": ({"on": True, "lines": rt._lecture.count} if getattr(rt, "_lecture", None) is not None else {"on": False, "lines": 0})}
 
 
 class Asker:
