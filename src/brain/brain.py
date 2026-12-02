@@ -714,8 +714,7 @@ class Brain:
             note = "Multiple interpretations scored equally. Ask one clarifying question."
         ln = str(getattr(self, "learned_note", "") or "")
         if ln:                                   # what was just learned for this very question (daemon/knowing.py): used once
-            note = (note + " " + ln).strip()
-            self.learned_note = ""
+            note = (note + " " + ln).strip()            # kept for every pass of THIS line (the daemon clears it when the next line arrives): the first pass used it up and the answer said 'I don't have much information about ARM chips' just after learning them
         bn = str(getattr(self, "briefing_note", "") or "")
         if bn:                                   # what the mind holds about the subject, and what it does not (daemon/briefing.py): for this one line
             note = (note + " " + bn).strip()
