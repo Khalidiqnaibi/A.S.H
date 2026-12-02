@@ -35,10 +35,13 @@ button.yes { border-color: var(--ok, #4dffa6); }
 <h1>Conversation</h1>
 <div class="sub">What we are talking about, what I am waiting for you to answer, and what I kept of what you said. Nothing here is saved by looking at it.</div>
 
+<div class="card"><h2>Today</h2><div id="today" class="muted"></div></div>
 <div class="card"><h2>Talking about</h2><div id="topics" class="chips"></div><div id="reading" class="muted" style="margin-top:8px"></div></div>
 <div class="card"><h2>Waiting for your answer</h2><div id="pending"></div></div>
 <div class="card"><h2>What you told me</h2><div id="claims"></div></div>
-<div class="card"><h2>Last thing I said</h2><div id="last"></div><div id="route" class="tag"></div></div>
+<div class="card"><h2>What I learned</h2><div id="lessons"></div></div>
+<div class="card"><h2>Last thing I said</h2><div id="last"></div><div id="route" class="tag"></div>
+  <div style="margin-top:8px"><button data-say="no, that's not what I meant">Not what I meant</button> <button data-say="that was wrong">That was wrong</button> <button data-say="undo">Undo</button></div></div>
 
 <script>
 "use strict";
@@ -56,9 +59,13 @@ function render(d) {
   const p = d.pending || [];
   $("pending").innerHTML = p.length ? p.map((q) => `<div class="q"><span class="ask">${esc(q.ask)}</span><span class="left">${q.left_s} s</span>` +
     (q.options || []).map((o) => `<button class="${o === "yes" ? "yes" : ""}" data-say="${esc(o)}">${esc(o)}</button>`).join("") + "</div>").join("") : '<span class="muted">Nothing is waiting for an answer.</span>';
-  document.querySelectorAll("button[data-say]").forEach((b) => b.addEventListener("click", () => say(b.dataset.say)));
   const c = d.claims || [];
   $("claims").innerHTML = c.length ? c.map((x) => `<div class="claim">${esc(x.text)} <span class="tag">${esc(x.kind || "")}${x.status && x.status !== "open" ? " · " + esc(x.status) : ""}</span></div>`).join("") : '<span class="muted">Nothing kept yet.</span>';
+  $("today").textContent = d.today || "";
+  const L = d.lessons || [];
+  $("lessons").innerHTML = L.length ? L.map((x) => `<div class="q"><span class="ask"><b>${esc(x.name)}</b>${x.today ? ' <span class="tag">today</span>' : ""}<br><span class="muted">${esc(x.summary)}</span> <span class="tag">${esc(x.source)}</span></span>` +
+    `<button data-say="forget ${esc(x.name)}">Forget</button></div>`).join("") : '<span class="muted">Nothing learned yet.</span>';
+  document.querySelectorAll("button[data-say]").forEach((b) => { b.onclick = () => say(b.dataset.say); });
   $("last").textContent = d.last_said || "";
   $("route").textContent = d.route ? "answered by: " + d.route : "";
 }

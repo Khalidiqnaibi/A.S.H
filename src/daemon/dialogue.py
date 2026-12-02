@@ -71,9 +71,20 @@ def card(rt: Any, now: Optional[float] = None) -> Dict[str, Any]:
     except Exception:
         claim = None
     why = getattr(rt, "_last_why", None) or {}
+    lessons, today = [], ""
+    try:
+        from . import debrief, study
+        st = rt._learn_store()
+        since = debrief.day_start(now)
+        lessons = [{"name": n, "summary": " ".join(str(v.get("summary", "")).split())[:140], "source": str(v.get("source", ""))[:40], "today": float(v.get("at", 0) or 0) >= since}
+                   for n, v in list(st.items.items())[-12:]][::-1]
+        today = debrief.build(now, st.items, rt._claims().all(), study.due(st, now), study.score(st))
+    except Exception:
+        pass
     return {"topics": list(getattr(rt, "_topic_stack", ()) or ())[:5], "reading": rd.brief() if rd is not None else "", "act": getattr(rd, "act", "") if rd is not None else "",
             "claim": claim, "pending": pending(rt, now), "last_said": str(getattr(rt, "_last_out", "") or "")[:240], "route": str(why.get("kind", "")),
             "claims": [{"text": c["text"], "kind": c.get("kind"), "status": c.get("status")} for c in (rt._claims().all()[:5] if hasattr(rt, "_claims") else [])],
+            "lessons": lessons, "today": today,
             "lecture": ({"on": True, "lines": rt._lecture.count} if getattr(rt, "_lecture", None) is not None else {"on": False, "lines": 0})}
 
 

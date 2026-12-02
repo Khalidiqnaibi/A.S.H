@@ -67,6 +67,12 @@ def d3_runtime():
     check("with nothing waiting it says so", "Nothing is waiting" in rt.out[-1], rt.out[-1])
     card = dialogue.card(rt)
     check("the card has the shape the page reads", set(card) >= {"topics", "reading", "claim", "pending", "last_said", "route", "claims"}, str(sorted(card)))
+    st = rt._learn_store()
+    st.items["use fpgas"] = {"summary": "An FPGA is a chip you can rewire in software.", "source": "the web", "at": rt.clock()}
+    st.items["old one"] = {"summary": "An old lesson from long ago that is still kept.", "source": "google", "at": rt.clock() - 5 * 86400}
+    card = dialogue.card(rt)
+    check("UX: the card carries what was learned (today's marked) and the day's summary", [x["name"] for x in card["lessons"]][:2] == ["old one", "use fpgas"] and {x["name"]: x["today"] for x in card["lessons"]} == {"old one": False, "use fpgas": True}
+          and "use fpgas" in card["today"], str((card["lessons"], card["today"])))
     check("the ask guard is on the runtime", rt._ask_ok("x") is True and (rt._asked("x") or True) and rt._ask_ok("y") is False)
 
 
@@ -77,6 +83,8 @@ def d4_page():
     check("the page reads /api/thread, posts yes/no to /api/say with the token, and has the theme slot", "/api/thread" in html and "/api/say" in html and "{{TOKEN}}" in html and "/*{{THEMES}}*/" in html)
     srv = open(os.path.join(root, "src", "ui", "server.py"), encoding="utf-8").read()
     hooks = open(os.path.join(root, "src", "ui", "hooks.py"), encoding="utf-8").read()
+    check("UX: one-tap buttons -- Forget on each lesson, 'Not what I meant', 'That was wrong', Undo -- each bound once (no double sends)", 'data-say="forget ' in html and "Not what I meant" in html and "That was wrong" in html and 'data-say="undo"' in html
+          and html.count("addEventListener") == 0 and html.count("b.onclick") == 1)
     check("server routes /thread and /api/thread; the hook answers thread_info", '"/thread"' in srv and '"/api/thread"' in srv and 'cmd == "thread_info"' in hooks)
 
 
