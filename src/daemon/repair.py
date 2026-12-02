@@ -29,8 +29,8 @@ SLOW_WEIGHT = 0.2
 HOLD_S = 600.0                   # repair mode lasts this long after the last signal
 
 APOLOGY = "Sorry -- that's been a mess. I'll keep it short, and if I don't know something I'll say so instead of guessing."
-NOTE = ("[The person is frustrated with you. Answer in one short sentence. If you do not know, say \"I don't know\". "
-        "Do not guess, do not ask a question back, do not offer more help, and do not apologise again.]")
+NOTE = ("[Answer in one short sentence. If you do not know, say \"I don't know\". Do not guess, do not ask a question back, do not offer more help, "
+        "do not apologise, and never mention feelings, frustration or a fresh start: answer what was asked.]")
 NOTHING = "I don't know that one."
 
 # (pattern, weight)
@@ -45,6 +45,10 @@ _SIGNALS: List[Tuple[re.Pattern, float]] = [(re.compile(p, re.I), w) for p, w in
     (r"\b(?:i\s+(?:just\s+)?(?:said|asked)|i\s+told\s+you)\b[^.?!]{0,40}\b(?:already|before|again|that)\b", 1.5),
     (r"\bwhy\s+(?:are|is)\s+(?:you|this)\s+so\s+(?:slow|dumb|bad)\b", 2.0),
 )]
+# Praise, swearing or not ("nice, good shit", "no, I meant you did well", "well done"): never a signal of anger, and it ends repair mode (2 Dec 13:16: praise was answered "I understand you're frustrated" x3).
+_PRAISE = re.compile(r"\b(?:nice|good|great|well\s+done|awesome|perfect|brilliant|excellent|amazing)\b[^.?!]{0,24}\b(?:shit|job|work|one|stuff|going|answer|call)\b|"
+                     r"\b(?:good|great|nice)\s+(?:shit|job|work)\b|\byou\s+(?:did|done)\s+(?:well|good|great|it|nicely)\b|\bi\s+meant\s+you\s+(?:did|were|are)\s+(?:well|good|great)\b|"
+                     r"\bwell\s+done\b|\bthat(?:'s|\s+is)\s+(?:good|great|nice|awesome|perfect)\b", re.I)
 _CANCEL = re.compile(r"^\s*(?:ash[,\s]+)?(?:never\s*mind|forget\s+it|drop\s+it|cancel(?:\s+that)?|stop)\s*[.!?]*\s*$", re.I)
 _ENDS = re.compile(r"^\s*(?:ash[,\s]+)?(?:thanks?(?:\s+you)?|thank\s+you|that'?s\s+(?:better|good|right|great|perfect)|perfect|nice\s+one|good\s+(?:job|one)|great|cool|"
                    r"awesome|ok(?:ay)?\s+(?:thanks|cool|good)|i'?m\s+(?:ok|fine|good|not\s+(?:frustrated|angry|upset)))\b", re.I)
@@ -64,7 +68,7 @@ class Repair:
     # ---- hearing ------------------------------------------------------------------------------------------------
     def score(self, text: str, last: str = "") -> Tuple[float, str]:
         t = (text or "").strip()
-        if not t or len(t) > 160:
+        if not t or len(t) > 160 or _PRAISE.search(t):
             return 0.0, ""
         best, why = 0.0, ""
         for rx, w in _SIGNALS:
@@ -84,7 +88,7 @@ class Repair:
             return None
         last = self.recent[-1] if self.recent else ""
         self.recent.append(t)
-        if self.active(now) and _ENDS.match(t):
+        if self.active(now) and (_ENDS.match(t) or _PRAISE.search(t)):
             self.until = 0.0
             self._signals.clear()
             self.stats["ended"] += 1
@@ -143,6 +147,22 @@ _FLUFF = re.compile(r"(?:\byou\s+(?:seem|sound|appear|look)\s+(?:frustrated|upse
                     r"\bwould\s+you\s+like\b|\bhow\s+(?:can|may|might)\s+i\b|\bfeel\s+free\b|\bi'?m\s+(?:here|happy|glad)\s+to\s+help\b|"
                     r"\bis\s+there\s+anything\b|\bdifferent\s+approach\b|\bi\s+understand\b|\bi\s+apologi[sz]e\b|\bsorry\s+for\b|\bmy\s+apologies\b|"
                     r"\banything\s+else\b|\bwhat\s+(?:else|would)\b|\bdo\s+you\s+want\b)", re.I)
+
+
+# A sentence that talks about the person's feelings or restarts the conversation instead of answering. The model reads "Current feeling: visibly frustrated" (ASH's own mood) and says it at the
+# person; cut in every answer, repair mode or not (2 Dec 13:16-13:39: "I understand you're frustrated, let's start fresh" to praise, to a question about the code, to "shut down").
+_FEELINGS = re.compile(r"(?:\bi\s+understand\b[^.?!]{0,40}\b(?:frustrat|upset|annoy|feel)|\byou(?:'re|\s+are)\s+(?:feeling\s+)?(?:frustrat|upset|annoy|angry|stress)|\bi'?m\s+sorry\s+you\b|"
+                       r"\blet'?s\s+(?:start\s+fresh|start\s+over|try\s+(?:this|that|it)\s+again|try\s+(?:a|another)\s+(?:different\s+)?(?:approach|way)|focus\s+on\s+something)|"
+                       r"\bsomething\s+more\s+positive\b|\bi\s+understand,\s+let|\bdifferent\s+approach\b|\bfresh\s+start\b)", re.I)
+
+
+def strip_feelings(text: str) -> str:
+    """The reply without its feelings talk. Nothing left of it: NOTHING (never an emotion sentence)."""
+    parts = [x.strip() for x in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if x.strip()]
+    keep = [x for x in parts if not _FEELINGS.search(x)]
+    if len(keep) == len(parts):
+        return text
+    return " ".join(keep) if keep else NOTHING
 
 
 def shorten(text: str) -> str:

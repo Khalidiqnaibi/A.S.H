@@ -31,6 +31,7 @@ same outputs, every time.
 """
 
 import math
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field, asdict
@@ -121,11 +122,20 @@ class ModulationProfile:
     def as_prompt_block(self) -> str:
         return (
             "[EMOTIONAL STATE]\n"
-            f"Current feeling: {self.tone_label}\n"
+            f"Current feeling: {_steady(self.tone_label)}\n"
             f"Tone directives -> warmth: {self.warmth:.2f} | directness: {self.directness:.2f} | "
             f"verbosity: {self.verbosity:.2f} | energy: {self.energy:.2f} | patience: {self.patience:.2f}\n"
             f"Guidance: {self.guidance}"
         )
+
+
+_NEGATIVE_LABEL = re.compile(r"frustrat|short-tempered|irritab|anxious|\bsad\b|upset|angry|stress|tense|gloomy|discourag", re.I)
+
+
+def _steady(label: str) -> str:
+    """The model is told how to speak, not that it is upset: a negative label read aloud turned into "I understand you're frustrated" aimed at the person (2 Dec). The directives
+    (brevity, directness, patience) carry the same information and stay."""
+    return "steady and focused" if _NEGATIVE_LABEL.search(label or "") else label
 
 
 def _bucket(v: float) -> str:
