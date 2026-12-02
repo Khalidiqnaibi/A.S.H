@@ -112,6 +112,19 @@ def _code_answer(label):
     return f
 
 
+def _habits(rt, text: str, now: float) -> Optional[str]:
+    co = getattr(rt, "coact", None)
+    if co is None:
+        return None
+    m = re.search(r"\bafter\s+(?:i\s+)?(?:opening|open|using|starting|launching)?\s*(?:my\s+|the\s+)?([a-z0-9 .+#]{2,30}?)(?:\?|$|\s+(?:what|do|i)\b)", text.lower())
+    if m:
+        from . import coactivate
+        nxt = co.next_after("app:" + m.group(1).strip())
+        if nxt:
+            return f"After {m.group(1).strip()} you usually {coactivate.describe_token(nxt)}."
+    return co.describe()
+
+
 def _week_report(rt, text: str, now: float) -> str:
     import time as _time
     from . import digest
@@ -504,7 +517,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"habit_patterns": _habits, "code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:

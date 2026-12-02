@@ -54,12 +54,16 @@ SEEDS: Dict[str, List[str]] = {
                   "what is wrong with your code base", "what are your shortcomings as a program", "which modules of yours are too big"],
     "code_next": ["what should be improved next in your code", "what are the next steps for your code base", "what would you build next in your own code", "what is left to build in your source",
                   "what is still missing from your code", "what is next on your own to-do list as a program"],
+    "habit_patterns": ["what patterns have you noticed in what I do", "what do I usually do together", "what habits have you picked up from watching me", "which things do I always do one after the other",
+                       "what do I tend to do after opening my editor", "tell me the routines you have seen in how I work", "what are my habits on this computer", "which apps do I use together"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"code_weak", "week_report"}, {"code_weak", "code_next"}, {"code_about", "code_weak"}, {"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"habit_patterns", "week_report"}, {"habit_patterns", "what_did"}, {"code_weak", "week_report"}, {"code_weak", "code_next"}, {"code_about", "code_weak"}, {"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
+    "I have a habit of biting my nails", "what are the habits of effective people", "what design patterns are used in python", "what do you usually do on weekends", "I usually wake up at six",
+    "do I always have to open the file first", "my mother always does that", "what patterns are in the stock market",
     "my code has a bug in it", "review my code please", "what is wrong with this code snippet", "write a function for me in python", "the code base at work is a mess", "how does a hash table work",
     "what are your weak spots this week", "what does the chooser at the restaurant recommend",
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",

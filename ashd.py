@@ -517,6 +517,7 @@ def main() -> int:
                 routines=bool(cfg.get("routines", {}).get("enabled", True)),
                 routines_cfg=cfg.get("routines", {}),
                 routines_path=os.path.join(os.getcwd(), "state", "routines", "routines.json"),
+                coact_path=os.path.join(os.getcwd(), "state", "coact", "coact.json"),
                 followups=bool(cfg.get("follow_ups", {}).get("enabled", True)),
                 followups_cfg=cfg.get("follow_ups", {}),
                 followups_path=os.path.join(os.getcwd(), "state", "followups", "followups.json"),
