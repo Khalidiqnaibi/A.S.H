@@ -8793,7 +8793,7 @@ class AmbientRuntime:
                         _words = set()
                     _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
                                                                everyday=lambda w, _w=_words: w.lower() in _w)
-                    if _rd.act not in ("chatter", "feeling", "correction") and _rd.focus:
+                    if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                     self._topic_stack = self._tstack.topics()
                     if self._meant_for_ash(ev):                  # M3: what the model is told about this line (a belief, "what do you think?"); nothing for a plain question or a command

@@ -131,6 +131,14 @@ class Front:
             return True
         if not said_to_ash:
             return False
+        # 1b. praise and bare insults never reach the model: praise gets a thank-you, an insult gets quiet (the repair mode already counted it)
+        rd = getattr(rt, "_last_reading", None)
+        if rd is not None and getattr(rd, "text", "") == text:
+            if rd.act == "praise" and not meta.get("question"):
+                return self._say(ev, "Thanks.", "answer")
+            if rd.act == "feeling" and len(text.split()) <= 3:
+                rt.gate.note_user_turn()
+                return True
         # 2. "I meant CPU": the last line, corrected, run again
         prev = getattr(rt, "_prev_line_before", None)
         if prev and now - prev[1] <= 240.0:

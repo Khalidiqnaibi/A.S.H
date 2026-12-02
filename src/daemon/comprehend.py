@@ -31,9 +31,12 @@ _NEG = re.compile(r"\b(?:doubt|don't\s+believe|do\s+not\s+believe|not\s+convince
 _CLAIMY = re.compile(r"\b(?:most|more|less|better|worse|best|worst|inefficient|efficient|only|never|always|better\s+than|is\s+the|are\s+the|would\s+be|will\s+be|need\s+(?:a|an|to)|should)\b", re.I)
 _QUESTION = re.compile(_LEAD + r"(?:what|who|whom|whose|which|why|how|when|where|is|are|was|were|do|does|did|can|could|will|would|should|may|might|have|has)\b", re.I)
 _OPINION = re.compile(r"\bwhat\s+(?:do|did|would)\s+you\s+(?:think|feel|reckon)\b|\bwhat(?:'s|\s+is)\s+your\s+(?:take|opinion|view)\b|\bdo\s+you\s+(?:agree|think\s+so)\b", re.I)
-_COMMAND = re.compile(_LEAD + r"(?:please\s+)?(?:open|close|play|pause|stop|start|switch|find|search|learn|teach|remember|remind|set|turn|check|clean|undo|run|call|try|test|show|list|forget|read|give|tell|make|take|go|press|click|scroll|type|write|send|save|add|put|put|bring|take|activate|enable|disable|mute|unmute|increase|decrease|raise|lower|record|launch|move|hide|describe|explain|summari[sz]e|compare|define|look|note|do|keep|hold|wake|sleep|print|copy|paste|delete|download|upload)\b", re.I)
+_COMMAND = re.compile(_LEAD + r"(?:from\s+(?:google|the\s+web|youtube)[,\s]+)?(?:please\s+)?(?:open|close|play|pause|stop|start|switch|shut|quit|exit|mute|unmute|resume|cancel|find|search|learn|teach|remember|remind|set|turn|check|clean|undo|run|call|try|test|show|list|forget|read|give|tell|make|take|go|press|click|scroll|type|write|send|save|add|put|put|bring|take|activate|enable|disable|mute|unmute|increase|decrease|raise|lower|record|launch|move|hide|describe|explain|summari[sz]e|compare|define|look|note|do|keep|hold|wake|sleep|print|copy|paste|delete|download|upload)\b", re.I)
 _REQUEST = re.compile(r"\b(?:give\s+me|show\s+me|tell\s+me|explain|describe)\b", re.I)
 _FEELING = re.compile(r"\b(?:you(?:'re|\s+are)\s+(?:so\s+)?(?:\w+\s+){0,3}?(?:dumb|stupid|useless|annoying|slow|bad|terrible|awful|smart|great|amazing|good)|shut\s+up|i(?:'m|\s+am)\s+(?:so\s+)?(?:tired|sad|angry|happy|bored|stressed|exhausted|upset|excited|anxious|worried)|i\s+feel\s+(?:\w+)|i\s+hate\s+(?:this|that|it)|that(?:'s|\s+is)\s+(?:so\s+)?(?:annoying|great|awesome|terrible))\b", re.I)
+_INSULT = re.compile(r"^\W*(?:ash[,\s]+)?(?:you\s+)?(?:dumb\s*ass|dumbass|idiot|stupid|bruh+|ugh+|argh+|useless|moron|trash|garbage|wtf)\W*$", re.I)
+_WHY_YOU = re.compile(r"^\W*(?:(?:and|but|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?why\s+(?:did|do|are|were|would)\s+you\s+(?:say|said|do|did|write|wrote|saying|doing|answer|pick|choose|go|click|press|open|close|make|made|keep)\b", re.I)
+_HOW_USE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how|what)\s+(?:do|can|does|would)\s+(?:you|i|we)\s+(?:use|work|operate|run)\s+(?:your|the)\s+(?P<x>[A-Za-z][\w -]{1,30}?)\W*$", re.I)
 _CORRECTION = re.compile(_LEAD + r"(?:no[,.!]?\s|nope|that(?:'s|\s+is)\s+(?:wrong|not\s+(?:right|what))|not\s+what\s+i|you\s+(?:didn't|did\s+not|never|haven't)|wrong|i\s+(?:said|meant)\b)", re.I)
 _POINT_BACK = re.compile(r"\b(?:it|that|this|those|these|them|one|the\s+(?:same|first|second|last)\s+one)\b|\b(?:an\s+example|another\s+example|more|why|how\s+so|what\s+about)\b", re.I)
 _MY_CLAIM = re.compile(r"\bmy\s+(?:idea|theory|conspiracy\s+theory|hypothesis|belief|opinion|take|guess|claim|point)\b", re.I)
@@ -54,6 +57,7 @@ class Reading:
     about_self: bool = False                 # "your memory structure": about ASH's own, not the machine
     refers_to_claim: bool = False            # "my idea", "my conspiracy theory": the claim made earlier in the thread
     why: str = ""
+    fix: str = ""                            # a correction's replacement word ("I meant CPU" -> "CPU")
 
     def brief(self) -> str:
         bits = [self.act] + ([f"about {', '.join(self.about[:3])}"] if self.about else []) + ([f"focus {self.focus}"] if self.focus else [])
@@ -95,15 +99,33 @@ def read(text: str, addressed: bool = True, stack: Sequence[str] = (), knows: Op
         r.act = "chatter"
         return r
     r.about = topics(t)
+    m_use = _HOW_USE.match(t)
+    if m_use:                                         # "how do you use your mind": the subject is the thing used, not "use"
+        r.about = [m_use.group("x").strip().lower()]
     r.about_self = bool(_YOURS.search(t))
     r.refers_to_claim = bool(_MY_CLAIM.search(t))
     words = t.split()
-    if _OPINION.search(t):
+    from . import front, repair, yesno
+    if repair._PRAISE.search(t) and not t.rstrip().endswith("?") and len(words) <= 10:
+        r.act = "praise"                             # "Nice, good shit." / "No, I meant you did well.": praise, swearword or not
+    elif yesno.is_keep(t):
+        r.act = "keep"                               # "Keep what you learned.": the opposite of forgetting
+    elif front.command_tail(t):
+        r.act = "command"                            # "Ash, shut down, this is awful.": the command, with a feeling after it
+    elif _INSULT.match(t):
+        r.act = "feeling"
+    elif _WHY_YOU.match(t):
+        r.act = "why"                                # about ASH's own last reply or act, never about the topic in front
+        r.about_self = True
+    elif _OPINION.search(t):
         r.act = "opinion"
     elif _QUESTION.match(t) or t.rstrip().endswith("?"):
         r.act = "question"
     elif _CORRECTION.match(t) and len(words) <= 14:
         r.act = "correction"
+        mf = front._CORR.match(t)
+        if mf and not re.search(r"\b(?:you|your|me|did|do|was|were)\b", mf.group("new"), re.I):
+            r.fix = mf.group("new").strip()          # "I meant CPU" -> CPU
     elif _FEELING.search(t) and not _BELIEF.search(t):
         r.act = "feeling"
     elif _BELIEF.search(t) and (len(r.about) >= 1 and (_CLAIMY.search(t) or len(words) >= 8)):
@@ -122,7 +144,10 @@ def read(text: str, addressed: bool = True, stack: Sequence[str] = (), knows: Op
     # focus: its own topic, else the conversation's (a pointing-back line, or a topic-less opinion / request)
     own = r.about[0] if r.about else ""
     points_back = bool(_POINT_BACK.search(t)) and (not own or len(words) <= 5)
-    if (points_back or not own or r.refers_to_claim) and stack:
+    if r.act == "why":
+        r.focus = ""
+        r.why = "about my last reply"
+    elif (points_back or not own or r.refers_to_claim) and stack:
         r.focus = stack[0]
         r.why = "carried from the conversation"
     else:
