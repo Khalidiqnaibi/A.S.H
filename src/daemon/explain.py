@@ -53,9 +53,20 @@ _MISMATCH = re.compile(
     r"|(?:the\s+)?(?:text|screen|writing)\s+(?:is\s+)?(?:different|doesn'?t\s+match)\s+(?:from\s+|than\s+|to\s+|with\s+)?(?:what\s+you\s+(?:say|said)|(?:the\s+)?(?:voice|speech)))\s*\??\s*$", re.I)
 
 
+_SPEAK = re.compile(r"\b(?:say|says|said|saying|speak|speaks|spoke|spoken|voice|out\s+loud|aloud)\b", re.I)
+_WRITE = re.compile(r"\b(?:write|writes|wrote|written|writing|screen|text|typed|display\w*|show\w*|on\s+screen)\b", re.I)
+_DIFFER = re.compile(r"\b(?:different|differ\w*|not\s+the\s+same|doesn'?t\s+match|don'?t\s+match|mismatch\w*|something\s+else|something\s+(?:that\s+)?(?:you\s+)?didn'?t|not\s+what|completely\s+different|"
+                     r"didn'?t\s+(?:write|show|type)|not\s+on\s+the\s+screen|isn'?t\s+on\s+the\s+screen)\b", re.I)
+
+
 def asks_mismatch(text: str) -> bool:
+    """'Why do you write something different than you say', 'you keep saying stuff that is not on the screen' (2 Dec 13:36-13:38, never answered): a speaking word, a writing word and a difference."""
     t = (text or "").strip()
-    return bool(t) and len(t) <= 110 and bool(_MISMATCH.match(t))
+    if not t or len(t) > 240:
+        return False
+    if len(t) <= 110 and _MISMATCH.match(t):
+        return True
+    return bool(_SPEAK.search(t) and _WRITE.search(t) and _DIFFER.search(t) and re.search(r"\byou\b", t, re.I))
 
 
 def mismatch_reply(brief: bool, shortened: int = 0) -> str:
