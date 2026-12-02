@@ -111,8 +111,11 @@ def _rec_learn(rt, text: str, now: float) -> str:
     return _offer(rt, ["learn"], now, "Nothing stands out: you have no lessons you keep missing. Learn something first (“learn how a stack works”).")
 
 
-def _rec_why(rt, text: str, now: float) -> str:
-    return recsys(rt).why()
+def _rec_why(rt, text: str, now: float) -> Optional[str]:
+    r = recsys(rt)
+    if not r.last:
+        return None                    # nothing was suggested: 'why did you say that' is about the last reply, and explain answers it (2 Dec 13:31: 'I haven't suggested anything lately.')
+    return r.why()
 
 
 def _rec_less(rt, text: str, now: float) -> str:

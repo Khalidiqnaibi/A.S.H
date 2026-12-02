@@ -11,6 +11,7 @@ Each builder gives the canonical phrase the handler (ctlbridge.py) or the existi
 """
 from __future__ import annotations
 
+import re
 from typing import Callable, Dict, List, Optional
 
 from . import ctlmore
@@ -18,6 +19,16 @@ from . import ctlmore
 
 def _fixed(p: str) -> Callable[[str], Optional[str]]:
     return lambda text: p
+
+
+_COMPLAINT = re.compile(r"\b(?:you\s+(?:keep|kept|are|were|just|said|say|saying|write|wrote|writing|didn'?t|did\s+not|made|make|making)|why\s+(?:are|do|did|is)\s+you|hallucinat\w*|mak(?:e|es|ing)\s+(?:things|stuff)\s+up|"
+                        r"i\s+(?:didn'?t|did\s+not)\s+(?:ask|tell|say))\b", re.I)
+
+
+def _read(phrase: str) -> Callable[[str], Optional[str]]:
+    """'what's on the screen' by meaning -- but a COMPLAINT that mentions the screen ('why are you saying something that you didn't write on the screen', 'you keep saying stuff that is not on the screen')
+    is about ASH's own words, not a request to read it (2 Dec 13:36-13:37: 'I can't read anything on the screen right now.' x3)."""
+    return lambda text: None if _COMPLAINT.search(text or "") else phrase
 
 
 def _repeat(text: str) -> Optional[str]:
@@ -40,7 +51,7 @@ SEEDS: Dict[str, List[str]] = {
     "face_mood": ["make a happy face", "make a hubby face", "give me a sad face", "do an angry face", "pull a surprised face", "show me a sleepy look"],
 }
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {
-    "ctl_why": _fixed("why did you do that"), "ctl_repeat": _repeat, "read_last": _fixed("read me that list"), "read_screen": _fixed("read me what's on the screen"), "face_mood": _mood,
+    "ctl_why": _fixed("why did you do that"), "ctl_repeat": _repeat, "read_last": _read("read me that list"), "read_screen": _read("read me what's on the screen"), "face_mood": _mood,
 }
 EFFECT = {"ctl_repeat"}
 SIBLINGS = [{"read_last", "read_screen"}, {"ctl_why", "ctl_repeat"}]
