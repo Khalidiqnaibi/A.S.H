@@ -39,6 +39,34 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _to_phone(rt, text: str, now: float) -> Optional[str]:
+    """'Send my last lesson / today's recap to my phone': a notification on the paired phone (phone.py; KDE Connect), what it carries named plainly; nothing sent without a paired phone."""
+    ph = getattr(rt, "phone", None)
+    if ph is None or not getattr(ph, "ready", False):
+        return "Your phone isn't connected to me (KDE Connect isn't paired), so I can't send anything to it."
+    t = text.lower()
+    what, body = "", ""
+    if re.search(r"\b(?:recap|summary|debrief|today|learned)\b", t) and not re.search(r"\blesson\b", t):
+        body, what = _debrief(rt, text, now), "today's recap"
+    else:
+        st = rt._learn_store()
+        name = ""
+        for n in st.items:
+            if re.search(r"\b" + re.escape(re.sub(r"^(?:use|how to use)\s+", "", n.lower())) + r"\b", t):
+                name = n
+        if not name:
+            last = getattr(rt, "_last_lesson", None)
+            name = last[0] if last and last[0] in st.items else (list(st.items)[-1] if st.items else "")
+        if name:
+            body, what = f"{name}: " + " ".join(str(st.items[name].get("summary", "")).split())[:240], f"the lesson “{name}”"
+        elif getattr(rt, "_last_out", ""):
+            body, what = str(rt._last_out)[:280], "what I just said"
+    if not body.strip():
+        return "I don't have a lesson or a recap to send yet."
+    ok = bool(ph.notify(body))
+    return f"Sent {what} to your phone." if ok else "I couldn't reach your phone just now."
+
+
 def occasions(rt):
     o = getattr(rt, "_occasions_obj", None)
     if o is None:
@@ -397,7 +425,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:

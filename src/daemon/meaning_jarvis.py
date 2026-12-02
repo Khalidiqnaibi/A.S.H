@@ -38,11 +38,13 @@ SEEDS: Dict[str, List[str]] = {
                        "which of my friends has a birthday coming", "are there birthdays coming up"],
     "gift_idea": ["what should I get Omar for his birthday", "gift idea for my sister", "what would Omar like as a present", "help me pick a present for Sara", "what could I give my friend for his birthday",
                   "I need a birthday present for my brother", "what gift would my mother like"],
+    "to_phone": ["send my last lesson to my phone", "put today's recap on my phone", "send what I learned today to my phone", "text myself the summary of this lesson", "push the debrief to my phone",
+                 "send the lesson about FPGAs to my phone", "put that explanation on my phone so I can read it later"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
@@ -50,6 +52,7 @@ NONE: List[str] = [
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
     "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
     "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
+    "send the email to the team", "put the phone on silent", "my phone is on the desk", "text Omar I am late", "find my phone", "send that file to my phone", "where is my phone",
     "happy birthday to you", "my birthday is in march", "the birthday party was great", "I forgot the cake for the party", "what is a birthday paradox", "she gave me a nice present yesterday",
     "should I wear the blue shirt or the red one", "should I go to bed or stay up", "should I eat now or later", "should I call her or text her", "should I go to the gym or rest today",
     "is it going to rain or snow", "do you want tea or coffee", "I think Python or C is fine", "should I say sorry",
