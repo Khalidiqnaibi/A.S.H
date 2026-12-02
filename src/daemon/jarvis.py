@@ -39,6 +39,34 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _ask_other(rt, text: str, now: float) -> str:
+    """'Ask that to Gemini': say exactly what will be opened and passed on, and do it only on a yes (askother.py)."""
+    from . import askother, clipboard
+    key = askother.assistant(text)
+    if key is None:
+        return "Which assistant -- Gemini, ChatGPT, Claude or Copilot?"
+    q = askother.last_question(list(getattr(rt, "_said_log", ())))
+    if not q:
+        return "I don't have a question of yours to pass on yet."
+    if clipboard.looks_secret(q):
+        return "That looks like it has a password or a key in it, so I won't pass it on."
+    d = getattr(rt, "desktop", None)
+    ex = getattr(d, "ex", None)
+    if ex is None:
+        return "I can't open a browser from here."
+    name = askother.NAMES[key]
+
+    def do() -> str:
+        ok = bool(ex.open(askother.url_for(key, q)))
+        cb = getattr(rt, "clipboard", None)
+        copied = bool(cb is not None and getattr(cb, "write", None) and cb.write(q))
+        if not ok:
+            return f"I couldn't open {name}." + (" Your question is on the clipboard." if copied else "")
+        return f"Opened {name}." + (" Your question is on the clipboard too, in case the page didn't take it -- paste it." if copied else "")
+    pending_set(rt, "ask " + name, do, now, no="Okay, I won't send it.")
+    return f"I'll open {name} in your browser with: “{q[:120]}”. That passes your question to them. Go ahead?"
+
+
 def _debrief(rt, text: str, now: float) -> str:
     """Wrap up: what was learned and told today, the quiz, the reviews due, and tomorrow (debrief.py)."""
     from . import debrief, study
@@ -305,7 +333,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
