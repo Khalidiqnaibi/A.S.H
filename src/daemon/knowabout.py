@@ -40,8 +40,12 @@ def _words(topic: str) -> List[str]:
     return ws or re.findall(r"[a-z0-9+#]+", topic.lower())
 
 
+def _stem(w: str) -> str:
+    return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+
+
 def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
-    ws = _words(topic)
+    ws = [_stem(w) for w in _words(topic)]          # "arm chips" finds "I have an ARM chip" (2 Dec 13:35)
     if not ws:
         return []
     parts: List[Tuple[str, str]] = []
@@ -72,7 +76,8 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
     except Exception:
         pass
     try:
-        said = [s for s in rt._user_sentences() if all(w in s.lower() for w in ws) and not s.lower().startswith(("what do you know", "tell me"))]
+        said = [s for s in rt._user_sentences() if all(w in s.lower() for w in ws) and not s.lower().startswith(("what do you know", "tell me")) and not s.strip().endswith("?")
+                and not re.match(r"^\W*(?:ash[,\s]+)?(?:what|who|whom|how|why|when|where|which|tell|do\s+you|can\s+you|could\s+you|did\s+you|have\s+you|is\s|are\s)\b", s, re.I)]
         if said:
             parts.append(("what you said", "; ".join(f"“{x.strip()[:90]}”" for x in said[-2:])))
     except Exception:
