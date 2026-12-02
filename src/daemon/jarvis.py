@@ -39,6 +39,12 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _week_report(rt, text: str, now: float) -> str:
+    import time as _time
+    from . import digest
+    return digest.report_card(rt.cfg.repair_path, rt.cfg.unrouted_path, _time.time(), 168.0)
+
+
 def _to_phone(rt, text: str, now: float) -> Optional[str]:
     """'Send my last lesson / today's recap to my phone': a notification on the paired phone (phone.py; KDE Connect), what it carries named plainly; nothing sent without a paired phone."""
     ph = getattr(rt, "phone", None)
@@ -425,7 +431,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
