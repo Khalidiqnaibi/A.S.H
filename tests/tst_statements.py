@@ -23,6 +23,7 @@ check = tw.check
 def s1_what():
     print("\n=== S1. What counts ===")
     s = Statements()
+    check("a question with no question mark is not a statement ('should I learn Rust or Go' was acknowledged 'Got it.')", all(s.hear(t) is None for t in ("should I learn Rust or Go for the robot arm", "could I build a robot arm from old printers", "help me choose between an Arduino and a Raspberry Pi for this project", "I can't decide between Python and C for this project")))
     for text, obj in [("I'm just building my custom hardware chip.", "custom hardware chip"),
                       ("Ash, I've bought a 3D printer and I worked on it for a little bit. It's pretty good actually, working very well", "3D printer"),
                       ("I finished the report this morning", "report"), ("we're setting up a new server tonight", "new server"),

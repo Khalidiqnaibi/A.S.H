@@ -39,6 +39,34 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _decide(rt, text: str, now: float) -> Optional[str]:
+    """'Should I learn Rust or Go': what is held on each option side by side, with your constraints checked; None (the line goes on) when nothing is held and nothing applies (decide.py)."""
+    import os
+    from . import decide, maker
+    opts = decide.parse_options(text)
+    if not opts:
+        return None
+    lessons = rt._learn_store().items
+    try:
+        claims = rt._claims().all()
+    except Exception:
+        claims = []
+    facts = {o: decide.facts_for(o, lessons, claims) for o in opts}
+    mk = getattr(rt, "maker", None)
+    if mk is None:
+        base = getattr(rt.cfg, "corpus_path", None)
+        mk = rt.maker = maker.Maker(os.path.join(os.path.dirname(base), "maker.json") if base else None)
+    cons = {}
+    for o in opts:
+        try:
+            c = mk.check_buy(o)
+        except Exception:
+            c = None
+        if c:
+            cons[o] = c.split(" Want me")[0]
+    return decide.compose(opts, facts, cons)
+
+
 def _ask_other(rt, text: str, now: float) -> str:
     """'Ask that to Gemini': say exactly what will be opened and passed on, and do it only on a yes (askother.py)."""
     from . import askother, clipboard
@@ -333,7 +361,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
