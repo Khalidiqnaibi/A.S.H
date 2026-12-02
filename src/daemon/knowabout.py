@@ -84,7 +84,7 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
         pass
     try:
         said = [s for s in rt._user_sentences() if all(w in s.lower() for w in ws) and not s.lower().startswith(("what do you know", "tell me")) and not s.strip().endswith("?")
-                and not re.match(r"^\W*(?:ash[,\s]+)?(?:what|who|whom|how|why|when|where|which|tell|do\s+you|can\s+you|could\s+you|did\s+you|have\s+you|is\s|are\s)\b", s, re.I)]
+                and not re.match(r"^\W*(?:ash[,\s]+)?(?:what|who|whom|how|why|when|where|which|tell|do\s+you|can\s+you|could\s+you|did\s+you|have\s+you|is\s|are\s|remember|note|forget|save|learn|teach|keep)\b", s, re.I)]
         if said:
             parts.append(("what you said", "; ".join(f"“{x.strip()[:90]}”" for x in said[-2:])))
     except Exception:
