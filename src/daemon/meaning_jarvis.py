@@ -60,7 +60,7 @@ NONE: List[str] = [
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
     "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
     "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
-    "what did you just say", "what did she say to you yesterday", "he just said he is coming", "what did the teacher say about the exam", "what did you just do", "repeat after me", "say that again louder",
+    "what did you just say", "what did she say to you yesterday", "he just said he is coming", "what did the teacher say about the exam", "repeat after me", "say that again louder",
     "I have a lecture tomorrow", "the lecture was boring", "stop the music", "stop talking", "the meeting is at three", "my teacher is strict", "I took notes in class yesterday", "the class starts at nine",
     "how was my week", "what did I do this week", "grade my essay", "how good is this laptop", "rate this movie for me", "my weak spot is the left knee", "where did you put my keys", "how did the team do this week",
     "send the email to the team", "put the phone on silent", "my phone is on the desk", "text Omar I am late", "find my phone", "send that file to my phone", "where is my phone",
@@ -69,7 +69,7 @@ NONE: List[str] = [
     "is it going to rain or snow", "do you want tea or coffee", "I think Python or C is fine", "should I say sorry",
     "ask Omar to call me back", "ask him that question tomorrow", "ask the teacher about it", "I asked Gemini yesterday and it was wrong", "claude is an app on my pc", "what is chatgpt",
     "switch to cloud", "the cloud was full of storms", "send my last email to the team", "put that on the table", "give that to Omar", "check with the bank on my balance",
-    "what did you learn", "what did you do today", "what did you do for me just now", "wrap the present in blue paper", "I wrapped the cables up", "the recap of the match was long", "my day was long",
+    "what did you learn", "wrap the present in blue paper", "I wrapped the cables up", "the recap of the match was long", "my day was long",
     "summarize this article for me", "how did the football match go", "what did the teacher teach today", "today was busy at work",
     "the things she did for me were kind", "my brother did the dishes lately", "what did the teacher do in class",
 ]
