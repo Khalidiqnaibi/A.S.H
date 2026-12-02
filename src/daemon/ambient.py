@@ -4027,6 +4027,11 @@ class AmbientRuntime:
             self.undo.push("learning " + ", ".join(keep[:3]), undo, self.clock())
         except Exception:
             logger.debug("could not note the lesson for undo", exc_info=True)
+        try:
+            from . import mindlink
+            mindlink.relink(self)                         # M7: what was just learned is joined to the other subjects it mentions (graph.db)
+        except Exception:
+            logger.debug("could not link the lesson", exc_info=True)
 
     def _kept_request(self, ev, now: float) -> bool:
         """What ASH has learned, asked about or forgotten by MEANING (intents.py: the encoder says what the line is; the words only say what it is about).
@@ -8827,6 +8832,17 @@ class AmbientRuntime:
                             if len(_sent.split()) >= 5 and (_rd.act != "question" or re.search(r"\b(?:i|i'm|i've|my|we|our)\b", _sent, re.I)):
                                 self._claims().add(_sent, topic=_rd.focus, kind="belief" if _rd.act == "hypothesis" else "fact",
                                                    strength=float((_rd.stance or {}).get("strength", 0.65)), polarity=int((_rd.stance or {}).get("polarity", 1)))
+                                try:
+                                    from . import mindlink
+                                    mindlink.link_claim(self.graph, _rd.focus, _sent, list(self._learn_store().items))
+                                except Exception:
+                                    pass
+                    if _rd.act in ("hypothesis", "opinion") and _rd.gaps and self._meant_for_ash(ev) and not self.privacy.paused:
+                        from . import mindlink
+                        g = mindlink.offer_gaps(_rd.gaps, None, asked=getattr(self, "_gap_asked", ()))
+                        if g:                                          # a belief is never looked up by itself: the subjects ASH holds nothing on are OFFERED (on the conversation card; 'yes' looks them up)
+                            self._gap_offer = (g, now)
+                            self._gap_asked = list(getattr(self, "_gap_asked", ()))[-9:] + [g]
                     if self._meant_for_ash(ev):                  # M3: what the model is told about this line (a belief, "what do you think?"); nothing for a plain question or a command
                         from . import mindbrief, knowabout
                         _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []

@@ -38,6 +38,7 @@ _SOURCES = [
     ("_recommend_pending", "search", 180.0, lambda v: _t(v, 1), lambda v: f"Open a search for {str(v[0])[:60]}?", ("yes", "no")),
     ("_pipe_pending", "pipe", 180.0, lambda v: _t(v, 2), lambda v: f"Run “{str(v[0])[:60]}”?", ("yes", "no")),
     ("_page_pending", "page", 180.0, lambda v: _t(v, 2), lambda v: "Open it?", ("yes", "no")),
+    ("_gap_offer", "learn", 180.0, lambda v: _t(v, 1), lambda v: f"I hold nothing on {v[0]}. Look it up so I can answer better?", ("yes", "no")),
     ("_memdesk_pending", "which", 180.0, lambda v: _t(v, 1), lambda v: "Which store do you mean?", ()),
 ]
 

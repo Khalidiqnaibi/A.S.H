@@ -184,6 +184,17 @@ class Front:
                 fixed = (word + text[m.end():]) if m.groups() else word
                 self._resubmit(ev, fixed, fronted="sound", heard_as=text)
                 return True
+        # 1c0. "yes" to an offer to look up a subject ASH holds nothing on (the conversation card shows it): learn it
+        go = getattr(rt, "_gap_offer", None)
+        if go and now - float(go[1]) <= 180.0:
+            from . import yesno
+            if yesno.is_yes(text):
+                rt._gap_offer = None
+                self._resubmit(ev, "learn about " + str(go[0]), fronted="gap", heard_as=text)
+                return self._say(ev, f"Okay, looking up {go[0]}.", "followup")
+            if yesno.is_no(text):
+                rt._gap_offer = None
+                return self._say(ev, "Okay, I'll leave it.", "followup")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue
