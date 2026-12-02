@@ -376,6 +376,7 @@ class AmbientConfig:
     arrivals_path: Optional[str] = None
     arrivals_home: str = ""
     scenes_cfg: Optional[Dict[str, Any]] = None
+    pause_on_speech: bool = False                    # V3: while ASH speaks an answer, whatever is playing is paused and resumed after (off by default; only when the now-playing sensor says something is on)
     scene_triggers: Optional[Dict[str, str]] = None   # event -> scene name ("lecture_start": "work"): a scene begun by something that happened, not only by a phrase; empty by default (JARVIS 20)
     # Research: "look into X" is done in the background and told at a free
     # moment or in the evening briefing (research.py), with the lookup
@@ -1159,6 +1160,8 @@ class AmbientRuntime:
         if self.speech is not None and text:
             try:
                 self.speech.said(text, meta)
+                if meta.get("addressed") and text and str(meta.get("outcome", "")) != "thinking_cue":
+                    self._speech_pause(str(meta.get("spoken") or text), self.clock())
                 spoken = self.speech.spoken_form(text, meta)
                 if spoken is not None:
                     meta = {**meta, "spoken": spoken}     # said short, shown in full
@@ -1858,6 +1861,7 @@ class AmbientRuntime:
             self._step("scheduled pipes", self._pipe_schedule_step, now)
             self._step("deferred questions", self._deferred_step, now)
             self._step("tips", self._tip_step, now)
+            self._step("speech pause", self._speech_pause_step, now)
             self._step("teach", self._teach_step, now)
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
@@ -5706,6 +5710,31 @@ class AmbientRuntime:
                                              else "desktop"})())
         return True
 
+    def _speech_pause(self, said: str, now: float) -> None:
+        """V3: an answer is about to be spoken while something is playing: pause it for as long as the answer takes (about 2.6 words a second and a moment), then _speech_pause_step resumes it -- only when the person turned
+        pause_on_speech on, only when the now-playing sensor says something is on, never when privacy is on, and only the one press back that this pressed."""
+        if not getattr(self.cfg, "pause_on_speech", False) or self.privacy.paused or self.media is None:
+            return
+        hold = max(3.0, len(str(said).split()) / 2.6 + 1.5)
+        cur = getattr(self, "_speech_paused", None)
+        if cur is not None:
+            cur["until"] = max(cur["until"], now + hold)         # a second answer while paused: the pause lasts through it
+            return
+        if not getattr(self, "_playing", None):
+            return
+        if self.media.ex.key("play_pause"):
+            self._speech_paused = {"at": now, "until": now + hold}
+
+    def _speech_pause_step(self, now: float) -> None:
+        cur = getattr(self, "_speech_paused", None)
+        if cur is None or now < cur["until"]:
+            return
+        self._speech_paused = None
+        if getattr(self, "_playing", None) or not cur.get("stopped_seen"):
+            self.stats["speech_pause_not_resumed"] = self.stats.get("speech_pause_not_resumed", 0) + (0 if getattr(self, "_playing", None) else 1)
+            return                                               # resumed by the person already, or the sensor never confirmed the pause: a second press could pause what is playing
+        self.media.ex.key("play_pause")
+
     def _screen_texts(self, n: int = 40):
         """The text of what is on screen, item by item, from the control layer's reader ([] when it has none)."""
         try:
@@ -8281,6 +8310,9 @@ class AmbientRuntime:
         m = getattr(ev, "meta", None) or {}
         if m.get("event") == "stopped":
             self._playing = None
+            sp = getattr(self, "_speech_paused", None)
+            if sp is not None:
+                sp["stopped_seen"] = True                        # the sensor confirmed the pause took: only then is the one press back safe
         elif m.get("item"):
             self._playing = {"item": str(m["item"]), "title": str(m.get("title") or ""), "artist": str(m.get("artist") or ""),
                              "kind": str(m.get("kind") or ""), "player": str(m.get("player") or ""),
