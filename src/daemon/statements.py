@@ -32,6 +32,7 @@ _FEELING = re.compile(r"\b(?:tired|bored|sad|angry|mad|happy|stressed|sick|hungr
                       r"upset|excited|exhausted|annoyed|frustrated|overwhelmed|ill|hurt|cry(?:ing)?|dying|hate|love|miss)\b", re.I)
 _ASKING = re.compile(r"\?|\b(?:i\s+(?:need|want|wish|would\s+like|'d\s+like)\s+(?:you|to\s+know)|can\s+you|could\s+you|would\s+you|please|"
                      r"remind\s+me|remember\s+(?:that|this)|tell\s+me|show\s+me|help\s+me|let\s+me\s+know|do\s+you|are\s+you|what|why|how|where|when|who)\b", re.I)
+_MODAL_Q = re.compile(_LEAD + r"(?:should|shall|would|could|can|will|may|might|must|is|are|was|were|do|does|did|have|has|which|whether|help\s+me|i\s+(?:can(?:'|no)?t|don'?t\s+know)\s+(?:decide|choose|pick))\b", re.I)
 _YOU = re.compile(r"\byou(?:r|rs|rself)?\b", re.I)
 _PROMISE = re.compile(r"\bi(?:'ll|\s+will|'m\s+going\s+to|\s+might|\s+plan\s+to)\b", re.I)
 
@@ -56,8 +57,8 @@ class Statements:
         words = t.split()
         if not 4 <= len(words) <= 32 or len(t) > 220:
             return False
-        if _ASKING.search(t) or _FEELING.search(t):
-            return False
+        if _ASKING.search(t) or _FEELING.search(t) or _MODAL_Q.match(t):
+            return False                    # "should I learn Rust or Go": a question with no question mark is still a question
         if _YOU.search(t) and not _PROMISE.search(t):
             return False                    # about ASH, or said to it: not for this
         by_rule = bool(_FIRST.match(t)) and bool(_DOING.search(t))

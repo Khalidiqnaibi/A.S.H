@@ -32,11 +32,13 @@ SEEDS: Dict[str, List[str]] = {
                 "recap what we did today", "let's wrap up for the day"],
     "ask_other": ["ask that to Gemini", "put that question to ChatGPT", "send my last question to Claude", "see what Copilot says about that", "ask Gemini the same question",
                   "run that question by ChatGPT", "check with Claude on what I just asked", "pass that question on to Perplexity"],
+    "decide": ["should I learn Rust or Go", "help me choose between an Arduino and a Raspberry Pi", "which is better for me, an FPGA or a microcontroller", "should I build the robot arm with servos or steppers",
+               "I can't decide between Python and C for this project", "help me decide whether to use SQLite or Postgres", "should I buy the ESP32 or the Pico", "which should I pick, Linux or Windows for this"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
@@ -44,6 +46,8 @@ NONE: List[str] = [
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
     "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
     "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
+    "should I wear the blue shirt or the red one", "should I go to bed or stay up", "should I eat now or later", "should I call her or text her", "should I go to the gym or rest today",
+    "is it going to rain or snow", "do you want tea or coffee", "I think Python or C is fine", "should I say sorry",
     "ask Omar to call me back", "ask him that question tomorrow", "ask the teacher about it", "I asked Gemini yesterday and it was wrong", "claude is an app on my pc", "what is chatgpt",
     "switch to cloud", "the cloud was full of storms", "send my last email to the team", "put that on the table", "give that to Omar", "check with the bank on my balance",
     "what did you learn", "what did you do today", "what did you do for me just now", "wrap the present in blue paper", "I wrapped the cables up", "the recap of the match was long", "my day was long",
