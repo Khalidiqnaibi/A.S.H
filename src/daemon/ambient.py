@@ -3311,7 +3311,7 @@ class AmbientRuntime:
         from . import relations
         rel = relations.parse(text)
         if rel is not None and self.wonder is not None:
-            return say(relations.answer(self.wonder.kb, str(getattr(self.ash, "user", "") or ""), rel[0], rel[1]))
+            return say(relations.answer(self.wonder.kb, str(getattr(self.ash, "user", "") or ""), rel[0], rel[1], aliases=tuple(getattr(self.ash, "user_aliases", ()) or ())))
         last = str(getattr(self, "_last_out", "") or "")
         recent = self._last_out_at is not None and now - self._last_out_at <= 120.0
         if recent and re.match(r"^(?:About|Under a minute|Right now|Today so far|Today:)", last) and working._WHICH_PROJ.match(text):

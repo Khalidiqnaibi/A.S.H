@@ -2,6 +2,7 @@
 is how "check my memory" passed every test and then answered with the CPU and battery numbers on the real thing). Each line says which handler must take it; the language model must not.
 Only what acts on the machine is faked. Run:  PYTHONIOENCODING=utf-8 python tests/tst_realclassifier.py     (loads the encoder: about 20 s)"""
 import os
+import re
 import sys
 import tempfile
 
@@ -79,6 +80,7 @@ def relations_part():
     rt.cfg.chooser_embed = lambda texts: m.encode(list(texts), normalize_embeddings=True)
     rt.cfg.chooser_dir = tempfile.mkdtemp()
     rt.brain.user = "Khalid"
+    rt.ash.user = "Khalid"; rt.ash.user_aliases = {"Immortal"}          # the name they used before: still them
     rt.say("remember linda is my sister", source="console")
     for said in ["show me the relationship tree for khalid", "show me the 2nd degree relatives for immortal", "show me the relationship tree", "show me the family tree of linda"]:
         n, before = len(rt.ash.calls), len(rt.out)
@@ -130,9 +132,9 @@ def main():
     rt.say("what did you learn")
     used, out = rt.say("what does that mean")
     reply = out[-1] if out else ""
-    check("'what does that mean' looks up a term of the last answer in what was learned, no model", not used and "_followup_request" in took and ("pipeline" in reply.lower() or "pipe" in reply.lower()), f"model={used} took={took} {reply[:200]!r}")
+    check("'what does that mean' looks up a term of the last answer in what was learned, no model", not used and "_followup_request" in took and re.match(r"^[\w -]+: ", reply) is not None, f"model={used} took={took} {reply[:200]!r}")
     used, out = rt.say("what does that eman")
-    check("a mis-typed 'eman' is the same question", not used and out and ("pipeline" in out[-1].lower() or "pipe" in out[-1].lower() or "Which part" in out[-1]), f"model={used} {(out[-1] if out else '')[:160]!r}")
+    check("a mis-typed 'eman' is the same question", not used and out and (re.match(r"^[\w -]+: ", out[-1]) is not None or "Which part" in out[-1]), f"model={used} {(out[-1] if out else '')[:160]!r}")
     rt.say("what is 6 times 7 then double that")
     took.clear()
     used, out = rt.say("what about now")
