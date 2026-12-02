@@ -82,11 +82,13 @@ def k3_runtime():
     check("it showed what it learned (gist and source) (the acknowledgement 'I don't know X yet -- looking it up first.' is spoken when the job runs beside the loop; the sync test rig has none)", "Kept: push down automaton -- A pushdown automaton is a type of automaton" in said and "(the web)" in said, said)
     check("the concept was fetched once", asked == ["push down automaton"], str(asked))
     check("then the question was asked again, with the concept held (the learned note is in what the model is told; or a rule answers from the store)", len(rt.ash.calls) > n or any("pushdown automaton" in o for o in h.out[-2:]), f"{len(rt.ash.calls) - n} {h.out[-2:]}")
+    check("F8: the note about what was just learned is still there for the answer (the first pass no longer uses it up)", "push down automaton" in str(getattr(rt.brain, "learned_note", "")), str(getattr(rt.brain, "learned_note", ""))[:120])
     m = len(rt.ash.calls)
     h.say("What is a push down automaton?", source="console")
     check("asked again later it is held: no second lookup", asked == ["push down automaton"], str(asked))
     asked.clear()
     h.say("tell me a joke about nothing in particular today", source="console")
+    check("F8: and it is cleared when the next line arrives", "push down automaton" not in str(getattr(rt.brain, "learned_note", "")), str(getattr(rt.brain, "learned_note", ""))[:80])
     check("a line about no concept is not a lookup", asked == [], str(asked))
     rt._learn_fetch = lambda: None
     h.say("What is a stellarator?", source="console")

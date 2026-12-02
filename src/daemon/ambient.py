@@ -8802,6 +8802,8 @@ class AmbientRuntime:
                         _words = english_words()
                     except Exception:
                         _words = set()
+                    if not (getattr(ev, "meta", None) or {}).get("knowing_done"):
+                        self.brain.learned_note = ""               # what was just learned belongs to the line it was learned for
                     _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
                                                                everyday=lambda w, _w=_words: w.lower() in _w)
                     if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
