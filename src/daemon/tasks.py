@@ -273,7 +273,7 @@ class Tasks:
     def summary(results: List[Dict[str, Any]]) -> str:
         """One line on what came of each step."""
         done = [r["said"].rstrip(".") for r in results if r["said"]]
-        missed = [r["step"] for r in results if not r["said"]]
+        missed = [(f"{r['step']} ({r['why']})" if r.get("why") else r["step"]) for r in results if not r["said"]]
         out = ". ".join(done) + "." if done else ""
         if missed:
             out += (" " if out else "") + "I couldn't do: " + ", ".join(missed) + "."

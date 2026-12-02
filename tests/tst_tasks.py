@@ -111,6 +111,25 @@ def k3_approve():
                          {"step": "c", "said": "Okay, a 5-minute timer, starting now."}])
           == "Opening Chrome. Okay, a 5-minute timer, starting now. I couldn't do: mute slack.")
     check("summary of nothing", Tasks.summary([]) == "Nothing came of that.")
+    check("a step that failed says why (2 Dec 14:49: 'I couldn't do: Close this tab, open YouTube.' with no reason)",
+          Tasks.summary([{"step": "Close this tab", "said": "", "why": "no browser window is in front"}, {"step": "open YouTube", "said": "Opening YouTube."}])
+          == "Opening YouTube. I couldn't do: Close this tab (no browser window is in front).")
+
+
+def k3b_step_why():
+    print(chr(10) + "=== K3b. Why a step could not be done ===")
+    import tst_effects as te
+    rt = te.rig()
+    rt._front_title = lambda: "Stremio"
+    check("a tab step with no browser in front: says so", rt._step_why("Close this tab") == "no browser window is in front", rt._step_why("Close this tab"))
+    rt._front_title = lambda: "Lecture 5 - YouTube - Opera"
+    check("with a browser in front the reason is not the browser", rt._step_why("Close this tab") != "no browser window is in front", rt._step_why("Close this tab"))
+    check("anything else: plainly that it does not know how", rt._step_why("juggle three oranges") == "I don't know how to do that one yet")
+    rt.privacy.pause("test")
+    check("paused for privacy is the reason when it is", rt._step_why("open YouTube") == "I'm paused for privacy")
+    rt.privacy.resume()
+    out = rt._run_steps(type("E", (), {"source": "console"})(), ["juggle three oranges"], rt.clock())
+    check("the run records the reason on the step", out and out[0]["said"] == "" and out[0].get("why") == "I don't know how to do that one yet", str(out))
 
 
 def k4_runtime():
@@ -162,7 +181,7 @@ def k4_runtime():
           str(out[-1:]))
     say("open chrome and mute slack")
     say("yes")
-    check("a step it can't do is named", out[-1].endswith("I couldn't do: mute slack."), str(out[-1:]))
+    check("a step it can't do is named, with the reason", out[-1].endswith("I couldn't do: mute slack (I don't know how to do that one yet)."), str(out[-1:]))
     say("when I say start work, open chrome and set a timer for 50 minutes")
     check("taught through the runtime", "start work" in out[-1])
     say("start work")
@@ -177,7 +196,7 @@ def k4_runtime():
 
 
 if __name__ == "__main__":
-    for fn in (k1_split, k2_named, k3_approve, k4_runtime):
+    for fn in (k1_split, k2_named, k3_approve, k3b_step_why, k4_runtime):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
