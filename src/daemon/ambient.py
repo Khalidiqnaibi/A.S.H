@@ -5073,17 +5073,28 @@ class AmbientRuntime:
                 """The words of the video in front -- its captions when YouTube gives them, else its title, description and tags (youtube.py) -- online only, through net.py."""
                 from . import youtube
                 url = self._front_url()
-                if not url or not youtube.is_video(url) or not net_mod.online():
-                    return ""
-
-                def fetch(u, why):
-                    r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
-                    if not r.ok:
-                        raise OSError(r.status)
-                    return r.text
-                got = youtube.learnable(url, fetch)
-                me._last_video = got
-                return got.get("text", "")
+                got = {}
+                if url and youtube.is_video(url) and net_mod.online():
+                    def fetch(u, why):
+                        r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+                        if not r.ok:
+                            raise OSError(r.status)
+                        return r.text
+                    got = youtube.learnable(url, fetch)
+                    me._last_video = got
+                    if got.get("text"):
+                        return got["text"]                           # rung 1: the video's captions, or its description when YouTube withholds them
+                # rung 2: what the screen reader sees of the window in front (a page, an article, a player with text on it) -- private and blocked windows give nothing; nothing leaves the machine
+                try:
+                    txt = " ".join((self.read_screen() or "").split())
+                except Exception:
+                    txt = ""
+                title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (me._front_title() or "").strip())[:60]
+                if len(txt.split()) >= 25 and title:
+                    me._last_video = {"title": title, "text": txt[:3000], "source": "screen"}
+                    return txt[:3000]
+                me._last_video = {"title": title, "text": "", "source": "none"}   # rung 3 would be the title alone: not worth keeping as something learned, so nothing is
+                return ""
 
             def learn(self, text):
                 """Keep what was read as something learned (learnweb's store), say where it came from, and ask 'is that right?' -- a no forgets it."""
@@ -5092,7 +5103,8 @@ class AmbientRuntime:
                 title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (vid.get("title") or me._front_title() or "").strip())[:60]
                 if not title or not (text or "").strip():
                     return ""
-                src = {"captions": "the video's captions", "description": "the video's title and description (its captions weren't available)"}.get(vid.get("source", ""), "the page")
+                src = {"captions": "the video's captions", "description": "the video's title and description (its captions weren't available)",
+                       "screen": "what was on the screen (the text the screen reader could see, not the sound)"}.get(vid.get("source", ""), "the page")
                 st = me._learn_store()
                 learnweb._save(st, title, " ".join(text.split())[:300], src, lambda l: me._skills_obj().teach(l, source="learned"))
                 st.save()
