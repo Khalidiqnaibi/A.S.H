@@ -73,6 +73,7 @@ def coverage(corpus_path: Optional[str]) -> Optional[Dict[str, Any]]:
     if not corpus_path or not os.path.exists(corpus_path):
         return None
     rule = model = 0
+    acts: Dict[str, List[int]] = {}
     try:
         with open(corpus_path, encoding="utf-8") as fh:
             for ln in fh:
@@ -84,10 +85,18 @@ def coverage(corpus_path: Optional[str]) -> Optional[Dict[str, Any]]:
                     rule += 1
                 elif d.get("via") == "model":
                     model += 1
+                else:
+                    continue
+                a = str(d.get("act") or "")
+                if a:
+                    acts.setdefault(a, [0, 0])[0 if d.get("via") == "rule" else 1] += 1
     except OSError:
         return None
     n = rule + model
-    return {"lines": n, "rule": rule, "model": model, "pct": round(100.0 * rule / n) if n else 0} if n else None
+    if not n:
+        return None
+    return {"lines": n, "rule": rule, "model": model, "pct": round(100.0 * rule / n),
+            "by_act": {a: {"lines": r + m, "rule": r, "model": m, "pct": round(100.0 * r / (r + m))} for a, (r, m) in acts.items()}}
 
 
 def summary(failures_path: Optional[str], unrouted_path: Optional[str], now: Optional[float] = None, hours: float = 24.0) -> Dict[str, Any]:
@@ -121,6 +130,9 @@ def render(s: Dict[str, Any], day: str) -> str:
     cov = s.get("coverage")
     if cov:
         lines[2] += f" Of the {cov['lines']} real lines kept, {cov['rule']} ({cov['pct']}%) were answered by a rule and {cov['model']} by the model."
+        worst = sorted(((a, v) for a, v in (cov.get("by_act") or {}).items() if v["lines"] >= 3 and v["model"]), key=lambda kv: -kv[1]["model"])[:3]
+        if worst:
+            lines[2] += " By what the line was: " + ", ".join(f"{a} {v['model']} of {v['lines']} to the model" for a, v in worst) + "."
     if s["failures"]:
         lines += ["## Failures", ""]
         for f in s["failures"]:
