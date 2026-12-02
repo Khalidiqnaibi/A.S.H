@@ -195,6 +195,16 @@ class Front:
             if yesno.is_no(text):
                 rt._gap_offer = None
                 return self._say(ev, "Okay, I'll leave it.", "followup")
+        # 1c1. "Omar's birthday is March 3": kept as an occasion (occasions.py)
+        try:
+            from . import jarvis, occasions as _oc
+            bd = _oc.parse_birthday(text)
+            if bd:
+                jarvis.occasions(rt).add(bd[0], bd[1][0], bd[1][1])
+                months = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+                return self._say(ev, f"Got it -- {bd[0]}'s birthday is {months[bd[1][0]]} {bd[1][1]}.", "answer")
+        except Exception:
+            pass
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue
