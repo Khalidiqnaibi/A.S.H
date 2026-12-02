@@ -96,6 +96,17 @@ class NERExtractor:
             
         return True
     
+    def set_user_names(self, names) -> None:
+        """The person's own names (from settings, now or after a rename) are people to the entity ruler."""
+        new = [str(n).strip().lower() for n in names if str(n).strip() and " " not in str(n).strip()]
+        new = [n for n in dict.fromkeys(new) if n not in self.user_names]
+        self.user_names += new
+        try:
+            if self.nlp is not None and new:
+                self.nlp.get_pipe("entity_ruler").add_patterns([{"label": "PERSON", "pattern": [{"LOWER": n}]} for n in new])
+        except Exception:
+            logger.debug("entity ruler names failed", exc_info=True)
+
     def _resolve_pronoun(self, token_text: str) -> Optional[str]:
         """Simple state-based coreference resolution."""
         pronouns = {
