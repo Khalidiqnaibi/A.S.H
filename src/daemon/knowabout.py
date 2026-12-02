@@ -76,6 +76,13 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
     except Exception:
         pass
     try:
+        mine = rt._claims().for_topic(topic) if hasattr(rt, "_claims") else []
+        if mine:
+            from .claims import Claims
+            parts.append(("what you told me", " | ".join(Claims.describe(c) for c in mine[:3])))
+    except Exception:
+        pass
+    try:
         said = [s for s in rt._user_sentences() if all(w in s.lower() for w in ws) and not s.lower().startswith(("what do you know", "tell me")) and not s.strip().endswith("?")
                 and not re.match(r"^\W*(?:ash[,\s]+)?(?:what|who|whom|how|why|when|where|which|tell|do\s+you|can\s+you|could\s+you|did\s+you|have\s+you|is\s|are\s)\b", s, re.I)]
         if said:

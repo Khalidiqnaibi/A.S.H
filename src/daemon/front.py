@@ -202,6 +202,13 @@ class Front:
         if prev and now - prev[1] <= 240.0:
             fixed = correction(prev[0], text)
             if fixed:
+                try:
+                    from .claims import sentences
+                    for o, n in zip(sentences(prev[0]), sentences(fixed)):
+                        if o != n:
+                            rt._claims().replace(o, n)           # the claim kept from the misheard line is the corrected one
+                except Exception:
+                    pass
                 self._say(ev, f"Taking that as: {fixed}", "followup")
                 self._resubmit(ev, fixed, fronted="correction", heard_as=text)
                 return True
@@ -222,6 +229,18 @@ class Front:
             except Exception:
                 pass
             hits, seen = [], set()
+            try:
+                from .claims import Claims
+                for tp in topics:
+                    for c in rt._claims().for_topic(tp, 2):
+                        d = Claims.describe(c)
+                        if d not in seen:
+                            hits.append(d)
+                            seen.add(d)
+            except Exception:
+                pass
+            if hits:
+                return self._say(ev, " / ".join(h[:200] for h in hits[:3]), "answer")
             pieces = [p.strip() for line in sentences for p in re.split(r"(?<=[.!?])\s+", str(line)) if p.strip() and not p.strip().endswith("?")]     # what was SAID, not the questions asked after it
             for tp in topics:
                 ws = [knowabout._stem(w) for w in knowabout._words(tp)]

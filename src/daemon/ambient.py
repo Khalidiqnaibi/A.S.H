@@ -3939,6 +3939,15 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": capabilities.opening(str(getattr(ev, "text", "") or ""), cap.says), "outcome": "desktop"})())
         return True
 
+    def _claims(self):
+        """What the person has said, kept as claims by topic (claims.py): found by 'what did I tell you about X' and handed to the model in the briefing."""
+        c = getattr(self, "_claims_obj", None)
+        if c is None:
+            from . import claims as _claims_mod
+            base = getattr(self.cfg, "life_dir", None)
+            c = self._claims_obj = _claims_mod.Claims(os.path.join(base, "claims.json") if base else None, clock=lambda: self.clock())
+        return c
+
     def _learn_store(self):
         st = getattr(self, "_learnweb", None)
         if st is None:
@@ -8798,6 +8807,12 @@ class AmbientRuntime:
                     if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                     self._topic_stack = self._tstack.topics()
+                    if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
+                        from . import claims as _cl
+                        for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
+                            if len(_sent.split()) >= 5 and (_rd.act != "question" or re.search(r"\b(?:i|i'm|i've|my|we|our)\b", _sent, re.I)):
+                                self._claims().add(_sent, topic=_rd.focus, kind="belief" if _rd.act == "hypothesis" else "fact",
+                                                   strength=float((_rd.stance or {}).get("strength", 0.65)), polarity=int((_rd.stance or {}).get("polarity", 1)))
                     if self._meant_for_ash(ev):                  # M3: what the model is told about this line (a belief, "what do you think?"); nothing for a plain question or a command
                         from . import mindbrief, knowabout
                         _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []
