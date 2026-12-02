@@ -39,6 +39,42 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def occasions(rt):
+    o = getattr(rt, "_occasions_obj", None)
+    if o is None:
+        import os
+        from .occasions import Occasions
+        base = getattr(rt.cfg, "life_dir", None)
+        o = rt._occasions_obj = Occasions(os.path.join(base, "occasions.json") if base else None, clock=lambda: rt.clock())
+    return o
+
+
+def _birthdays_soon(rt, text: str, now: float) -> str:
+    from . import occasions as oc
+    return oc.say_upcoming(occasions(rt).upcoming(now, 30))
+
+
+def _gift_idea(rt, text: str, now: float) -> Optional[str]:
+    """'What should I get Omar for his birthday': what Omar is known to like (taste.py) and how long is left; no invented product (occasions.py)."""
+    from . import occasions as oc
+    if not re.search(r"\b(?:gift|present|birthday|like|enjoy|want)\b", text, re.I):
+        return None                    # "what should I buy my mother" is not a gift question unless it says so
+    who = oc.person_in(text)
+    if not who:
+        return None
+    likes = []
+    tz = getattr(rt, "taste", None)
+    if tz is not None:
+        try:
+            key = tz.find(who)
+            likes = [str(r.get("item", "")) for r in tz.items(key, polarity=1, limit=4)] if key else []
+        except Exception:
+            likes = []
+    rec = occasions(rt).for_person(who)
+    days = occasions(rt).days_until(rec["month"], rec["day"], __import__("datetime").datetime.fromtimestamp(now).date()) if rec else None
+    return oc.gift_line(who, [l for l in likes if l], days)
+
+
 def _decide(rt, text: str, now: float) -> Optional[str]:
     """'Should I learn Rust or Go': what is held on each option side by side, with your constraints checked; None (the line goes on) when nothing is held and nothing applies (decide.py)."""
     import os
@@ -361,7 +397,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
