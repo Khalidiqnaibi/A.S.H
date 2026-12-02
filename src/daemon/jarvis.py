@@ -39,6 +39,39 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _lecture_start(rt, text: str, now: float) -> str:
+    """Lecture notes ON, said plainly, and only on the person's word (lecture.py)."""
+    from . import lecture
+    if rt.privacy.paused:
+        return "I'm paused for privacy, so I'm not listening."
+    if getattr(rt, "notes", None) is None:
+        return "My notes are switched off, so I can't keep lecture notes."
+    if getattr(rt, "_lecture", None) is not None:
+        return f"I'm already taking lecture notes ({rt._lecture.count} lines so far). Say “stop the lecture notes” to finish."
+    rt._lecture = lecture.Session(now)
+    return "Taking lecture notes: what the microphone hears that isn't said to me is kept in memory only, nothing leaves this machine, and I stop on my own after three hours. Say “stop the lecture notes” to finish."
+
+
+def _lecture_stop(rt, text: str, now: float) -> str:
+    sess = getattr(rt, "_lecture", None)
+    if sess is None:
+        return "I wasn't taking lecture notes."
+    rt._lecture = None
+    if sess.count == 0:
+        return "I stopped, but I didn't hear anything to note."
+    body = sess.body("Lecture notes")
+    rt.notes.keep_note(body[:900])
+    it, q = sess.items(), sess.questions()
+    bits = [f"Kept {sess.count} lines as one note."]
+    if it:
+        bits.append("Action items: " + "; ".join(i[:100] for i in it[:4]) + ".")
+    if q:
+        bits.append("Questions that came up: " + "; ".join(x[:80] for x in q[:3]) + ".")
+    if not it and not q:
+        bits.append("No action items or questions stood out.")
+    return " ".join(bits)
+
+
 def _week_report(rt, text: str, now: float) -> str:
     import time as _time
     from . import digest
@@ -431,7 +464,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:

@@ -8727,6 +8727,15 @@ class AmbientRuntime:
                 ev.text = once
             self._recent_user.append(str(ev.text))
             self._last_user_at = now
+            lec = getattr(self, "_lecture", None)
+            if lec is not None:                           # JARVIS 18: only while the person asked for lecture notes, only what the microphone heard that was not said to ASH, in memory until the end
+                try:
+                    if self.privacy.paused or lec.expired(now):
+                        self._lecture = None
+                    elif str(getattr(ev, "source", "")).lower().removeprefix("sim:") in ("microphone", "voice") and not self._meant_for_ash(ev):
+                        lec.add(str(ev.text), now)
+                except Exception:
+                    logger.debug("lecture capture failed", exc_info=True)
             try:
                 if len(str(ev.text).split()) >= 4 and not self.privacy.paused:
                     self._said_log.append(str(ev.text).strip())
