@@ -154,6 +154,14 @@ class ConsoleServer:
                     .replace("{{TOKEN}}", self.token)
                     .replace("{{THEME}}", self.theme)).encode("utf-8")
 
+    def thread(self) -> bytes:
+        """The conversation card: what we are talking about, what ASH is waiting for you to answer (with Yes / No and the time left), what it kept."""
+        with open(os.path.join(STATIC, "thread.html"), encoding="utf-8") as f:
+            html = f.read()
+        return (html.replace("/*{{THEMES}}*/", theme_css())
+                    .replace("{{TOKEN}}", self.token)
+                    .replace("{{THEME}}", self.theme)).encode("utf-8")
+
     def hud(self) -> bytes:
         """The heads-up widget: a small always-on-top panel. Same themes as the console (taken from it, one source)."""
         with open(os.path.join(STATIC, "hud.html"), encoding="utf-8") as f:
@@ -210,6 +218,17 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, self.srv.vision(), "text/html; charset=utf-8")
         if path in ("/mind", "/mind.html"):
             return self._send(200, self.srv.mind(), "text/html; charset=utf-8")
+        if path in ("/thread", "/thread.html"):
+            return self._send(200, self.srv.thread(), "text/html; charset=utf-8")
+        if path == "/api/thread":
+            if self.srv.on_control is None:
+                return self._json(503, {"ok": False, "error": "not connected to ASH"})
+            try:
+                res = self.srv.on_control("thread_info", "")
+            except Exception as e:
+                logger.exception("Thread info failed")
+                res = {"ok": False, "error": str(e)}
+            return self._json(200, res or {"ok": False, "error": "no answer"})
         if path == "/api/mind":
             if self.srv.on_control is None:
                 return self._json(503, {"ok": False, "error": "not connected to ASH"})
