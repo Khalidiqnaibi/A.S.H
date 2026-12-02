@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from typing import List, Optional
 
 _LEAD = r"^\W*(?:(?:ok(?:ay)?|so|and|well|but|then)[,\s]+)*(?:ash[,\s]+)?(?:(?:ok(?:ay)?|so|and)[,\s]+)*"
-_POINT = r"(?:them|it|those|these|that|this\s+one)"
+_POINT = r"(?:them|it|those|these)"          # never "that" / "this one": 'what is that' after a look is the camera's, 'double that' is the arithmetic's
 _LEARN_OR_EXPLAIN = re.compile(_LEAD + r"(?:from\s+(?:google|the\s+web|youtube)[,\s]+)?(?:learn\s+)?(?:how\s+(?:to|do\s+(?:i|you|we)|can\s+(?:i|we))\b|what\s+(?:is|are|were|was)\b|"
                                r"tell\s+me\s+(?:more\s+)?about\b|explain\b|teach\s+me\b|learn\s+about\b|what\s+does\b)", re.I)
 _END_POINT = re.compile(r"\b(" + _POINT + r")(\s*[?.!]*\s*)$", re.I)
@@ -33,8 +33,10 @@ def resolve(text: str, focus: str) -> Optional[str]:
     if len(_END_POINT.findall(t)) != 1 or re.search(r"\b" + _POINT + r"\b", _END_POINT.sub("", t), re.I):
         return None                                           # one pointing word, at the end: nothing else the line could be about
     m = _END_POINT.search(t)
-    if m.group(1).lower() in ("that", "this one") and re.search(r"\b(?:mean|means|say|said)\s+" + _POINT + r"\s*[?.!]*$", t, re.I):
-        return None                                           # "what does that mean" is the previous answer, not a topic
+    if re.match(_LEAD + r"(?:what\s+(?:is|are|was|were|does)\b)", t, re.I) and (m.group(1).lower() == "it" or len(t.split()) > 5):
+        return None                                           # "what is it" is the camera's or the last answer's; only a short "what are they / them" points back to the topic
+    if re.search(r"\b(?:mean|means|say|said)\s+" + _POINT + r"\s*[?.!]*$", t, re.I):
+        return None                                           # "what does it mean" is the previous answer, not a topic
     return t[:m.start()] + f + m.group(2)
 
 
@@ -104,6 +106,36 @@ def told_about(text: str) -> List[str]:
     return out
 
 
+_SOUND_ALIKE = [
+    (re.compile(r"^\W*(?:ash[,\s]+)?boss\W*$", re.I), "pause"),                       # "Boss." = pause (13:27); the old rule needed "boss the video"
+    (re.compile(r"^(\W*(?:ash[,\s]+)?)blay\b", re.I), "play"),                         # "Blay my video." = play my video (13:17)
+    (re.compile(r"^(\W*(?:ash[,\s]+)?)(?:brush|rush)\s+up\b", re.I), "press up"),      # "Brush up." = press up (1 Dec 15:26)
+]
+_MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
+                   r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
+_CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
+
+
+def self_page(text: str, root: str, concepts: int = 0) -> Optional[str]:
+    """What ASH says about its own mind and its own code (asked on 30 Nov, 1 Dec and 2 Dec and never answered), from the files themselves: counts are read, not written down."""
+    import os
+    if _MIND.match(text or ""):
+        n = f"{concepts} named concepts" if concepts else "a network of concepts"
+        return (f"My mind is {n} and how they connect. Every line you say is read first: is it a question, a command, praise, a feeling, or something you believe, and what is it about. "
+                "I keep the last ten minutes' subjects, so 'them', 'it' and 'give me an example' mean what we were just on. When you think aloud I give the model what I hold on the subject "
+                "and what I don't, and it does the wording. Ask 'what do you know about X' to see what I hold, and 'what did you learn' for the lessons.")
+    if _CODE.match(text or ""):
+        try:
+            daemon = len([f for f in os.listdir(os.path.join(root, "src", "daemon")) if f.endswith(".py")])
+            tests = len([f for f in os.listdir(os.path.join(root, "tests")) if f.startswith("tst_") and f.endswith(".py")])
+        except OSError:
+            return None
+        return (f"I'm written in Python. src/daemon is the always-on loop and its {daemon} parts (what I hear, the rules, the actions, the memory), src/brain is the thinking (quick rules first, "
+                f"the language model last), src/concepts is the mind, src/senses and src/vision are what I perceive, and tests holds {tests} test files. documentation/ASH-reference.md "
+                "is the map; ask 'which command is for X' or 'list your features' for what I can do.")
+    return None
+
+
 class Front:
     def __init__(self, rt):
         self.rt = rt
@@ -139,6 +171,27 @@ class Front:
             if rd.act == "feeling" and len(text.split()) <= 3:
                 rt.gate.note_user_turn()
                 return True
+        # 1c. words heard by sound that are commands ("Boss." = pause, "Blay my video" = play)
+        for rx, word in _SOUND_ALIKE:
+            m = rx.match(text)
+            if m:
+                fixed = (word + text[m.end():]) if m.groups() else word
+                self._resubmit(ev, fixed, fronted="sound", heard_as=text)
+                return True
+        # 1d. ASH's own mind and code
+        try:
+            import os
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            n = 0
+            try:
+                n = len(rt.brain.concepts.net.concepts)
+            except Exception:
+                pass
+            page = self_page(text, root, n)
+        except Exception:
+            page = None
+        if page:
+            return self._say(ev, page, "answer")
         # 2. "I meant CPU": the last line, corrected, run again
         prev = getattr(rt, "_prev_line_before", None)
         if prev and now - prev[1] <= 240.0:

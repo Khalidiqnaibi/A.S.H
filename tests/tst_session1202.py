@@ -39,6 +39,14 @@ def s1_front_units():
     check("'what did I tell you about my ARM chips and CPU'", front.told_about("What did I tell you about my ARM chips and CPU?") == ["arm chips", "cpu"])
 
 
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    check("'How do you use your mind?' is answered about the mind", (front.self_page("How do you use your mind?", root, 98) or "").startswith("My mind is 98 named concepts"))
+    check("'What do you know about your code, Ash?' and the misheard 'core dash' are answered from the files", all((front.self_page(t, root) or "").startswith("I'm written in Python") for t in ("What do you know about your code, Ash?", "What do you know about your core dash?")))
+    check("'What do you know about your memory?' is left to the memory desk", front.self_page("What do you know about your memory?", root) is None)
+    sound = {t: [(w + t[m.end():]) if m.groups() else w for rx, w in front._SOUND_ALIKE for m in [rx.match(t)] if m] for t in ("Boss.", "Blay my video.", "Brush up.", "boss man")}
+    check("heard by sound: Boss = pause, Blay my video = play my video, Brush up = press up, 'boss man' is nothing", sound == {"Boss.": ["pause"], "Blay my video.": ["play my video."], "Brush up.": ["press up."], "boss man": []}, str(sound))
+
+
 def s2_replay():
     print("\n=== S2. 13:14-13:39 in the runtime ===")
     rt = te.rig()
@@ -68,6 +76,10 @@ def s2_replay():
     for line in ["Nice, good shit.", "No, I meant you did well."]:
         say(rt, line, addressed=False)
         check(f"praise is never answered with a feeling: {line!r}", not FEELING.search(rt.out[-1]), rt.out[-1])
+    say(rt, "How do you use your mind?")
+    check("13:14 'How do you use your mind?' is answered, not 'On it.'", rt.out[-1].startswith("My mind is"), rt.out[-1][:80])
+    say(rt, "What do you know about your code, Ash?")
+    check("15:07 / 13:38 'What do you know about your code' is answered, not 'let's start fresh'", rt.out[-1].startswith("I'm written in Python"), rt.out[-1][:80])
     # 13:39 shut down
     say(rt, "Ash, shut down, this is awful.")
     check("'Ash, shut down, this is awful.' is the command: the confirmation is asked", "Shut ASH down" in rt.out[-1] or "shut" in rt.out[-1].lower(), rt.out[-1])
