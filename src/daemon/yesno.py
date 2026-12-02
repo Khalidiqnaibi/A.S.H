@@ -98,6 +98,8 @@ def is_keep(text: str) -> bool:
 
 
 def is_yes(text: str, strong: bool = False) -> bool:
+    from . import arabic
+    text = arabic.yes_no(text)                            # an Arabic yes ("ايوه", "yalla", "تمام") is a yes (arabic.py)
     if re.match(r"^\W*(?:ash[,\s]+)?(?:it|that|this)(?:\s+is|'s),?\s+(?:yes|right|correct|true|good)\W*$", str(text or ""), re.I):
         return True                                           # "It is, yes." (2 Dec 13:33) said to "Is that right?"
     toks = _tokens(text)
@@ -121,6 +123,8 @@ def is_yes(text: str, strong: bool = False) -> bool:
 
 
 def is_no(text: str) -> bool:
+    from . import arabic
+    text = arabic.yes_no(text)
     toks = _tokens(text)
     if not toks:
         return False
