@@ -2121,7 +2121,18 @@ class AmbientRuntime:
         if getattr(ev, "addressed", False):
             return True
         addr = (getattr(ev, "meta", None) or {}).get("address") or {}
-        return bool(addr.get("likely"))
+        if addr.get("likely"):
+            return True
+        try:                                                      # ASH just asked "is that right / keep them?": a short yes or keep is the answer even when the microphone thought it was the room (2 Dec 13:33: 'It is, yes.' 'Keep them.' x3 dropped)
+            pl = getattr(self, "_learn_pending", None)
+            if pl and self.clock() - pl[1] <= 90.0:
+                from . import yesno
+                t = str(getattr(ev, "text", "") or "")
+                if len(t.split()) <= 6 and (yesno.is_yes(t) or yesno.is_keep(t)):
+                    return True
+        except Exception:
+            pass
+        return False
 
     def _not_who_came_up(self, name: str) -> bool:
         """A name the weekly review should not list as someone who came up: the user's own, an app, a file or project they work on, or
@@ -4004,13 +4015,19 @@ class AmbientRuntime:
             return True
         st, sk = self._learn_store(), self._skills_obj()
         pend = getattr(self, "_forget_pending", None)
-        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
+        if pend is not None and now - pend[1] > 60.0:
+            self._forget_pending = pend = None                    # a "Forget them?" nobody answered is not a question four minutes later (2 Dec 13:30 -> 13:34)
+        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text) or yesno.is_keep(text)):
             self._forget_pending = None
-            if now - pend[1] > 120.0:
-                return False
-            if yesno.is_no(text):
+            if yesno.is_no(text) or yesno.is_keep(text):
                 return say("Okay, I'll leave them.")
             return say(self._forget_kept(pend[0], now))
+        if yesno.is_keep(text):                                   # KEEP is never FORGET: 'keep what you learned' mentions what was learned and was read as a request to forget it
+            pl0 = getattr(self, "_learn_pending", None)
+            if pl0 and now - pl0[1] <= 180.0:
+                self._learn_pending = None
+                return say("Good, I'll keep " + ", ".join(list(pl0[0])[:3]) + ".")
+            return say("I keep what I've learned unless you tell me to forget it.")
         embed = getattr(self.cfg, "chooser_embed", None)
         ch = self.chooser("intents", intents.seeds(), accept=0.6, margin=0.04)
         v = ch.classify(text) if ch is not None else None
@@ -4115,7 +4132,7 @@ class AmbientRuntime:
             from src.senses.base import SensorEvent
             self.submit(SensorEvent(source=ev.source, modality=ev.modality, text="learn about " + teach, addressed=True, salience=0.9, urgency=0.6, meta=dict(getattr(ev, "meta", None) or {}, taught=True)))
             return say(f"Okay, I'll learn {teach} and then teach it to you -- first question when it's a good moment.")
-        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text)):
+        if pend is not None and (yesno.is_yes(text) or yesno.is_no(text) or yesno.is_keep(text)):
             self._learn_pending = None
             if now - pend[1] <= 180.0:
                 if yesno.is_no(text):

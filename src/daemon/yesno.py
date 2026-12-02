@@ -86,7 +86,20 @@ def _tokens(text: str):
     return t.split()
 
 
+_KEEP = re.compile(r"^\W*(?:\w+,\s+)?(?:ash[,\s]+)?(?:(?:yes|yeah|yep|ok(?:ay)?|so|and|please|just)[,\s]+)*(?:keep|save|store|hold\s+on\s+to|remember)\s+"
+                   r"(?:them|it|that|those|these|this|all(?:\s+of\s+(?:them|it))?|both|everything(?:\s+you(?:'ve|\s+have)?\s+(?:just\s+)?learn(?:ed|t))?|(?:what|all\s+(?:that|of\s+what))\s+you(?:'ve|\s+have)?\s+(?:just\s+)?learn(?:ed|t))"
+                   r"(?:\s+(?:please|then))?\W*$", re.I)
+
+
+def is_keep(text: str) -> bool:
+    """'Keep them', 'ash keep them', 'ask, keep them' (a mis-heard lead word), 'keep what you learned', 'yes keep it': the answer KEEP to a keep-or-drop question -- the opposite of forgetting.
+    2 Dec 13:34: 'Keep what you learned.' was read as a request to forget (it mentions what was learned) and the two lessons were deleted."""
+    return bool(_KEEP.match(str(text or "").replace("’", "'")))
+
+
 def is_yes(text: str, strong: bool = False) -> bool:
+    if re.match(r"^\W*(?:ash[,\s]+)?(?:it|that|this)(?:\s+is|'s),?\s+(?:yes|right|correct|true|good)\W*$", str(text or ""), re.I):
+        return True                                           # "It is, yes." (2 Dec 13:33) said to "Is that right?"
     toks = _tokens(text)
     if not toks or _BUT.search(_norm(text)):
         return False
