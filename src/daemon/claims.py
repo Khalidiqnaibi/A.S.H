@@ -26,7 +26,8 @@ _STOP = {"the", "and", "for", "with", "about", "from", "that", "this", "what", "
 
 def sentences(text: str) -> List[str]:
     """The statements of a line: split into sentences, questions dropped ("I have a CBU on the motherboard. How can I use it?" -> the first)."""
-    return [p.strip() for p in re.split(r"(?<=[.!?])\s+", str(text or "").strip()) if p.strip() and not p.strip().endswith("?")]
+    q = re.compile(r"^\W*(?:(?:and|so|but|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what|who|whom|whose|which|how|why|when|where|tell\s+me|show\s+me|do\s+you|can\s+you|could\s+you|did\s+you|have\s+you|is\s|are\s|was\s|were\s|does\s)", re.I)
+    return [p.strip() for p in re.split(r"(?<=[.!?])\s+", str(text or "").strip()) if p.strip() and not p.strip().endswith("?") and not q.match(p.strip())]
 
 
 def _words(s: str) -> List[str]:
