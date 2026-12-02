@@ -30,6 +30,8 @@ _JUNK_EPISODE = [
     re.compile(r"\bApplicationFrameHost\b", re.I),
     re.compile(r"^\s*(?:\[?(?:system|debug|internal)\]?:)", re.I),
     re.compile(r"\b(?:Traceback \(most recent call last\)|NoneType|KeyError|AttributeError)\b"),
+    # a bare control command ("Click New to.", "Scroll down.", "Press up.", "Refresh.") is an action, not a memory: it came back into the model's context a day later ("You asked to click New", 2 Dec 13:37)
+    re.compile(r"^(?:[\w .'-]{1,24}:\s*)?(?:ash[,\s]+)?(?:click|scroll|press|hit|refresh|reload|go\s+back|again|play|pause|resume|skip|volume|full\s*screen|next|previous|select|type|switch\s+to|stop)\b[^.?!]{0,40}[.!]?\s*$", re.I),
 ]
 
 TOOLS = {  # names of software, libraries and languages: never people

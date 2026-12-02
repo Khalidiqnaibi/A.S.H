@@ -41,6 +41,8 @@ def main():
     print("\n=== H1. What is not worth keeping ===")
     check("system text and 'my own window' are not events", not hy.keep_episode("[FREE MOMENT 21:04] x") and not hy.keep_episode("I'm looking at my own window") and not hy.keep_episode("spent 5 minutes (ApplicationFrameHost)"))
     check("a person's sentence is kept", hy.keep_episode("Immortal: you up ash?"))
+    check("a bare control command is an action, not a memory (2 Dec: 'You asked to click New' came back from yesterday)", not any(hy.keep_episode(t) for t in ("Khalid: Click New to.", "user: Scroll down.", "Khalid: Press up.", "Khalid: Refresh.", "Khalid: play"))
+          and hy.keep_episode("Khalid: Play some jazz while I cook dinner tonight, please.") and hy.keep_episode("Khalid: Remember to call mom at five."))
     check("folders and labels are not entities", not hy.keep_entity("Users") and not hy.keep_entity("Fact") and not hy.keep_entity("C:/Users/x/a.txt") and not hy.keep_entity("5"))
     check("a name is kept", hy.keep_entity("Omar") and hy.keep_entity("Hebron"))
     check("software is a tool, never a person", hy.retype("PaddleOCR", "person") == "tool" and hy.retype("C++", "person") == "tool" and hy.retype("Omar", "person") == "person")
