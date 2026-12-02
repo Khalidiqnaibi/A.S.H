@@ -3904,6 +3904,9 @@ class AmbientRuntime:
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
             return False
         from . import knowabout
+        _rd = getattr(self, "_last_reading", None)
+        if _rd is not None and _rd.act == "opinion":
+            return False                     # "what do you think about my idea" asks for a view (the model, with what is held as a note), not for my memory of it read back (live run, 2 Dec)
         topic = knowabout.topic_of(str(getattr(ev, "text", "") or ""))
         if not topic:
             return False
@@ -9610,6 +9613,9 @@ class AmbientRuntime:
         in "what time is it" is still a fast answer, not a model call."""
         if not self._loose_ok(ev):
             return False
+        _rd = getattr(self, "_last_reading", None)
+        if _rd is not None and _rd.act in ("opinion", "hypothesis") and _rd.text == str(getattr(ev, "text", "") or "").strip():
+            return False                     # a view asked for, or a belief stated, is never a command to be repaired into one: it was read back as a memory lookup (live run, 2 Dec)
         cm = self._commands
         text = str(ev.text)
         try:

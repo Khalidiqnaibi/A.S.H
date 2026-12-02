@@ -282,6 +282,8 @@ def explain(why: Optional[Dict[str, Any]]) -> str:
         return f"You asked me to tell you when {why.get('what', 'that happened')}."
     if kind == "notes":
         return "You asked me to remember that, or asked about something you'd told me to remember."
+    if kind == "memory":
+        return "You asked what I hold, so I read back what I keep (what you told me, with where each part came from) from my own memory, not from the language model."
     if kind == "asked":
         q = str(why.get("query", ""))
         if q.strip(" .!?,").lower() in ("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "no", "nope", "nevermind", "never mind"):
