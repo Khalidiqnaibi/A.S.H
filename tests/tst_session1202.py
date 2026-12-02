@@ -35,6 +35,9 @@ def s1_front_units():
     check("'turn it off' is not a topic line", front.resolve("turn it off", "fpgas") is None and front.resolve("what does that mean", "fpgas") is None)
     check("'I meant CPU' fixes the word that sounds like it", front.correction("I have a CBU on the working motherboard for an ARM chip.", "I meant CPU.") == "I have a CPU on the working motherboard for an ARM chip.")
     check("'I meant you did well' is not a substitution", front.correction("open Opera", "No, I meant you did well.") is None)
+    from src.daemon import explain
+    check("the written-vs-said complaint, in the four wordings of 13:36-13:38", all(explain.asks_mismatch(t) for t in ("You keep saying stuff that is not on the screen and you write something that is completely different than you say. Why is that?",
+          "What are, why are you saying something that you didn't write on the screen?", "why do you say something different than what you write", "you write something different from what you say")) and not explain.asks_mismatch("what did you say"))
     check("a feeling after a command is dropped", front.command_tail("Ash, shut down, this is awful.") == "Ash, shut down." and front.command_tail("Ash, shut down.") is None)
     check("'what did I tell you about my ARM chips and CPU'", front.told_about("What did I tell you about my ARM chips and CPU?") == ["arm chips", "cpu"])
 
@@ -72,6 +75,12 @@ def s2_replay():
     for line in ["What are, why are you saying something that you didn't write on the screen?", "You keep saying stuff that is not on the screen and you write something that is completely different than you say. Why is that?"]:
         say(rt, line)
         check(f"a complaint about the screen is not a request to read it: {line[:40]!r}", "can't read anything on the screen" not in rt.out[-1] and not FEELING.search(rt.out[-1]), rt.out[-1])
+    rt._last_said_pair = ("The lesson on FPGAs: a field-programmable gate array is a chip you can rewire.", "A field-programmable gate array is a chip you can rewire.")
+    say(rt, "You keep saying stuff that is not on the screen and you write something that is completely different than you say. Why is that?")
+    check("13:37 the written-vs-said complaint is answered with both texts", rt.out[-1].startswith("Out loud I said:") and "On the screen it says" in rt.out[-1], rt.out[-1][:160])
+    rt._last_said_pair = ("Same text.", "Same text.")
+    say(rt, "Why do you write something different than you say?")
+    check("and when they were the same it says so, with the text", rt.out[-1].startswith("The last thing I said was the same"), rt.out[-1][:120])
     # 13:16-13:17 praise
     for line in ["Nice, good shit.", "No, I meant you did well."]:
         say(rt, line, addressed=False)

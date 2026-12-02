@@ -1172,6 +1172,8 @@ class AmbientRuntime:
             said_as = lx.apply(str(meta.get("spoken") or text))
             if said_as != str(meta.get("spoken") or text):
                 meta = {**meta, "spoken": said_as}            # the voice gets the respelling; the screen keeps the word as written (lexicon.py)
+        if text and meta.get("addressed"):
+            self._last_said_pair = (str(text), str(meta.get("spoken") or text))      # what was shown and what was said out loud, for 'why do you write something different than you say'
         return self._sink(text, meta)
 
     # ------------------------------------------------------------------
@@ -10761,6 +10763,12 @@ class AmbientRuntime:
         if self._user_source(ev) and explain_mod.asks_mismatch(text):
             sp = getattr(self, "speech", None)
             say = explain_mod.mismatch_reply(bool(getattr(sp, "brief", False)), int((getattr(sp, "stats", {}) or {}).get("brief_spoken", 0)))
+            pair = getattr(self, "_last_said_pair", None)
+            if pair:
+                if pair[0] != pair[1]:
+                    say = f"Out loud I said: “{pair[1][:150]}”. On the screen it says: “{pair[0][:150]}”. " + say
+                else:
+                    say = f"The last thing I said was the same out loud and on the screen: “{pair[0][:150]}”. If you heard something else, it was the voice reading it -- tell me which word and I'll fix how I say it."
             self.response_sink(say, {"addressed": True, "source": "explain", "attention": None, "pathway": "explain"})
             address.conversation.note_ash_spoke(self.clock(), asked=False)
             self.gate.note_user_turn()
