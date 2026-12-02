@@ -46,11 +46,13 @@ SEEDS: Dict[str, List[str]] = {
                       "I'm in a lecture now, write down what is said", "note down what the teacher says in this class"],
     "lecture_stop": ["stop the lecture notes", "that's the end of the lecture, give me the notes", "finish taking notes", "end the meeting notes", "okay the class is over, show me what you noted",
                      "stop listening to the lecture and save the notes", "the meeting is done, summarize what you heard"],
+    "video_said": ["what did he just say", "what did she just say in the video", "repeat what the speaker said a moment ago", "what was that last part", "say again what they explained there",
+                   "what did he say a moment ago", "I missed what the presenter said", "what did he say at 12:30"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
@@ -58,6 +60,7 @@ NONE: List[str] = [
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
     "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
     "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
+    "what did you just say", "what did she say to you yesterday", "he just said he is coming", "what did the teacher say about the exam", "what did you just do", "repeat after me", "say that again louder",
     "I have a lecture tomorrow", "the lecture was boring", "stop the music", "stop talking", "the meeting is at three", "my teacher is strict", "I took notes in class yesterday", "the class starts at nine",
     "how was my week", "what did I do this week", "grade my essay", "how good is this laptop", "rate this movie for me", "my weak spot is the left knee", "where did you put my keys", "how did the team do this week",
     "send the email to the team", "put the phone on silent", "my phone is on the desk", "text Omar I am late", "find my phone", "send that file to my phone", "where is my phone",

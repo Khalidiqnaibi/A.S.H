@@ -55,6 +55,68 @@ def parse_captions(xml: str) -> str:
     return " ".join(w for w in words if w)
 
 
+def parse_timed(xml: str) -> list:
+    """[(start_seconds, text)] from a timed-text file, in order."""
+    out = []
+    for m in re.finditer(r"<text\s+([^>]*)>(.*?)</text>", xml or "", re.S):
+        sm = re.search(r'start="([\d.]+)"', m.group(1))
+        if not sm:
+            continue
+        txt = re.sub(r"\s+", " ", html.unescape(html.unescape(re.sub(r"<[^>]+>", "", m.group(2))))).strip()
+        if txt:
+            out.append((float(sm.group(1)), txt))
+    return out
+
+
+def timed(url: str, fetch: Callable[[str, str], str]) -> list:
+    """The timed captions of the video at `url` ([] when it has none); the same two requests as captions()."""
+    if not is_video(url):
+        return []
+    page = fetch("https://www.youtube.com/watch?v=" + video_id(url), "the video's page, to read its captions")
+    track = _track_url(page)
+    if not track:
+        return []
+    if not track.startswith("http"):
+        track = urllib.parse.urljoin("https://www.youtube.com", track)
+    return parse_timed(fetch(track, "the video's caption file"))
+
+
+_CLOCK = re.compile(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])")
+
+
+def to_seconds(h, m, s) -> int:
+    return int(h or 0) * 3600 + int(m) * 60 + int(s)
+
+
+def position_from(items) -> Optional[int]:
+    """Where the player is, in seconds, from the text of its time display ('12:34 / 45:10'); None when no such display is on screen."""
+    for t in items:
+        m = re.search(r"((?:\d{1,2}:)?\d{1,2}:\d{2})\s*/\s*((?:\d{1,2}:)?\d{1,2}:\d{2})", str(t))
+        if m:
+            c = _CLOCK.search(m.group(1))
+            if c:
+                return to_seconds(*c.groups())
+    return None
+
+
+def position_said(text: str) -> Optional[int]:
+    """'what did he say at 12:30' / 'around 1:05:10' -> seconds."""
+    m = re.search(r"\b(?:at|around|near|about)\s+(?:the\s+)?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b", str(text or ""), re.I)
+    return to_seconds(*m.groups()) if m else None
+
+
+def said_between(cues: list, position: int, window: int = 30) -> str:
+    """What was said in the `window` seconds before `position`."""
+    lo = max(0, position - window)
+    return " ".join(t for s, t in cues if lo <= s <= position)
+
+
+def clock(seconds: int) -> str:
+    h, rem = divmod(int(seconds), 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def title_of(page: str) -> str:
     m = re.search(r"<title>(.*?)</title>", page or "", re.S | re.I)
     return re.sub(r"\s*-\s*YouTube\s*$", "", html.unescape(m.group(1)).strip()) if m else ""

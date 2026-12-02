@@ -39,6 +39,37 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _video_said(rt, text: str, now: float) -> Optional[str]:
+    """'What did he just say': the captions of the last half minute before where the player is (its time display on screen), or before the time said ('at 12:30') -- online, a YouTube page with captions, said where it came from (youtube.py)."""
+    from . import youtube, net as net_mod
+    url = rt._front_url()
+    if not url or not youtube.is_video(url):
+        return None                                   # not a YouTube page in front: the line goes on (it may be about ASH's own words)
+    if not net_mod.online():
+        return "I'm offline, so I can't read the video's captions."
+    pos = youtube.position_said(text)
+    if pos is None:
+        pos = youtube.position_from(rt._screen_texts(40))
+    if pos is None:
+        return "I can't tell where you are in the video. Say it with the time: “what did he say at 12:30”."
+
+    def fetch(u, why):
+        r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+        if not r.ok:
+            raise OSError(r.status)
+        return r.text
+    try:
+        cues = youtube.timed(url, fetch)
+    except Exception:
+        cues = []
+    if not cues:
+        return "This video has no captions I can read, so I can't say what was said."
+    said = youtube.said_between(cues, pos, 30)
+    if not said:
+        return f"The captions have nothing in the 30 seconds before {youtube.clock(pos)}."
+    return f"From the captions, {youtube.clock(max(0, pos - 30))} to {youtube.clock(pos)}: {said[:360]}"
+
+
 def _lecture_start(rt, text: str, now: float) -> str:
     """Lecture notes ON, said plainly, and only on the person's word (lecture.py)."""
     from . import lecture
@@ -466,7 +497,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
