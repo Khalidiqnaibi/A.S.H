@@ -171,6 +171,29 @@ def write(out_dir: str, failures_path: Optional[str], unrouted_path: Optional[st
         return None
 
 
+def report_card(failures_path: Optional[str], unrouted_path: Optional[str], now: Optional[float] = None, hours: float = 168.0) -> str:
+    """JARVIS 22: ASH's own report card for the week, read off what it keeps -- how many lines a rule answered, which kinds of line still go to the model, the questions that kept coming back, and the failures --
+    and what to do about the worst one. Nothing invented: with nothing kept it says so."""
+    s = summary(failures_path, unrouted_path, now, hours)
+    nf, nm, ns = len(s["failures"]), len(s["model_lines"]), len(s["slow"])
+    cov = s.get("coverage")
+    if not nf and not nm and not cov:
+        return "I have nothing kept from this week to grade myself on."
+    bits = []
+    if cov:
+        bits.append(f"{cov['pct']}% of the {cov['lines']} real lines I kept were answered by a rule, not the model")
+        worst = sorted(((a, v) for a, v in (cov.get("by_act") or {}).items() if v["lines"] >= 3 and v["model"]), key=lambda kv: -kv[1]["model"])[:2]
+        if worst:
+            bits.append("the kinds of line that still go to the model: " + ", ".join(f"{a} ({v['model']} of {v['lines']})" for a, v in worst))
+    if nm:
+        bits.append(f"{nm} lines went to the language model" + (f", {ns} slow" if ns else ""))
+    if nf:
+        bits.append(f"{nf} time{'s' if nf != 1 else ''} you were frustrated or I got a fact wrong")
+    rep = s["repeated"][0] if s["repeated"] else None
+    tail = f" The one that kept coming back: “{str(rep[1][0].get('text') or '')[:80]}” ({len(rep[1])} times) -- that is the next thing to fix." if rep else ""
+    return "My week: " + "; ".join(bits) + "." + tail
+
+
 def say(failures_path: Optional[str], unrouted_path: Optional[str], now: Optional[float] = None) -> str:
     s = summary(failures_path, unrouted_path, now)
     nf, nm, ns = len(s["failures"]), len(s["model_lines"]), len(s["slow"])
