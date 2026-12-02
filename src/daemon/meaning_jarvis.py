@@ -30,11 +30,13 @@ SEEDS: Dict[str, List[str]] = {
                   "tell me when the video gets uploaded on that channel page", "notify me when this listing changes", "check this page every so often and tell me when it says available"],
     "debrief": ["wrap up my session", "give me a recap of today", "how did my study session go", "summarize what I got done today", "debrief me on this session", "what did I learn today", "sum up my day for me",
                 "recap what we did today", "let's wrap up for the day"],
+    "ask_other": ["ask that to Gemini", "put that question to ChatGPT", "send my last question to Claude", "see what Copilot says about that", "ask Gemini the same question",
+                  "run that question by ChatGPT", "check with Claude on what I just asked", "pass that question on to Perplexity"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
@@ -42,6 +44,8 @@ NONE: List[str] = [
     "she suggested we go to the beach", "what should we have for dinner", "I will study tomorrow", "less sugar in my coffee please", "why is the sky blue",
     "I will look into it later myself", "she is researching her family tree", "my brother looked into the engine yesterday", "the page changed color when I clicked", "tell me when the download finishes",
     "let me know when chrome closes", "tell me when the battery is charged", "this website is so slow", "the page is blank", "I looked at the page yesterday and it was fine",
+    "ask Omar to call me back", "ask him that question tomorrow", "ask the teacher about it", "I asked Gemini yesterday and it was wrong", "claude is an app on my pc", "what is chatgpt",
+    "switch to cloud", "the cloud was full of storms", "send my last email to the team", "put that on the table", "give that to Omar", "check with the bank on my balance",
     "what did you learn", "what did you do today", "what did you do for me just now", "wrap the present in blue paper", "I wrapped the cables up", "the recap of the match was long", "my day was long",
     "summarize this article for me", "how did the football match go", "what did the teacher teach today", "today was busy at work",
     "the things she did for me were kind", "my brother did the dishes lately", "what did the teacher do in class",
