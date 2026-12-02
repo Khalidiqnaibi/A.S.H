@@ -376,6 +376,7 @@ class AmbientConfig:
     arrivals_path: Optional[str] = None
     arrivals_home: str = ""
     scenes_cfg: Optional[Dict[str, Any]] = None
+    arabic_hints: bool = False                      # C2b: lean the recogniser towards yalla, inshallah, habibi ... in both scripts (off by default)
     pause_on_speech: bool = False                    # V3: while ASH speaks an answer, whatever is playing is paused and resumed after (off by default; only when the now-playing sensor says something is on)
     scene_triggers: Optional[Dict[str, str]] = None   # event -> scene name ("lecture_start": "work"): a scene begun by something that happened, not only by a phrase; empty by default (JARVIS 20)
     # Research: "look into X" is done in the background and told at a free
@@ -1248,6 +1249,9 @@ class AmbientRuntime:
             groups.append(list(self.misheard.words()))        # what they said they meant, when it was misheard
         except Exception:
             logger.debug("vocabulary from corrections failed", exc_info=True)
+        if getattr(self.cfg, "arabic_hints", False):
+            from . import arabic
+            groups.append(arabic.hints(6))                    # C2b: the Arabic and Latin spellings of what is said mid-sentence (opt-in)
         groups.append(["ASH", "port", "console"])
         out: List[str] = []
         seen = set()

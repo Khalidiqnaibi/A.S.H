@@ -507,6 +507,7 @@ def main() -> int:
                 scenes_cfg={k: v for k, v in (cfg.get("scenes") or {}).items() if k != "enabled"},
                 scene_triggers=dict(cfg.get("scene_triggers") or {}),
                 pause_on_speech=bool(cfg.get("pause_on_speech", False)),
+                arabic_hints=bool(cfg.get("arabic_hints", False)),
                 watch=bool(cfg.get("watch", {}).get("enabled", True)),
                 watch_cfg=cfg.get("watch", {}),
                 watch_path=os.path.join(os.getcwd(), "state", "watches.json"),
