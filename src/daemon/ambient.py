@@ -5706,6 +5706,13 @@ class AmbientRuntime:
                                              else "desktop"})())
         return True
 
+    def _screen_texts(self, n: int = 40):
+        """The text of what is on screen, item by item, from the control layer's reader ([] when it has none)."""
+        try:
+            return [t for t, _x, _y in self.control.ex.screen_items(n)]
+        except Exception:
+            return []
+
     def _scene_event(self, kind: str, now: float) -> str:
         """Something happened (a lecture began): the scene the person tied to it (cfg.scene_triggers) is switched on, and what really happened is said; '' when no scene is tied to it, scenes are off, or one is already on."""
         name = (getattr(self.cfg, "scene_triggers", None) or {}).get(kind)
