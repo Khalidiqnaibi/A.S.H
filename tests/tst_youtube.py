@@ -58,6 +58,9 @@ def y2_pipe():
     for said in ("Learn from this video everything it has to offer.", "Learn from this video what you can.", "learn from this page everything", "Learn from this video."):
         check(f"{said!r} is the video in front (a pipe), NOT a topic to google (30 Nov: 'I couldn't find a thing to learn in that')", pl.learn_this(said) is not None and lw.parse(said) is None, f"{pl.learn_this(said)} {lw.parse(said)}")
     check("a topic is still a topic", lw.parse("learn about logic gates") == "logic gates" and pl.learn_this("learn about logic gates") is None)
+    for said in ("Learn from this lecture.", "learn from what's on my screen", "learn from what I'm watching", "Learn from this presentation everything it teaches.", "study from this window"):
+        check(f"{said!r} is whatever is in front (the ladder: captions, else the screen's text), NOT a topic to google", pl.learn_this(said) == "read the video, summarize it, learn from it" and lw.parse(said) is None, f"{pl.learn_this(said)} {lw.parse(said)}")
+    check("a page or an article keeps the page pipe", pl.learn_this("learn from this article") == "read the page, summarize it, learn from it")
     p = pl.parse("read the video, summarize it, learn from it")
     check("three stages: read the video | summarize | learn", p and [s.name for s in p["parallel"][0]] == ["read_video", "summarize", "learn"] and pl.check_types(p["parallel"][0]) is None and not pl.needs_yes(p["parallel"]), str(p))
 

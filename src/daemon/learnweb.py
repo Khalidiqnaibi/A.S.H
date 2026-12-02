@@ -43,7 +43,7 @@ _STOP = {"it", "this", "that", "the", "a", "an", "my", "your", "to", "how", "do"
 
 def parse(text: str) -> Optional[str]:
     m = _LEAD.match((text or "").strip())
-    if m and re.match(r"^(?:from|on|about)\s+(?:this|that|the)\s+(?:video|page|article|site|website|tutorial)\b", m.group("p").strip(), re.I):
+    if m and re.match(r"^(?:from|on|about)\s+(?:(?:this|that|the)\s+(?:video|page|article|site|website|tutorial|lecture|talk|presentation|document|paper|lesson|course|window|tab|screen|slides?)|what(?:'s|\s+is)\s+(?:on|in\s+front\s+of)\s+(?:my|the)\s+(?:screen|display|monitor)|what\s+i(?:'m|\s+am)\s+(?:looking\s+at|watching|reading))\b", m.group("p").strip(), re.I):
         return None                    # 'learn from this video everything it has to offer' is the video in front, not a topic to search (pipeline.learn_this)
     return m.group("p").strip() if m else None
 

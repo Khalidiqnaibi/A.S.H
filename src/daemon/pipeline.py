@@ -68,7 +68,7 @@ _BACKGROUND = re.compile(r"\s*(?:,\s*)?(?:in\s+the\s+background|in\s+background|
 _LEAD = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|um+)[,\s]+)*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?", re.I)
 
 
-_LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial)(?:\s+(?:everything|all|whatever|anything|what)(?:\s+(?:it\s+has(?:\s+to\s+offer)?|you\s+can|there\s+is|i\s+should\s+know|it\s+teaches))?)?\W*$", re.I)
+_LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial|lecture|talk|presentation|document|paper|lesson|course|window|tab|screen|slides?)|(?P<k2>what(?:'s|\s+is)\s+(?:on|in\s+front\s+of)\s+(?:my|the)\s+(?:screen|display|monitor)|what\s+i(?:'m|\s+am)\s+(?:looking\s+at|watching|reading)))(?:\s+(?:everything|all|whatever|anything|what)(?:\s+(?:it\s+has(?:\s+to\s+offer)?|you\s+can|there\s+is|i\s+should\s+know|it\s+teaches))?)?\W*$", re.I)
 
 
 def learn_this(text: str) -> Optional[str]:
@@ -76,7 +76,9 @@ def learn_this(text: str) -> Optional[str]:
     m = _LEARN_THIS.match((text or "").strip())
     if not m:
         return None
-    return "read the video, summarize it, learn from it" if m.group("k").lower() in ("video", "tutorial") else "read the page, summarize it, learn from it"
+    k = (m.group("k") or "").lower()
+    # a video, or anything shown on the screen that is not a plain web page: the ladder (the video's captions, else the text the screen reader sees; ambient.read_video)
+    return "read the page, summarize it, learn from it" if k in ("page", "article", "site", "website") else "read the video, summarize it, learn from it"
 
 
 def is_action(clause: str) -> bool:
