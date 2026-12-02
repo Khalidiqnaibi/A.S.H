@@ -103,7 +103,13 @@ def d4_coverage():
             fh.write(json.dumps({"text": "x", "via": via}) + chr(10))
         fh.write("not json" + chr(10))
     got = digest.coverage(c)
-    check("3 of 4 answered by a rule = 75%, unknown rows ignored", got == {"lines": 4, "rule": 3, "model": 1, "pct": 75}, str(got))
+    check("3 of 4 answered by a rule = 75%, unknown rows ignored", got["lines"] == 4 and got["rule"] == 3 and got["model"] == 1 and got["pct"] == 75, str(got))
+    c2 = os.path.join(d, "corpus2.jsonl")
+    with open(c2, "w", encoding="utf-8") as fh:
+        for via, act in (("rule", "command"), ("rule", "command"), ("model", "opinion"), ("model", "opinion"), ("model", "opinion"), ("rule", "question"), ("model", "question")):
+            fh.write(json.dumps({"text": "x", "via": via, "act": act}) + chr(10))
+    g2 = digest.coverage(c2)
+    check("M6: the same numbers by what the Reading made of each line", g2["by_act"]["opinion"] == {"lines": 3, "rule": 0, "model": 3, "pct": 0} and g2["by_act"]["command"]["pct"] == 100 and g2["by_act"]["question"]["pct"] == 50, str(g2))
 
 
 if __name__ == "__main__":

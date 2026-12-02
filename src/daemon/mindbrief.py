@@ -21,6 +21,20 @@ def _short(parts: Sequence[Tuple[str, str]], limit: int = 3) -> str:
     return "; ".join(out)
 
 
+def build_plain(reading: Any, topics: Sequence[str] = (), parts: Sequence[Tuple[str, str]] = (), gaps: Sequence[str] = ()) -> str:
+    """The briefing for a line the model has to answer that is NOT a belief or an opinion (a plain question, a statement): the subject, what is held on it, what is not, and not to invent the rest.
+    Used for the acts the evidence says mostly go to the model (routing.model_acts); "" when there is no subject to brief."""
+    focus = str(getattr(reading, "focus", "") or "")
+    if not focus:
+        return ""
+    bits = [f"[The line is about {focus}" + (f" (before that: {', '.join(list(topics)[1:3])})" if len(topics) > 1 else "") + ".]"]
+    bits.append(f"[What I hold on {focus}: {_short(parts)}.]" if parts else f"[I hold nothing yet on {focus}: say so plainly instead of guessing.]")
+    gaps = [g for g in gaps if g]
+    if gaps:
+        bits.append(f"[What I do not hold: {', '.join(gaps[:4])}. Do not claim to know them or invent details about them.]")
+    return " ".join(bits)
+
+
 def build(reading: Any, topics: Sequence[str] = (), claim: Optional[Dict[str, Any]] = None, parts: Sequence[Tuple[str, str]] = (),
           gaps: Sequence[str] = ()) -> str:
     act = getattr(reading, "act", "")

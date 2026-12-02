@@ -40,19 +40,21 @@ class Corpus:
             except OSError:
                 pass
 
-    def add(self, text: str, via: str) -> None:
+    def add(self, text: str, via: str, act: str = "") -> None:
         t = " ".join(str(self.scrub(text or "")).split())
         if not t or len(t) > 200 or via not in ("rule", "model"):
             return
         with self._lock:
             r = self._rows.get(t.lower())
             if r is None:
-                self._rows[t.lower()] = {"text": t, "via": via, "n": 1, "at": round(self.clock(), 1)}
+                self._rows[t.lower()] = {"text": t, "via": via, "n": 1, "at": round(self.clock(), 1), **({"act": act} if act else {})}
                 if len(self._rows) > self.max_rows:
                     oldest = min(self._rows.values(), key=lambda x: x.get("at", 0))
                     self._rows.pop(oldest["text"].lower(), None)
             else:
                 r["via"], r["n"], r["at"] = via, int(r.get("n", 1)) + 1, round(self.clock(), 1)
+                if act:
+                    r["act"] = act                      # what the Reading made of the line (comprehend.py): the evidence for routing by concept
             self._dirty += 1
             if self._dirty >= 5:
                 self._save()

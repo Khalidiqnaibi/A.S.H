@@ -3583,7 +3583,8 @@ class AmbientRuntime:
             t = text or str((getattr(ev, "meta", None) or {}).get("heard_as") or getattr(ev, "text", "") or "")
             if self._SHOULD.match(t):
                 return                                  # a correction is not a line to replay
-            self.corpus.add(t, via)
+            rd = getattr(self, "_last_reading", None)
+            self.corpus.add(t, via, act=str(getattr(rd, "act", "") or "") if rd is not None and str(getattr(rd, "text", "")).strip().lower() == str(getattr(ev, "text", "") or "").strip().lower() else "")
         except Exception:
             logger.debug("corpus note failed", exc_info=True)
 
@@ -3938,6 +3939,18 @@ class AmbientRuntime:
         self.stats["capability_answer"] = self.stats.get("capability_answer", 0) + 1
         self._wonder_say(ev, type("R", (), {"say": capabilities.opening(str(getattr(ev, "text", "") or ""), cap.says), "outcome": "desktop"})())
         return True
+
+    def _model_acts(self, now: float):
+        """The acts that mostly went to the model in the replay corpus (routing.py), recomputed every five minutes."""
+        c = getattr(self, "_model_acts_cache", None)
+        if c is None or now - c[0] > 300.0:
+            try:
+                from . import routing
+                c = (now, set(routing.model_acts(self.corpus.rows())))
+            except Exception:
+                c = (now, set())
+            self._model_acts_cache = c
+        return c[1]
 
     def _ask_ok(self, key: str) -> bool:
         """At most one question, never twice in a row (dialogue.Asker)."""
@@ -8847,6 +8860,9 @@ class AmbientRuntime:
                         from . import mindbrief, knowabout
                         _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []
                         self.brain.briefing_note = mindbrief.build(_rd, self._topic_stack, self._tstack.claim(), _parts, _rd.gaps)
+                        if not self.brain.briefing_note and _rd.act in self._model_acts(now):       # M6: an act the evidence says mostly goes to the model is always briefed
+                            _p2 = knowabout.gather(self, _rd.focus) if _rd.focus else []
+                            self.brain.briefing_note = mindbrief.build_plain(_rd, self._topic_stack, _p2, _rd.gaps)
                 except Exception:
                     pass
         except Exception:
