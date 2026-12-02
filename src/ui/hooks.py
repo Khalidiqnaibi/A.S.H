@@ -244,6 +244,10 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
                 res = lk.look_now()
                 return {"ok": bool(res.get("ok")), "say": res.get("say") or "", "why": res.get("why", ""), "vision": lk.snapshot()}
             return {"ok": True, "vision": lk.snapshot()}
+        elif cmd == "thread_info":
+            # The /thread page: the conversation card -- the subjects, the last reading, what is waiting for an answer and for how long. Read-only.
+            from src.daemon import dialogue
+            return {"ok": True, **dialogue.card(runtime)}
         elif cmd == "mind_info":
             # The /mind page: the concept graph and the rest of what ASH keeps. Read-only; nothing is saved or asked.
             from src.daemon import mind

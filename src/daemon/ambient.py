@@ -3939,6 +3939,18 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": capabilities.opening(str(getattr(ev, "text", "") or ""), cap.says), "outcome": "desktop"})())
         return True
 
+    def _ask_ok(self, key: str) -> bool:
+        """At most one question, never twice in a row (dialogue.Asker)."""
+        a = getattr(self, "_asker_obj", None)
+        if a is None:
+            from . import dialogue
+            a = self._asker_obj = dialogue.Asker(clock=lambda: self.clock())
+        return a.ok(key)
+
+    def _asked(self, key: str) -> None:
+        self._ask_ok(key)
+        self._asker_obj.asked(key)
+
     def _claims(self):
         """What the person has said, kept as claims by topic (claims.py): found by 'what did I tell you about X' and handed to the model in the briefing."""
         c = getattr(self, "_claims_obj", None)
@@ -9444,7 +9456,8 @@ class AmbientRuntime:
             from . import ctlhear
             fx = ctlhear.repair(text)
             if fx is not None:
-                if fx.alts:
+                if fx.alts and self._ask_ok("dym:" + fx.phrase):
+                    self._asked("dym:" + fx.phrase)
                     self._dym = (fx.phrase, now)
                     self._wonder_say(ev, type("R", (), {"say": f"Did you mean “{fx.phrase}” or “{fx.alts[0]}”?", "outcome": "desktop"})())
                     return True
@@ -9460,7 +9473,8 @@ class AmbientRuntime:
                         self.stats["loose_meaning"] = self.stats.get("loose_meaning", 0) + 1
                         self.stats["meaning_" + route.label] = self.stats.get("meaning_" + route.label, 0) + 1
                         return True
-                else:
+                elif self._ask_ok("dym:" + route.phrase):
+                    self._asked("dym:" + route.phrase)
                     self._dym = (route.phrase, now, text, route.label)      # what was said and the feature it nearly was: a yes or a no teaches the wording
                     self.stats["loose_asked"] = self.stats.get("loose_asked", 0) + 1
                     q = f"Did you mean “{route.phrase}”" + (f" or “{route.runner_phrase}”?" if route.runner_phrase and route.runner_up else "?")

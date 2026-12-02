@@ -110,6 +110,7 @@ _SOUND_ALIKE = [
     (re.compile(r"^\W*(?:ash[,\s]+)?boss\W*$", re.I), "pause"),                       # "Boss." = pause (13:27); the old rule needed "boss the video"
     (re.compile(r"^(\W*(?:ash[,\s]+)?)blay\b", re.I), "play"),                         # "Blay my video." = play my video (13:17)
 ]
+_CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:waiting|pending)(?:\s+for\s+me)?|what\s+are\s+we\s+(?:talking|on)\s+about|what\s+were\s+we\s+(?:on|talking\s+about)|what\s+did\s+you\s+(?:just\s+)?ask\s+me|what\s+question\s+(?:is|are)\s+(?:open|waiting)|are\s+you\s+waiting\s+for\s+(?:me|an\s+answer))\W*$", re.I)
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
 _CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
@@ -183,6 +184,20 @@ class Front:
                 fixed = (word + text[m.end():]) if m.groups() else word
                 self._resubmit(ev, fixed, fronted="sound", heard_as=text)
                 return True
+        # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
+        if _CARD_Q.match(text):
+            from . import dialogue
+            c = dialogue.card(rt, now)
+            bits = []
+            bits.append("We're on " + ", ".join(c["topics"][:3]) + "." if c["topics"] else "We're not on anything in particular.")
+            if c["claim"]:
+                bits.append(f"You put forward an idea about {c['claim'].get('topic')}: “{str(c['claim'].get('claim'))[:120]}”.")
+            if c["pending"]:
+                p0 = c["pending"][0]
+                bits.append(f"I'm waiting for your answer to: {p0['ask']} ({p0['left_s']} s left).")
+            else:
+                bits.append("Nothing is waiting for an answer.")
+            return self._say(ev, " ".join(bits), "answer")
         # 1d. ASH's own mind and code
         try:
             import os

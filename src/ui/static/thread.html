@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="{{THEME}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASH Conversation</title>
+<style>
+/* The console's themes, inserted by the server (src/ui/server.py: theme_css), so the page always matches. */
+/*{{THEMES}}*/
+:root { color-scheme: dark; }
+[data-theme="paper"], [data-theme="blossom"] { color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--panel-solid, #0d1527); color: var(--text, #d6f6ff); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px; max-width: 760px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; color: var(--muted, #6f8aa6); }
+.sub { color: var(--muted, #6f8aa6); margin-bottom: 14px; }
+.card { padding: 12px 14px; border-radius: 12px; margin-bottom: 12px; border: 1px solid var(--line, rgba(62,240,255,.18)); background: var(--ash-bg, rgba(62,240,255,.07)); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(62,240,255,.18)); }
+.chip.top { border-color: var(--accent, #3ef0ff); color: var(--accent, #3ef0ff); }
+.q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line, rgba(62,240,255,.18)); }
+.q:first-of-type { border-top: 0; }
+.q .ask { flex: 1 1 260px; }
+.left { color: var(--muted, #6f8aa6); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
+button { font: inherit; padding: 6px 14px; border-radius: 10px; cursor: pointer; color: var(--text, #d6f6ff); border: 1px solid var(--line, rgba(62,240,255,.18)); background: var(--ash-bg, rgba(62,240,255,.07)); }
+button:hover, button:focus-visible { border-color: var(--accent, #3ef0ff); outline: none; }
+button.yes { border-color: var(--ok, #4dffa6); }
+.muted { color: var(--muted, #6f8aa6); }
+.claim { margin: 4px 0; }
+.tag { font-size: 12px; color: var(--muted, #6f8aa6); }
+</style>
+</head>
+<body>
+<h1>Conversation</h1>
+<div class="sub">What we are talking about, what I am waiting for you to answer, and what I kept of what you said. Nothing here is saved by looking at it.</div>
+
+<div class="card"><h2>Talking about</h2><div id="topics" class="chips"></div><div id="reading" class="muted" style="margin-top:8px"></div></div>
+<div class="card"><h2>Waiting for your answer</h2><div id="pending"></div></div>
+<div class="card"><h2>What you told me</h2><div id="claims"></div></div>
+<div class="card"><h2>Last thing I said</h2><div id="last"></div><div id="route" class="tag"></div></div>
+
+<script>
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+async function say(text) {
+  try { await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json", "X-ASH-Token": TOKEN }, body: JSON.stringify({ text }) }); } catch (e) { /* the next refresh shows what happened */ }
+  setTimeout(load, 600);
+}
+function render(d) {
+  const t = d.topics || [];
+  $("topics").innerHTML = t.length ? t.map((x, i) => `<span class="chip${i === 0 ? " top" : ""}">${esc(x)}</span>`).join("") : '<span class="muted">nothing in particular</span>';
+  $("reading").textContent = d.reading ? "Last line read as: " + d.reading : "";
+  const p = d.pending || [];
+  $("pending").innerHTML = p.length ? p.map((q) => `<div class="q"><span class="ask">${esc(q.ask)}</span><span class="left">${q.left_s} s</span>` +
+    (q.options || []).map((o) => `<button class="${o === "yes" ? "yes" : ""}" data-say="${esc(o)}">${esc(o)}</button>`).join("") + "</div>").join("") : '<span class="muted">Nothing is waiting for an answer.</span>';
+  document.querySelectorAll("button[data-say]").forEach((b) => b.addEventListener("click", () => say(b.dataset.say)));
+  const c = d.claims || [];
+  $("claims").innerHTML = c.length ? c.map((x) => `<div class="claim">${esc(x.text)} <span class="tag">${esc(x.kind || "")}${x.status && x.status !== "open" ? " · " + esc(x.status) : ""}</span></div>`).join("") : '<span class="muted">Nothing kept yet.</span>';
+  $("last").textContent = d.last_said || "";
+  $("route").textContent = d.route ? "answered by: " + d.route : "";
+}
+async function load() {
+  try { const r = await fetch("/api/thread", { cache: "no-store" }); const d = await r.json(); if (d && d.ok !== false) render(d); } catch (e) { /* ASH is not running */ }
+}
+load();
+setInterval(load, 2000);
+</script>
+</body>
+</html>
