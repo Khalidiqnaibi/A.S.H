@@ -48,3 +48,8 @@ extension/ash-tabs/config.json
 /episodic_memory.jsonl.bak-*
 /pipes.json
 /state/brain/
+
+# personal memory: never committed (backups too)
+/core_memory.json.bak*
+/entities.json*
+/episodic_memory.jsonl*

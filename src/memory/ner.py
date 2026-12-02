@@ -25,11 +25,12 @@ class NERExtractor:
     """
     Extract named entities from text.
     Primary: spaCy 'en_core_web_sm' with Custom Entity Rules & dynamic stop words.
-    State-Aware: Resolves pronouns to actual entity targets (I -> Immortal).
+    State-Aware: Resolves pronouns to actual entity targets (I -> the user's name).
     Fallback: lightweight regex + heuristics.
     """
 
-    def __init__(self, model_name: str = "en_core_web_sm", assistant_name: str = "A.S.H"):
+    def __init__(self, model_name: str = "en_core_web_sm", assistant_name: str = "A.S.H", user_names: Optional[List[str]] = None):
+        self.user_names = [str(n).strip().lower() for n in (user_names or []) if str(n).strip()]   # the person's own names, from settings: never built in
         self.model_name = model_name
         self.assistant_name = assistant_name
         self.nlp = None
@@ -48,9 +49,7 @@ class NERExtractor:
                 # Inject Custom Knowledge into the AI
                 ruler = self.nlp.add_pipe("entity_ruler", before="ner")
                 patterns = [
-                    {"label": "PERSON", "pattern": [{"LOWER": "immortal"}]},
-                    {"label": "PERSON", "pattern": [{"LOWER": "immortal0ne"}]},
-                    {"label": "PERSON", "pattern": [{"LOWER": "khalid"}]},
+                    *({"label": "PERSON", "pattern": [{"LOWER": n}]} for n in self.user_names if " " not in n),
                     {"label": "PRODUCT", "pattern": [{"LOWER": "a.s.h"}]},
                 ]
                 ruler.add_patterns(patterns)
@@ -149,7 +148,7 @@ class NERExtractor:
                     })
         
         # 3. TRANSPARENT PRONOUN RESOLUTION
-        # Instead of saving "I", we swap it out for "Immortal" right here.
+        # Instead of saving "I", we swap it out for the user's name right here.
         for m in re.finditer(r'\b(i|me|my|you|he|she)\b', clean_text, re.IGNORECASE):
             clean_word = m.group(1).lower()
             resolved = self._resolve_pronoun(clean_word)

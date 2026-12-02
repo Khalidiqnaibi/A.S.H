@@ -449,15 +449,6 @@
     "created_at": 1794674270.6127279,
     "updated_at": 1794674270.6127279
   },
-  "core_immortal_is_trying_to_build_up": {
-    "rule_id": "core_immortal_is_trying_to_build_up",
-    "category": "constraint",
-    "text": "Immortal is trying to build up Ash's concepts and make it better. Remember that.",
-    "priority": 6,
-    "hard": false,
-    "created_at": 1794729249.5380588,
-    "updated_at": 1794729249.5380588
-  },
   "manual_samsung": {
     "rule_id": "manual_samsung",
     "category": "capability",
@@ -484,24 +475,6 @@
     "hard": false,
     "created_at": 1795709590.6221714,
     "updated_at": 1795709590.6221714
-  },
-  "core_remember_that_when_i_tell_you": {
-    "rule_id": "core_remember_that_when_i_tell_you",
-    "category": "standard",
-    "text": "Remember that when I tell you to see how something works, I'm probably talking about watching our YouTube video about it.",
-    "priority": 8,
-    "hard": false,
-    "created_at": 1795852076.8436255,
-    "updated_at": 1795852076.8436255
-  },
-  "core_remember_that_:_when_i_tell": {
-    "rule_id": "core_remember_that_:_when_i_tell",
-    "category": "standard",
-    "text": "Remember that : when I tell you to see how something works, I'm probably talking about watching our YouTube video about it.",
-    "priority": 5,
-    "hard": false,
-    "created_at": 1795852116.3755538,
-    "updated_at": 1795852116.3755538
   },
   "manual_dictation": {
     "rule_id": "manual_dictation",
