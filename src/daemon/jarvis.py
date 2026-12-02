@@ -39,6 +39,25 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _debrief(rt, text: str, now: float) -> str:
+    """Wrap up: what was learned and told today, the quiz, the reviews due, and tomorrow (debrief.py)."""
+    from . import debrief, study
+    st = rt._learn_store()
+    try:
+        due = study.due(st, now)
+    except Exception:
+        due = []
+    try:
+        score = study.score(st)
+    except Exception:
+        score = ""
+    try:
+        claims = rt._claims().all()
+    except Exception:
+        claims = []
+    return debrief.build(now, st.items, claims, due, score)
+
+
 def _what_did(rt, text: str, now: float) -> str:
     return rt.undo.describe(3, now)
 
@@ -286,7 +305,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:
