@@ -109,7 +109,6 @@ def told_about(text: str) -> List[str]:
 _SOUND_ALIKE = [
     (re.compile(r"^\W*(?:ash[,\s]+)?boss\W*$", re.I), "pause"),                       # "Boss." = pause (13:27); the old rule needed "boss the video"
     (re.compile(r"^(\W*(?:ash[,\s]+)?)blay\b", re.I), "play"),                         # "Blay my video." = play my video (13:17)
-    (re.compile(r"^(\W*(?:ash[,\s]+)?)(?:brush|rush)\s+up\b", re.I), "press up"),      # "Brush up." = press up (1 Dec 15:26)
 ]
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
@@ -169,8 +168,14 @@ class Front:
             if rd.act == "praise" and not meta.get("question"):
                 return self._say(ev, "Thanks.", "answer")
             if rd.act == "feeling" and len(text.split()) <= 3:
-                rt.gate.note_user_turn()
-                return True
+                try:
+                    from . import ctlbridge
+                    recent_action = ctlbridge._last(rt, now, 600.0) is not None
+                except Exception:
+                    recent_action = False
+                if not recent_action:                          # right after a control action the control layer answers ('bruh' offers the undo); otherwise quiet
+                    rt.gate.note_user_turn()
+                    return True
         # 1c. words heard by sound that are commands ("Boss." = pause, "Blay my video" = play)
         for rx, word in _SOUND_ALIKE:
             m = rx.match(text)

@@ -46,8 +46,8 @@ def s1_front_units():
     check("'How do you use your mind?' is answered about the mind", (front.self_page("How do you use your mind?", root, 98) or "").startswith("My mind is 98 named concepts"))
     check("'What do you know about your code, Ash?' and the misheard 'core dash' are answered from the files", all((front.self_page(t, root) or "").startswith("I'm written in Python") for t in ("What do you know about your code, Ash?", "What do you know about your core dash?")))
     check("'What do you know about your memory?' is left to the memory desk", front.self_page("What do you know about your memory?", root) is None)
-    sound = {t: [(w + t[m.end():]) if m.groups() else w for rx, w in front._SOUND_ALIKE for m in [rx.match(t)] if m] for t in ("Boss.", "Blay my video.", "Brush up.", "boss man")}
-    check("heard by sound: Boss = pause, Blay my video = play my video, Brush up = press up, 'boss man' is nothing", sound == {"Boss.": ["pause"], "Blay my video.": ["play my video."], "Brush up.": ["press up."], "boss man": []}, str(sound))
+    sound = {t: [(w + t[m.end():]) if m.groups() else w for rx, w in front._SOUND_ALIKE for m in [rx.match(t)] if m] for t in ("Boss.", "Blay my video.", "boss man")}
+    check("heard by sound: Boss = pause, Blay my video = play my video, 'boss man' is nothing (Brush up stays the control layer's)", sound == {"Boss.": ["pause"], "Blay my video.": ["play my video."], "boss man": []}, str(sound))
 
 
 def s2_replay():
