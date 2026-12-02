@@ -10952,10 +10952,12 @@ class AmbientRuntime:
             sp = getattr(self, "speech", None)
             say = explain_mod.mismatch_reply(bool(getattr(sp, "brief", False)), int((getattr(sp, "stats", {}) or {}).get("brief_spoken", 0)))
             pair = getattr(self, "_last_said_pair", None)
+            if pair and re.match(r"^(?:Two things make my voice|Out loud I said|The last thing I said was the same)", pair[0]):
+                pair = None                                   # the last line was this very explanation: nothing to compare
             if pair:
                 if pair[0] != pair[1]:
                     say = f"Out loud I said: “{pair[1][:150]}”. On the screen it says: “{pair[0][:150]}”. " + say
-                else:
+                elif not getattr(sp, "brief", False):
                     say = f"The last thing I said was the same out loud and on the screen: “{pair[0][:150]}”. If you heard something else, it was the voice reading it -- tell me which word and I'll fix how I say it."
             self.response_sink(say, {"addressed": True, "source": "explain", "attention": None, "pathway": "explain"})
             address.conversation.note_ash_spoke(self.clock(), asked=False)
