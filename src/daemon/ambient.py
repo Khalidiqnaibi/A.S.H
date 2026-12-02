@@ -376,6 +376,7 @@ class AmbientConfig:
     arrivals_path: Optional[str] = None
     arrivals_home: str = ""
     scenes_cfg: Optional[Dict[str, Any]] = None
+    scene_triggers: Optional[Dict[str, str]] = None   # event -> scene name ("lecture_start": "work"): a scene begun by something that happened, not only by a phrase; empty by default (JARVIS 20)
     # Research: "look into X" is done in the background and told at a free
     # moment or in the evening briefing (research.py), with the lookup
     # sources set under wondering.lookup. Off on a bare runtime.
@@ -5704,6 +5705,49 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "followup" if say.endswith("close it.")
                                              else "desktop"})())
         return True
+
+    def _scene_event(self, kind: str, now: float) -> str:
+        """Something happened (a lecture began): the scene the person tied to it (cfg.scene_triggers) is switched on, and what really happened is said; '' when no scene is tied to it, scenes are off, or one is already on."""
+        name = (getattr(self.cfg, "scene_triggers", None) or {}).get(kind)
+        sc = self.scenes
+        if not name or sc is None or sc.current is not None:
+            return ""
+        scene = sc.find(name)
+        if scene is None:
+            return ""
+        done = []
+        if scene.quiet_min > 0:
+            self.gate.mute(True)
+            self._quiet_until = now + scene.quiet_min * 60.0
+            self._quiet_epoch = self.gate.mute_epoch
+            done.append(f"quiet for {int(scene.quiet_min)} minutes")
+        if scene.face:
+            self._scene_face(scene.face)
+        opened = []
+        if scene.apps and self.desktop is not None:
+            for a in scene.apps:
+                try:
+                    if self.desktop._open_one(a):
+                        opened.append(a)
+                except Exception:
+                    pass
+        if opened:
+            done.append("opened " + ", ".join(opened))
+        sc.current = scene.name
+        self._scene_started_by = kind
+        return f" {scene.name.capitalize()} mode is on too" + (" -- " + " and ".join(done) if done else "") + ". Say “end {0} mode” to stop it.".format(scene.name)
+
+    def _scene_event_end(self, kind: str) -> str:
+        """The scene a trigger began ends with it ('' when it was not this one that started it)."""
+        sc = self.scenes
+        if sc is None or sc.current is None or getattr(self, "_scene_started_by", None) != kind:
+            return ""
+        name = sc.current
+        sc.current = None
+        self._scene_started_by = None
+        self._quiet_until = None
+        self.gate.mute(False)
+        return f" {name.capitalize()} mode is off again."
 
     def _scene_request(self, ev, now: float) -> bool:
         """"Work mode" / "wind down" / "end work mode": quiet, a face and apps in

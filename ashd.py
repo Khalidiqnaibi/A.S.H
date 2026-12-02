@@ -505,6 +505,7 @@ def main() -> int:
                 arrivals_path=os.path.join(os.getcwd(), "state", "arrivals.json"),
                 arrivals_home=str((cfg.get("arrivals") or {}).get("home", "")) if isinstance(cfg.get("arrivals", {}), dict) else "",
                 scenes_cfg={k: v for k, v in (cfg.get("scenes") or {}).items() if k != "enabled"},
+                scene_triggers=dict(cfg.get("scene_triggers") or {}),
                 watch=bool(cfg.get("watch", {}).get("enabled", True)),
                 watch_cfg=cfg.get("watch", {}),
                 watch_path=os.path.join(os.getcwd(), "state", "watches.json"),

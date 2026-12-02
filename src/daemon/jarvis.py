@@ -49,7 +49,8 @@ def _lecture_start(rt, text: str, now: float) -> str:
     if getattr(rt, "_lecture", None) is not None:
         return f"I'm already taking lecture notes ({rt._lecture.count} lines so far). Say “stop the lecture notes” to finish."
     rt._lecture = lecture.Session(now)
-    return "Taking lecture notes: what the microphone hears that isn't said to me is kept in memory only, nothing leaves this machine, and I stop on my own after three hours. Say “stop the lecture notes” to finish."
+    extra = rt._scene_event("lecture_start", now) if hasattr(rt, "_scene_event") else ""
+    return "Taking lecture notes: what the microphone hears that isn't said to me is kept in memory only, nothing leaves this machine, and I stop on my own after three hours. Say “stop the lecture notes” to finish." + extra
 
 
 def _lecture_stop(rt, text: str, now: float) -> str:
@@ -57,8 +58,9 @@ def _lecture_stop(rt, text: str, now: float) -> str:
     if sess is None:
         return "I wasn't taking lecture notes."
     rt._lecture = None
+    ended = rt._scene_event_end("lecture_start") if hasattr(rt, "_scene_event_end") else ""
     if sess.count == 0:
-        return "I stopped, but I didn't hear anything to note."
+        return "I stopped, but I didn't hear anything to note." + ended
     body = sess.body("Lecture notes")
     rt.notes.keep_note(body[:900])
     it, q = sess.items(), sess.questions()
@@ -69,7 +71,7 @@ def _lecture_stop(rt, text: str, now: float) -> str:
         bits.append("Questions that came up: " + "; ".join(x[:80] for x in q[:3]) + ".")
     if not it and not q:
         bits.append("No action items or questions stood out.")
-    return " ".join(bits)
+    return " ".join(bits) + ended
 
 
 def _week_report(rt, text: str, now: float) -> str:
