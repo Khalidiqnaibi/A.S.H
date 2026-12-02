@@ -987,6 +987,7 @@ class AmbientRuntime:
         # inside one, a second thread (the "fast lane") keeps listening and
         # runs the commands that must not wait -- "privacy mode", "turn off the
         # mic", "stop" -- instead of leaving them queued behind the answer.
+        self._said_log: Deque[str] = deque(maxlen=80)      # the user's lines of this session (memory only): 'what did I tell you about my ARM chips' reads them (2 Dec 13:35: 'You haven't told me anything' five minutes after the line)
         self._recent_user: Deque[str] = deque(maxlen=8)    # what the user said lately
         self._told: Deque[Tuple[float, str]] = deque(maxlen=60)    # what they TOLD ASH this session (statements, not questions): "what did I tell you today?"
         self._observed_at: Dict[str, float] = {}           # observation text -> when last processed
@@ -1255,7 +1256,7 @@ class AmbientRuntime:
     def _user_sentences(self) -> List[str]:
         """What the user has said that ASH still holds: their lines in episodic memory, and core memory. For the question
         "is the answer already in memory?" asked before a question is put to them."""
-        out: List[str] = []
+        out: List[str] = list(getattr(self, "_said_log", ()))
         user = str(getattr(self.brain, "user", "") or "").strip().lower()
         names = {user} | {str(a).strip().lower() for a in (getattr(self.ash, "user_aliases", None) or ())}
         epi = getattr(getattr(self.ash, "episodic_memory", None), "store", None)
@@ -3812,6 +3813,10 @@ class AmbientRuntime:
             return
         if not self.started_at or time.time() - self.started_at < 1200.0 or self.stats.get("responded", 0) < 5:
             return   # a tip is for a settled session (20 minutes up, a few exchanges), never the first free moment: that one belongs to whatever else is waiting
+        pl = getattr(self, "_learn_pending", None)
+        fp = getattr(self, "_forget_pending", None)
+        if (pl and now - pl[1] <= 180.0) or (fp and now - fp[1] <= 60.0) or now - float(getattr(self, "_last_user_at", 0.0) or 0.0) < 90.0 or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) < 60.0:
+            return   # never while a question of ASH's is waiting for its answer or the person is in the middle of talking (2 Dec 13:33: a tip landed between 'is that right?' and 'keep them')
         from . import manualpages as mp
         used = getattr(self, "_used_features", {})
         for h, p in mp.pages().items():
@@ -8668,6 +8673,12 @@ class AmbientRuntime:
                 ev.meta = dict(getattr(ev, "meta", None) or {}, heard_as=str(ev.text))
                 ev.text = once
             self._recent_user.append(str(ev.text))
+            self._last_user_at = now
+            try:
+                if len(str(ev.text).split()) >= 4 and not self.privacy.paused:
+                    self._said_log.append(str(ev.text).strip())
+            except Exception:
+                pass
             try:
                 tt = str(ev.text).strip()
                 if (self._user_source(ev) and len(tt.split()) >= 5 and not tt.endswith("?")
@@ -8793,6 +8804,12 @@ class AmbientRuntime:
                     pass
         except Exception:
             pass
+        try:                                                        # the front of the router: what the Reading lets ASH do before any handler (front.py)
+            from . import front as _front
+            if _front.Front(self).handle(ev, now):
+                return
+        except Exception:
+            logger.exception("Front of the router failed")
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
         if handled:

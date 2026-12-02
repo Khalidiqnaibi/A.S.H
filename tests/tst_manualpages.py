@@ -67,6 +67,17 @@ def main():
     rt.stats["responded"] = max(rt.stats.get("responded", 0), 10)
     rt._tip_step(time.time())
     check("a tip about a feature never used, with the way to stop it", sent and sent[0].startswith("Did you know?") and "no tips" in sent[0], str(sent))
+    saved_at, n_sent = rt._tip_at, len(sent)
+    rt._tip_at = 0.0
+    rt._learn_pending = (["an ARM chip"], time.time())
+    rt._tip_step(time.time() + 5)
+    check("no tip while ASH's own question ('is that right? keep them?') is waiting (2 Dec 13:33)", len(sent) == n_sent, str(sent))
+    rt._learn_pending = None
+    rt._last_user_at = time.time() + 5
+    rt._tip_step(time.time() + 10)
+    check("no tip while the person is mid-conversation", len(sent) == n_sent, str(sent))
+    rt._last_user_at = 0.0
+    rt._tip_at = saved_at
     rt._tip_step(time.time() + 60)
     check("only one a day", len(sent) == 1, str(sent))
     rt.response_sink = orig_sink
