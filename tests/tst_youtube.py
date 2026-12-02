@@ -97,7 +97,29 @@ def y3_runtime():
     check("said to ASH: read, summarised, kept, no model", h.out[-1].startswith("I learned “Lecture 5” from the video's captions") and len(rt.ash.calls) == n, h.out[-1])
 
 
+def y4_screen_ladder():
+    print(chr(10) + "=== Y4. Not a YouTube page: the screen is the next rung ===")
+    import tst_effects as te
+    rt = te.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    rt._front_url = lambda: "https://example.com/verilog-intro"
+    rt._front_title = lambda: "Intro to Verilog - Opera"
+    ctx = rt._pipeline_ctx()
+    page = "Verilog is a hardware description language. A module has inputs and outputs. Assign statements describe combinational logic. Always blocks describe registers and clocked logic. " * 2
+    ctx.read_screen = lambda: page
+    got = ctx.read_video()
+    check("a page that is not a video is read from the screen", got.startswith("Verilog is a hardware description language"), got[:60])
+    out = ctx.learn(got)
+    check("kept as a lesson that says it came from the screen (not the sound), and asks if it is right", "what was on the screen" in out and "Intro to Verilog" in out and out.endswith("Is that right?"), out[:200])
+    check("the lesson is in the store with that source", "what was on the screen" in str(rt._learn_store().items.get("Intro to Verilog", {}).get("source", "")), str(rt._learn_store().items))
+    ctx.read_screen = lambda: "Play"
+    check("a screen with almost no text teaches nothing (the title alone is not a lesson)", ctx.read_video() == "")
+    ctx.read_screen = lambda: ""
+    check("private or blocked window: the reader gives nothing, so nothing is learned", ctx.read_video() == "")
+
+
 if __name__ == "__main__":
+    y4_screen_ladder()
     y1_unit()
     y2_pipe()
     y3_runtime()
