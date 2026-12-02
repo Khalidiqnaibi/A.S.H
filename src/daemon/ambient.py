@@ -1115,6 +1115,11 @@ class AmbientRuntime:
             if clean != text:
                 logger.info("Took something out of a model answer: %r", text[:120])
             text = clean.strip() or "I'm not sure how to help with that."
+            if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
+                try:
+                    text = repair_mod.strip_feelings(text)       # never an emotion sentence for an answer, repair mode or not (repair.py)
+                except Exception:
+                    logger.debug("feelings strip failed", exc_info=True)
             try:
                 if self.repair is not None and meta.get("addressed") and self.repair.active(self.clock()):
                     short = repair_mod.shorten(text)         # a small model ignores "answer in a sentence": the reply is cut to one (repair.py)

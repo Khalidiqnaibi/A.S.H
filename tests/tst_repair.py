@@ -72,7 +72,7 @@ def r2_threshold():
     check("the third crosses it: one apology, mode on", a == repair.APOLOGY and r.active())
     t[0] += 5
     check("and only one", r.hear("you are really frustrating me") is None and r.active())
-    check("the model is told", "frustrated" in r.note() and "I don't know" in r.note())
+    check("the model is told", "one short sentence" in r.note() and "I don't know" in r.note() and "frustrated with you" not in r.note())
     t[0] += 30
     check("a thanks ends it", r.hear("thanks") is None and not r.active() and r.note() == "")
     t[0] += 1000
@@ -112,7 +112,7 @@ def r4_runtime():
     rt.say("You are really frustrating me today Ash", source="console")
     sorry = [o for o in rt.out[n:] if o == repair.APOLOGY]
     check("one apology was said", len(sorry) == 1, str(rt.out[n:]))
-    check("repair mode is on and the brain carries the note", rt.repair.active(rt.clock()) and "frustrated" in str(getattr(rt.brain, "repair_note", "")))
+    check("repair mode is on and the brain carries the note", rt.repair.active(rt.clock()) and "one short sentence" in str(getattr(rt.brain, "repair_note", "")))
     m0 = len(rt.ash.calls) if hasattr(rt, "ash") and hasattr(rt.ash, "calls") else 0
     o0 = len(rt.out)
     rt.say("Ugh.", source="console")
@@ -149,7 +149,33 @@ def r5_prompt():
     check("the slow path adds the repair note to the trace note", 'rn = str(getattr(self, "repair_note", "") or "")' in src and "note = (note + \" \" + rn).strip()" in src)
 
 
+def r6_session_1202():
+    print("\n=== R6. 2 Dec 13:16-13:39: praise is not anger, and no answer is an emotion sentence ===")
+    r = repair.Repair(clock=lambda: 0.0)
+    for t in ["Nice, good shit.", "No, I meant you did well.", "Well done.", "That's great, thank you"]:
+        check(f"praise scores nothing: {t!r}", r.score(t)[0] == 0.0, str(r.score(t)))
+    check("anger still counts", r.score("Bruh.")[0] > 0 and r.score("You are really frustrating me today Ash.")[0] > 0)
+    now = [0.0]
+    rr = repair.Repair(clock=lambda: now[0])
+    for i in range(4):
+        rr.hear("Bruh.", float(i))
+    check("repair mode is on after the signals", rr.active(5.0))
+    rr.hear("Nice, good shit.", 6.0)
+    check("praise with a swearword ends it", not rr.active(7.0))
+    for said in ["I understand you're frustrated, let's try a different approach.", "I understand, let's start fresh.", "I'm sorry you feel that way, let's focus on something more positive.",
+                 "I understand you're feeling frustrated. Let's try a different approach then.", "I understand, let's try this again."]:
+        check(f"never said: {said!r}", repair.strip_feelings(said) == repair.NOTHING, repair.strip_feelings(said))
+    check("a real answer keeps its sentence, the feelings sentence goes", repair.strip_feelings("I understand you're frustrated. The model is mistral.") == "The model is mistral.")
+    check("a plain answer is untouched", repair.strip_feelings("It is ten past two.") == "It is ten past two.")
+    check("the note to the model no longer says the person is frustrated", "frustrated with you" not in repair.NOTE and "never mention feelings" in repair.NOTE)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    import emo
+    check("the mood label handed to the model is never a negative feeling", emo._steady("focused but visibly frustrated") == "steady and focused"
+          and emo._steady("a little short-tempered, trying to stay professional") == "steady and focused" and emo._steady("warm and upbeat") == "warm and upbeat")
+
+
 if __name__ == "__main__":
+    r6_session_1202()
     r1_signals()
     r1b_shorten()
     r2_threshold()
