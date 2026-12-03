@@ -274,6 +274,7 @@ class AmbientConfig:
     routines: bool = False
     routines_cfg: Optional[Dict[str, Any]] = None
     routines_path: Optional[str] = None      # state/routines/routines.json
+    misslog_path: Optional[str] = None       # state/misslog/misslog.json: forecasts against what happened, where ASH misses (misslog.py)
     coact_path: Optional[str] = None         # state/coact/coact.json: what happens together wires together (coactivate.py)
     # Briefings: one short summary at the start of the morning and at a free
     # moment in the evening, and on request ("brief me"). Off on a bare
@@ -626,6 +627,8 @@ class AmbientRuntime:
                                      path=self.cfg.routines_path, wonder=self.wonder,
                                      clock=lambda: self.clock())
         from .coactivate import CoActivation
+        from .misslog import MissLog
+        self.misslog = MissLog(self.cfg.misslog_path, clock=lambda: self.clock())                       # forecast, outcome, score: where ASH is weak; kinds and names only
         self.coact = CoActivation(self.cfg.coact_path, clock=lambda: self.clock())          # E0-E2: things that happen together wire together; only tokens are kept
         # Free moments: what to do with a pause, chosen among several things.
         self.moments: Optional[FreeMoments] = None
@@ -8798,6 +8801,8 @@ class AmbientRuntime:
             if _n.endswith("_request"):
                 _u = self.__dict__.setdefault("_used_features", {})
                 _u[_n] = _u.get(_n, 0) + 1
+            if self._user_source(ev):
+                self.misslog.route(_n[:-8] if _n.endswith("_request") else ("front" if _n == "_say" else _n), self.clock())      # which handler took the line, for the score
         except Exception:
             pass
         if self._capture is not None:            # a step of a task: said once, all together
@@ -8995,6 +9000,13 @@ class AmbientRuntime:
                         if _mc:
                             from . import coactivate
                             self.coact.note(coactivate.say_token(_mc.group(1), _rd.about[0] if _rd.about else ""), now)   # E0: what was asked for is an event too
+                    if self._meant_for_ash(ev) and not self.privacy.paused:
+                        try:                                        # the person's line is the truth about the last answer; then the guesses for this one
+                            from . import ctlmore as _cm
+                            self.misslog.settle(_t0, _rd.act, now, kind=_cm.kind(_t0) or "")
+                            self.misslog.open(_rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])), now)
+                        except Exception:
+                            logger.debug("miss log failed on a line", exc_info=True)
                     if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
                         from . import claims as _cl
                         for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
@@ -9867,6 +9879,11 @@ class AmbientRuntime:
         # it" as an unprompted observation gets a remark about the question
         # rather than an answer to it.
         to_ash = bool(getattr(ev, "addressed", False) or getattr(decision, "likely", False))
+        if to_ash:
+            try:
+                self.misslog.route("model", self.clock())            # the language model took this one (a rule would have answered already)
+            except Exception:
+                pass
         offer = None if to_ash else meta.get("offer")
         react = self._reaction if to_ash else None
         say = None                       # a line that needs no model to say

@@ -1,0 +1,182 @@
+"""
+src/daemon/misslog.py
+
+The forecast-and-miss ledger: ASH guesses before it acts, looks at what really happened, and keeps the score -- so it knows WHERE it is weak instead of being told after the fact.
+
+    open(act, topics, now)                       BEFORE acting: the guesses (what route will take the line: a rule or the model; how the person will take it; whether it will be slow), made from what
+                                                 the past says for the same kind of line (a lookup of past outcomes, no model); returns the open turn
+    route(name, now)                             WHICH handler really took it ("model" when the language model did), and how long it took
+    settle(text, act, now)                       the person's NEXT line is the truth: a correction, the same line again, anger, "undo" -> a clear miss; thanks -> a hit; carrying on -> weak evidence of a hit
+    weak_spots() / report() / forecast_for()     misses added up by kind of line, by topic and by route; the weakest, in words; the cheap forecast the next open() uses
+
+Only kinds, topics, route names and outcomes are kept (never the words said, never screen text); the file is capped and `forget()` empties it. Nothing here acts on anything: it is a record and a score.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+_BAD = ("corrected", "repeated", "angry", "undone")
+_GOOD = ("thanked",)
+_THANKS = re.compile(r"^\W*(?:thanks?|thank\s+you|thx|nice|perfect|great|awesome|good\s+(?:job|one)|cheers)\b", re.I)
+_UNDO = re.compile(r"^\W*(?:undo(?:\s+that)?|take\s+that\s+back|revert(?:\s+that)?|put\s+it\s+back|cancel\s+that)\W*$", re.I)
+_SLOW_S = 8.0
+_MIN_N = 3                                 # fewer past cases than this is no basis for a forecast
+_KEEP = 1500
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", "", (s or "").lower()).strip()
+
+
+def _key(act: str, topics: List[str]) -> str:
+    return (act or "?") + "|" + (topics[0].lower()[:30] if topics else "")
+
+
+def reaction_of(text: str, act: str, prev_text: str = "", gap_s: float = 999.0, kind: str = "") -> str:
+    """How the person took the last answer, from their next line: corrected | repeated | angry | undone | thanked | continued."""
+    t = (text or "").strip()
+    if _UNDO.match(t):
+        return "undone"
+    if act == "correction" or kind in ("correction", "wrong", "why"):
+        return "corrected"
+    if act == "feeling" and re.search(r"dumb|stupid|useless|idiot|bruh|wtf|shut up|annoying|awful|terrible|hate", t, re.I):
+        return "angry"
+    if prev_text and gap_s <= 120.0 and len(_norm(t).split()) >= 2 and _norm(t) == _norm(prev_text):
+        return "repeated"
+    if _THANKS.match(t) or act == "praise":
+        return "thanked"
+    return "continued"
+
+
+class MissLog:
+    def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time):
+        self.path, self.clock = path, clock
+        self.turns: List[Dict[str, Any]] = []          # settled turns, oldest first
+        self.open_turn: Optional[Dict[str, Any]] = None
+        self._prev_text, self._prev_at = "", 0.0
+        self._load()
+
+    # ---- persistence
+    def _load(self) -> None:
+        if not self.path or not os.path.exists(self.path):
+            return
+        try:
+            d = json.load(open(self.path, encoding="utf-8"))
+            self.turns = [t for t in d.get("turns", []) if isinstance(t, dict)][-_KEEP:]
+        except (OSError, ValueError):
+            self.turns = []
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+            tmp = self.path + ".tmp"
+            json.dump({"turns": self.turns[-_KEEP:]}, open(tmp, "w", encoding="utf-8"))
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+
+    def forget(self) -> None:
+        self.turns, self.open_turn = [], None
+        self.save()
+
+    # ---- the guesses
+    def forecast_for(self, act: str, topics: List[str]) -> Dict[str, Any]:
+        """What the past says about this kind of line: the route that usually takes it, how it usually lands, whether it is usually slow. {} when there is too little to go on."""
+        k = _key(act, topics)
+        same = [t for t in self.turns if t.get("key") == k]
+        if len(same) < _MIN_N:
+            same = [t for t in self.turns if t.get("act") == act]            # fall back to the kind of line alone
+        if len(same) < _MIN_N:
+            return {}
+        routes: Dict[str, int] = {}
+        for t in same:
+            routes[t.get("route", "?")] = routes.get(t.get("route", "?"), 0) + 1
+        route, rn = max(routes.items(), key=lambda x: x[1])
+        bad = sum(1 for t in same if t.get("reaction") in _BAD)
+        slow = sum(1 for t in same if t.get("slow"))
+        return {"route": route, "route_p": round(rn / len(same), 2), "reaction": "bad" if bad / len(same) >= 0.4 else "ok", "bad_p": round(bad / len(same), 2),
+                "slow": slow / len(same) >= 0.5, "n": len(same)}
+
+    def open(self, act: str, topics: List[str], now: Optional[float] = None) -> Dict[str, Any]:
+        now = self.clock() if now is None else now
+        self.open_turn = {"act": act or "?", "topics": [x.lower()[:30] for x in topics[:3]], "key": _key(act, topics), "forecast": self.forecast_for(act, topics), "at": now, "route": "", "took_s": 0.0}
+        return self.open_turn
+
+    def route(self, name: str, now: Optional[float] = None) -> None:
+        """The handler that took the line (the first one to say anything counts)."""
+        t = self.open_turn
+        if t is not None and not t["route"] and name:
+            t["route"] = name.strip("_")[:40]
+            t["took_s"] = max(0.0, (self.clock() if now is None else now) - t["at"])
+
+    # ---- the truth
+    def settle(self, text: str, act: str, now: Optional[float] = None, kind: str = "") -> Optional[Dict[str, Any]]:
+        """The next line says how the last answer landed. Scores the open turn and keeps it; returns it (None when nothing was open or nothing had answered)."""
+        now = self.clock() if now is None else now
+        t, self.open_turn = self.open_turn, None
+        prev, prev_at = self._prev_text, self._prev_at
+        self._prev_text, self._prev_at = text or "", now
+        if t is None or not t["route"]:
+            return None
+        r = reaction_of(text, act, prev, now - prev_at, kind)
+        f = t["forecast"]
+        t["reaction"] = r
+        t["slow"] = t["took_s"] > _SLOW_S
+        t["miss"] = {"route": bool(f) and f["route"] != t["route"], "reaction": bool(f) and f["reaction"] == "ok" and r in _BAD, "slow": bool(f) and not f["slow"] and t["slow"]}
+        t["bad"] = r in _BAD
+        self.turns.append({k: t[k] for k in ("act", "topics", "key", "route", "took_s", "reaction", "slow", "miss", "bad", "at", "forecast")})
+        del self.turns[:-_KEEP]
+        self.save()
+        return t
+
+    # ---- where it misses
+    def weak_spots(self, min_n: int = 3) -> List[Dict[str, Any]]:
+        """Kinds of line and routes ranked by how often the answer went badly (a correction, a repeat, anger, an undo), with how often the forecast was wrong."""
+        groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+        for t in self.turns:
+            groups.setdefault(("line", t["key"]), []).append(t)
+            groups.setdefault(("route", t["route"]), []).append(t)
+        out = []
+        for (kind, name), ts in groups.items():
+            if len(ts) < min_n:
+                continue
+            bad = sum(1 for t in ts if t["bad"])
+            surprise = sum(1 for t in ts if any(t["miss"].values()))
+            if bad == 0 and surprise < 2:
+                continue
+            out.append({"kind": kind, "name": name, "n": len(ts), "bad": bad, "bad_rate": round(bad / len(ts), 2), "surprises": surprise, "slow": sum(1 for t in ts if t["slow"]),
+                        "model": sum(1 for t in ts if t["route"] == "model")})
+        return sorted(out, key=lambda x: (-x["bad_rate"] * min(1.0, x["n"] / 8.0), -x["bad"], -x["n"]))
+
+    def describe_spot(self, w: Dict[str, Any]) -> str:
+        if w["kind"] == "route":
+            what = "the language model" if w["name"] == "model" else f"my {w['name']} handler"
+            core = f"{what} took {w['n']} of your lines and {w['bad']} went badly"
+        else:
+            act, _, topic = w["name"].partition("|")
+            what = f"{act}s" + (f" about {topic}" if topic else "")
+            core = f"{what}: {w['n']} times, {w['bad']} went badly"
+            if w["model"] >= max(2, w["n"] // 2):
+                core += f", {w['model']} only the model could take"
+        if w["slow"] >= 2:
+            core += f", {w['slow']} slow"
+        return core
+
+    def report(self, top: int = 3) -> str:
+        if len(self.turns) < 6:
+            return f"I've only scored {len(self.turns)} of my own answers so far, too few to say where I miss. I keep a score after each one: whether you corrected me, repeated yourself, or carried on."
+        spots = self.weak_spots()
+        done = len(self.turns)
+        bad = sum(1 for t in self.turns if t["bad"])
+        head = f"Of my last {done} scored answers, {bad} went badly (you corrected me, repeated yourself, got angry or undid it)."
+        if not spots:
+            return head + " No kind of line stands out yet."
+        top_spots = [w for w in spots if w["bad"] > 0][:top] or spots[:top]
+        return head + " Weakest: " + "; ".join(self.describe_spot(w) for w in top_spots) + "."

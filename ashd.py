@@ -519,6 +519,7 @@ def main() -> int:
                 routines_path=os.path.join(os.getcwd(), "state", "routines", "routines.json"),
 
                 coact_path=os.path.join(os.getcwd(), "state", "coact", "coact.json"),
+                misslog_path=os.path.join(os.getcwd(), "state", "misslog", "misslog.json"),
                 followups=bool(cfg.get("follow_ups", {}).get("enabled", True)),
                 followups_cfg=cfg.get("follow_ups", {}),
                 followups_path=os.path.join(os.getcwd(), "state", "followups", "followups.json"),
