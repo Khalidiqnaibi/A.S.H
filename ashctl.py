@@ -131,6 +131,12 @@ def main() -> int:
         _safe_print(f"Wrote {len(reply.get('history', []))} traces to {out_path}")
         return 0
 
+    if sys.argv[1:2] == ["doctor"]:
+        # What is missing on this machine and the command that fixes each; needs no daemon.
+        from src.daemon import doctor
+        print(doctor.report(doctor.run()))
+        return 0
+
     if sys.argv[1:2] == ["mind"]:
         # Read-only: reads the saved graph and memory files and writes one HTML file. No daemon, no model, no writes to memory.
         import argparse
