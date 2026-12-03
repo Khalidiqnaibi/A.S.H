@@ -37,6 +37,25 @@ def k1_graph():
     empty = codegraph.build(tempfile.mkdtemp())
     check("with no source on the machine it says so and does not guess", "isn't on this machine" in codegraph.describe(empty, "how does the chooser work") and not empty["ok"])
 
+def k3_features():
+    print(chr(10) + "=== K3. Features, flows, mistaken names, taught vs mine (3 Dec) ===")
+    g = codegraph.build()
+    bad = [(f, m) for f, ms in codegraph._FEATURE_MODULES.items() for m in ms if m not in g["modules"]]
+    check("every module a feature names exists in the source", not bad, str(bad))
+    import re as _re
+    gone = sorted({m for f in codegraph.FLOWS.values() for m in _re.findall(r"\b([a-z_]+)\.py", f) if m not in g["modules"]})
+    check("every file a flow names exists in the source", not gone, str(gone))
+    d = codegraph.describe(g, "list me what your learning feature's code does")
+    check("'your learning feature's code' is the learning flow with its modules, not the lessons list", d.startswith("My learning:") and "learnweb" in d and "The code is in" in d, d[:160])
+    d = codegraph.describe(g, "how does your chooser work")
+    check("a module named stays that module (not its feature)", d.startswith("chooser (src/daemon/chooser.py"), d[:80])
+    d = codegraph.describe(g, "so your knowme code and features are useless")
+    check("a name that is no module is said so, with what it may mean", d.startswith("I have no module or file called knowme.") and "selfknow" in d, d)
+    d = codegraph.describe(g, "how do you handle large output in your code", taught={"large output handling": "your folder KB"})
+    check("something you taught me is not my code", "something you taught me (your folder KB)" in d, d)
+    d = codegraph.describe(g, "how does your chooser work", taught={"large output handling": "your folder KB"})
+    check("...and does not hide a real module", d.startswith("chooser ("), d[:60])
+
 
 def k2_runtime():
     print(chr(10) + "=== K2. By meaning, in the runtime (real encoder) ===")
@@ -54,6 +73,12 @@ def k2_runtime():
             m = marks[label]
             ok = (m in r) if isinstance(m, str) else any(x in r for x in m)
             check(f"{said!r} -> {label}, no model", not used and ok, f"model={used} took={took} {r[:150]!r}")
+    for said, mark in [("list me what your learning feature's code does", "My learning:"), ("how do you learn stuff internally using your code", "My learning:"), ("what is your level of knowledge of your code", "My self knowledge:"),
+                       ("so your knowme code and features are useless .. wow", "I have no module or file called knowme")]:
+        took.clear()
+        used, out = rt.say(said)
+        r = out[-1] if out else ""
+        check(f"3 Dec: {said!r} -> the code, no model", not used and mark in r, f"model={used} took={took} {r[:120]!r}")
     for said in ["my code has a bug in it", "how does a hash table work", "what does the chooser at the restaurant recommend", "how good were you this week"]:
         used, out = rt.say(said)
         r = out[-1] if out else ""
@@ -62,6 +87,7 @@ def k2_runtime():
 
 if __name__ == "__main__":
     k1_graph()
+    k3_features()
     k2_runtime()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

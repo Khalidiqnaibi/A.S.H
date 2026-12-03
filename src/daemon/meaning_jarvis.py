@@ -49,7 +49,9 @@ SEEDS: Dict[str, List[str]] = {
     "video_said": ["what did he just say", "what did she just say in the video", "repeat what the speaker said a moment ago", "what was that last part", "say again what they explained there",
                    "what did he say a moment ago", "I missed what the presenter said", "what did he say at 12:30"],
     "code_about": ["how does your chooser module work", "what does the meaning router do in your code", "explain how your code is organised", "tell me about your ambient module in your source",
-                   "what is the memory module in your code base for", "how is your code base structured", "walk me through your own code", "which of your modules uses the encoder"],
+                   "what is the memory module in your code base for", "how is your code base structured", "walk me through your own code", "which of your modules uses the encoder",
+                   "list what your learning feature's code does", "how do you learn stuff internally using your code", "what is your level of knowledge of your own code", "how does your memory work in your code",
+                   "what does the file selfknow.py do", "so your knowme code and features are useless", "your selfknow module is useless", "is the learning code in your source any good", "how is your hearing implemented in the source", "which part of your code handles typed commands"],
     "code_weak": ["what are the weak spots in your code", "what is the worst part of your code base", "which parts of your own code have no tests", "where is your code fragile",
                   "what is wrong with your code base", "what are your shortcomings as a program", "which modules of yours are too big"],
     "code_next": ["what should be improved next in your code", "what are the next steps for your code base", "what would you build next in your own code", "what is left to build in your source",
@@ -62,6 +64,7 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in 
 EFFECT: set = set()
 SIBLINGS: List[set] = [{"habit_patterns", "week_report"}, {"habit_patterns", "what_did"}, {"code_weak", "week_report"}, {"code_weak", "code_next"}, {"code_about", "code_weak"}, {"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
+    "list what you learned today", "what did you learn from the folder", "how do I learn stuff faster", "how do you learn a language", "what is your level of knowledge about cooking", "how does memory work in the human brain",
     "give me an example", "give me an exaple", "give me an examlple", "give me another example of that", "give me a hint", "give me a minute", "give me an example of how it works",
     "I have a habit of biting my nails", "what are the habits of effective people", "what design patterns are used in python", "what do you usually do on weekends", "I usually wake up at six",
     "do I always have to open the file first", "my mother always does that", "what patterns are in the stock market",

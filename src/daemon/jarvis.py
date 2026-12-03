@@ -108,7 +108,13 @@ def _lecture_stop(rt, text: str, now: float) -> str:
 def _code_answer(label):
     def f(rt, text, now):
         from . import codegraph
-        return codegraph.answer(label, text)
+        taught = {}
+        try:
+            st = rt._learn_store()
+            taught = {n: str((v or {}).get("source") or "your lessons") for n, v in st.items.items()}
+        except Exception:
+            taught = {}
+        return codegraph.answer(label, text, taught=taught)
     return f
 
 

@@ -103,6 +103,66 @@ def build(root: Optional[str] = None) -> Dict[str, Any]:
     return g
 
 
+# One line per feature saying how it really goes, in code order. Kept here, beside the graph, and checked against the graph by tests/tst_codegraph.py (every module named must exist).
+FLOWS: Dict[str, str] = {
+    "learning": "a 'learn ...' line is read by learnweb (a topic), learnfolder (a folder or file path) or learnlink (a link, a video's captions); learnweb.learn fetches through net.py (every request is written to state/network.jsonl), gists the text, and keeps it as a lesson in the learned store; the 'Is that right?' question follows and a yes keeps it; later, ambient adds the matching lessons as a note when the model is asked, and 'what did you learn' / quiz (study.py) read them back",
+    "memory": "what you say is kept as an episode by memory_router (entities, episodes, core rules), as a claim by claims.py when it is a belief or a fact about a subject, and as a person or relation by remember.py; 'what do you know/remember about X' goes through memdesk and knowabout, which gather the sources and say where each came from",
+    "routing": "a line is read (comprehend) and then tried against the rules in ambient._rules in order; a line no rule takes is matched against example sentences by meaning (meaning.py, chooser.py, 1-nearest-neighbour on the sentence encoder) and rewritten into the phrase a rule understands; only a line nothing takes goes to the language model (brain.py)",
+    "hearing": "mic.py records and the recogniser writes the words; address.py decides whether they are for ASH; ambient takes the line from there like a typed one",
+    "knowing": "before the model answers a question about a concept ASH holds nothing on, the knowing gate (knowing.py, ambient._knowing_gate) learns it from the web within a small budget and asks again with the concept held",
+    "control": "'press / click / switch / open' lines are read by control.py and ctlmore.py into steps, run through the desktop actuator, and checked afterwards; each reversible act is written to the action ledger (actledger.py) so 'undo that' works",
+    "mind": "concepts grow in src/concepts as clusters of sentences (network.py, Hebbian and decay), are named by mindnames.py, and are read by comprehend.py, topicstack.py and mindbrief.py when a belief or an opinion is asked about",
+    "self knowledge": "selfknow.py answers what ASH is running on from live state; codegraph.py answers about the source: what a module is for, who uses it, what tests it, how a feature flows, the weak spots",
+}
+_FEATURE_WORDS: Dict[str, List[str]] = {
+    "learning": ["learn", "lesson", "study", "taught", "teach"], "memory": ["memory", "memories", "remember", "claim", "episode"], "routing": ["routing", "route", "classif", "which handler"],
+    "hearing": ["hear", "microphone", "voice", "speech", "recogni"], "knowing": ["knowing gate"], "control": ["click", "press", "keyboard", "computer control"], "mind": ["mind", "concept"],
+    "self knowledge": ["knowledge of your code", "self knowledge", "know yourself", "know your own code"],
+}
+_FEATURE_MODULES: Dict[str, List[str]] = {
+    "learning": ["learnweb", "learnfolder", "learnlink", "learned", "lessons", "study", "knowing", "youtube", "net"],
+    "memory": ["memory_router", "remember", "claims", "memdesk", "knowabout", "memory_engine", "entity_manager", "episodic_manager"],
+    "routing": ["ambient", "meaning", "chooser", "comprehend", "arbiter", "coverage", "brain"],
+    "hearing": ["mic", "address", "misheard", "ctlhear"], "knowing": ["knowing"], "control": ["control", "ctlmore", "ctlhear", "ctlbridge", "actledger", "desktop"],
+    "mind": ["mind", "mindnames", "comprehend", "topicstack", "mindbrief", "dialogue", "claims", "network"], "self knowledge": ["selfknow", "codegraph", "selfmodel"],
+}
+
+
+def _feature_of(text: str) -> str:
+    t = (text or "").lower()
+    best, hit = "", 0
+    for f, ws in _FEATURE_WORDS.items():
+        n = sum(1 for w in ws if re.search(r"\b" + re.escape(w), t))
+        if n > hit:
+            best, hit = f, n
+    return best
+
+
+def _modules_of(g: Dict[str, Any], feature: str) -> List[str]:
+    return [n for n in _FEATURE_MODULES.get(feature, []) if n in g["modules"]]
+
+
+def closest(g: Dict[str, Any], name: str) -> List[str]:
+    """The modules a mistaken name may mean: close in spelling, or sharing its first four letters ("knowme" -> knowing, selfknow, knowabout)."""
+    import difflib
+    names = list(g["modules"])
+    low = (name or "").lower()
+    out = difflib.get_close_matches(low, [n.lower() for n in names], n=3, cutoff=0.6)
+    stem = re.sub(r"(?:me|my|you|your)$", "", low)[:4]
+    out += [n for n in names if len(stem) >= 4 and stem in n.lower() and n.lower() not in out]
+    return list(dict.fromkeys(out))[:3]
+
+
+def _named_things(text: str) -> List[str]:
+    """Names said as a code thing: "your knowme code", "the file selfknow.py", "the knowme module/feature"."""
+    out = []
+    t = text or ""
+    out += re.findall(r"\b([A-Za-z_][\w]*)\.py\b", t)
+    out += re.findall(r"\b(?:your|the|this)\s+\"?([A-Za-z_][\w]{3,})\"?\s+(?:code|module|file|feature|features|script)\b", t, re.I)
+    return [o.lower() for o in out if o.lower() not in {"learning", "memory", "voice", "own", "whole", "main", "python", "source", "this", "that", "your"}]
+
+
+
 def _find(g: Dict[str, Any], text: str) -> List[str]:
     """The modules a line is about: a module name said as a word ('the chooser', 'meaning router', 'ambient')."""
     t = re.sub(r"[^a-z0-9_ ]", " ", re.sub(r"code\s*base", "codebase", (text or "").lower()))
@@ -114,11 +174,35 @@ def _find(g: Dict[str, Any], text: str) -> List[str]:
     return sorted(set(out), key=lambda n: -g["modules"][n]["lines"])[:2]
 
 
-def describe(g: Dict[str, Any], text: str) -> str:
+def _stem(w: str) -> str:
+    for suf in ("ing", "ed", "es", "s"):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            w = w[: -len(suf)]
+            break
+    return w[:-1] if len(w) > 4 and w.endswith("e") else w
+
+
+def describe(g: Dict[str, Any], text: str, taught: Optional[Dict[str, str]] = None) -> str:
     if not g.get("ok"):
         return "My source isn't on this machine, so I can't read my own code here."
     found = _find(g, text)
     mods = g["modules"]
+    said = {_stem(w) for w in re.sub(r"[^a-z0-9 ]", " ", (text or "").lower()).split()}
+    for nm, src in (taught or {}).items():                         # something you taught me is not part of my code (3 Dec: "large output handling" was a lesson from the KB, answered as if it were a feature)
+        key = re.sub(r"[^a-z0-9 ]", " ", nm.lower()).strip()
+        if key and len(key.split()) >= 2 and not found and all(_stem(w) in said for w in key.split()):
+            return f"“{nm}” is something you taught me ({src}), not part of my own code. Ask “what do you know about {nm}” and I'll read it back."
+    for nm in _named_things(text):                                  # a name said as a code thing that is not a module: say so, and the nearest one
+        if nm not in mods:
+            cs = closest(g, nm)
+            hint = (" Did you mean " + "; ".join(f"{c} ({mods[c]['doc'][:70] or 'no description'})" for c in cs) + "?") if cs else ""
+            return f"I have no module or file called {nm}.{hint}"
+    feat = _feature_of(text)
+    generic = {w for ws in _FEATURE_WORDS.values() for w in ws} | set(_FEATURE_WORDS)
+    if feat and feat in FLOWS and all(n in generic for n in found):
+        ms = _modules_of(g, feat)
+        names = ", ".join(f"{n} ({mods[n]['lines']:,} lines)" for n in ms[:5])
+        return f"My {feat}: {FLOWS[feat]}." + (f" The code is in {names}." if names else "")
     if not found:
         big = sorted(mods.items(), key=lambda kv: -kv[1]["lines"])[:4]
         return (f"I'm {len(mods)} modules, about {sum(m['lines'] for m in mods.values()):,} lines. The biggest are " + ", ".join(f"{n} ({m['lines']:,} lines)" for n, m in big)
@@ -201,10 +285,10 @@ def next_steps(g: Dict[str, Any]) -> str:
     return " ".join(bits) or "I can't find a recorded plan, so I'd start with whichever handler is reached by wording only."
 
 
-def answer(label: str, text: str, root: Optional[str] = None) -> str:
+def answer(label: str, text: str, root: Optional[str] = None, taught: Optional[Dict[str, str]] = None) -> str:
     g = build(root)
     if label == "code_weak":
         return weak(g)
     if label == "code_next":
         return next_steps(g)
-    return describe(g, text)
+    return describe(g, text, taught)

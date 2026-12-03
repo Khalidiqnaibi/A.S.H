@@ -399,7 +399,8 @@ class Brain:
         timings["conceive"] = (time.perf_counter() - t0) * 1000.0
         if activation is not None:
             trace.concepts = self.concepts.net.explain(activation)
-            self._feel(activation, sentiment)
+            from src.daemon import affect as _affect
+            self._feel(activation, _affect.gate(query, sentiment))
 
         # --- 4. Predict ------------------------------------------------
         t0 = time.perf_counter()
