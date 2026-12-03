@@ -1123,6 +1123,27 @@ class AmbientRuntime:
                     clean = honest.strip_greeting(clean, self._recent_user[-1] if self._recent_user else "")
                 except Exception:
                     logger.debug("greeting strip failed", exc_info=True)
+            if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
+                try:                                                     # every claim traced to what ASH holds (groundcheck.py): about the person, about the machine, against what it holds
+                    from . import groundcheck as _gc
+                    held = [str(c.get("text", "")) for c in list(self._claims().items.values()) if c.get("status") != "dropped"][-60:]
+                    try:
+                        held += [str(v.get("summary", "")) for v in list(self._learn_store().items.values())][-60:]
+                    except Exception:
+                        pass
+                    said_ev = list(self._recent_user)[-40:] + [str(c.get("text", "")) for c in list(self._claims().items.values())][-60:]
+                    try:
+                        said_ev += [str(getattr(n, "said", "")) for n in list(getattr(self.notes, "items", []) or [])][-60:]
+                    except Exception:
+                        pass
+                    _res = _gc.check(clean, _gc.Evidence(said=said_ev, given=str(self._known_text() if callable(self._known_text) else self._known_text or ""), holds=held, memory_has=self._memory_has))
+                    self._last_ground = _res.trace()
+                    if _res.changed:
+                        self.stats["ungrounded"] = self.stats.get("ungrounded", 0) + len(_res.dropped) + len(_res.flagged)
+                        logger.info("Grounding: %s", _res.trace())
+                        clean = _res.text
+                except Exception:
+                    logger.debug("grounding check failed", exc_info=True)
             if clean != text:
                 logger.info("Took something out of a model answer: %r", text[:120])
             text = clean.strip() or "I'm not sure how to help with that."
