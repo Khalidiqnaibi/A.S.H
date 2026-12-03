@@ -1805,6 +1805,17 @@ class AmbientRuntime:
                 logger.exception("Resource governor failed")
         self._unload_when_idle(now)
         self._keep_model_warm(now)
+        ses = getattr(self, "_brain_session", None)
+        if ses is not None and not self.privacy.paused:                  # a pause in a brainstorm: at most one offer of a plan (brainstorm.py)
+            try:
+                offer = ses.tick(now)
+                if offer:
+                    self._plan_pending = (ses.topic or "brainstorm", ses.steps(), now)
+                    from src.senses.base import Modality, SensorEvent
+                    self.submit(SensorEvent(source="flow", modality=Modality.TEXT, text=offer, salience=0.6, urgency=0.3, ts=now, persistable=False,
+                                            meta={"offer": "brainstorm", "offer_strength": 0.6, "say": offer, "topic": "brainstorm"}))
+            except Exception:
+                logger.exception("Brainstorm tick failed")
         asked = getattr(self, "_shutdown_asked", None)
         if asked is not None and not getattr(self, "_shutdown_nudged", False) and 20.0 <= now - asked <= 90.0:
             # "Shut ASH down completely? Say yes" went unanswered for 42 s and then 'ye' went to the model: one reminder at 20 s.

@@ -149,6 +149,55 @@ class Front:
         m = dict(getattr(ev, "meta", None) or {}, **meta)
         self.rt.submit(SensorEvent(source=ev.source, modality=ev.modality, text=text, addressed=True, salience=getattr(ev, "salience", 0.9), urgency=getattr(ev, "urgency", 0.6), meta=m))
 
+    def _brainstorm(self, ev, text: str, now: float, said_to_ash: bool) -> bool:
+        from . import brainstorm as bs
+        rt = self.rt
+        ses = getattr(rt, "_brain_session", None)
+        if ses is None:
+            m = bs.START.match(text)
+            if not m or not said_to_ash:
+                return False
+            topic = (m.groupdict().get("topic") or m.groupdict().get("topic2") or "").strip()
+
+            def against_memory(line: str) -> str:
+                from . import claims
+                try:
+                    for c in list(rt._claims().items.values()):
+                        if c.get("status") != "dropped" and claims.contradicts(str(c.get("text", "")), line):
+                            return f"That goes against something you told me earlier: “{str(c.get('text', ''))[:90]}”."
+                except Exception:
+                    pass
+                return ""
+            rt._brain_session = bs.Session(topic=topic, clock=lambda: rt.clock(), contradict=against_memory)
+            return self._say(ev, "Listening. Think out loud; I'll write it down and only jump in if something contradicts what you said or what I hold, or if you ask me. Say “quiet” to stop my comments, “that's it” to finish.", "followup")
+        if bs.END.match(text) or bs.MAKE_PLAN.match(text):
+            rt._brain_session = None
+            steps = ses.steps()
+            if steps:
+                rt._plan_pending = (ses.topic or "brainstorm", steps, now)
+            try:
+                rt._notes_keep(ses.note_text()) if hasattr(rt, "_notes_keep") else None
+            except Exception:
+                pass
+            return self._say(ev, ses.summary(), "followup")
+        if bs.QUIET.match(text):
+            ses.quiet = True
+            return self._say(ev, "Okay, I'll just write it down.", "followup")
+        if bs.TALK.match(text) and ses.quiet:
+            ses.quiet = False
+            return self._say(ev, "Okay, I'll jump in when I have something.", "followup")
+        rd = getattr(rt, "_last_reading", None)
+        act = getattr(rd, "act", "") if rd is not None and getattr(rd, "text", "") == text else ""
+        if act == "command" and not bs.ASKED.search(text):
+            return False                                            # "open the calculator" is still a command
+        if re.match(r"^\W*ash", text, re.I) and act == "question" and not bs.ASKED.search(text):
+            return False                                            # a question put to ASH by name is answered
+        r = ses.hear(text, act, now)
+        rt.gate.note_user_turn()
+        if r:
+            return self._say(ev, r, "followup")
+        return True
+
     def handle(self, ev, now: float) -> bool:
         rt = self.rt
         meta = getattr(ev, "meta", None) or {}
@@ -156,6 +205,13 @@ class Front:
         if not text or meta.get("fronted") or not rt._user_source(ev) or rt._is_guest(ev) or rt.privacy.paused:
             return False
         said_to_ash = rt._meant_for_ash(ev) or (now - float(getattr(rt, "_last_out_at", 0.0) or 0.0) <= 90.0)      # ASH spoke a moment ago: the line is part of that conversation even when the microphone doubted it
+        # 0. thinking out loud (brainstorm.py): a session started on request listens to everything the person says, answering only for a reason
+        try:
+            if self._brainstorm(ev, text, now, said_to_ash):
+                return True
+        except Exception:
+            import logging
+            logging.getLogger("ash.daemon.front").exception("Brainstorm step failed")
         # 1. a command with a feeling after it is the command ("Ash, shut down, this is awful.")
         cmd = command_tail(text)
         if cmd and (said_to_ash or re.match(r"^\W*ash\b", text, re.I)):
