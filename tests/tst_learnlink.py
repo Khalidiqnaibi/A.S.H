@@ -48,7 +48,7 @@ def main():
     wait(rt)
     st = rt._learn_store()
     check("a video link is read and kept, no model, said with what it holds", not used and "Linux Pipes Explained" in st.items and "pipe operator" in st.items["Linux Pipes Explained"]["summary"]
-          and st.items["Linux Pipes Explained"]["source"] == "the page youtu.be", f"{used} {said} {st.items}")
+          and st.items["Linux Pipes Explained"]["source"] == "the video's description", f"{used} {said} {st.items}")
     used, said = rt.say("no")
     check("a no forgets it", "Linux Pipes Explained" not in st.items, f"{said}")
     used, said = rt.say("learn this page https://en.wikipedia.org/wiki/Pipeline_(Unix)")
@@ -69,6 +69,14 @@ def main():
         time.sleep(0.1)
     time.sleep(0.3)
     check("a page that will not load is said plainly (not 'nothing to learn')", not used and any("couldn't read anything" in x for x in heard), f"{said} {heard}")
+    from src.daemon import learnlink as _ll
+    class _St:
+        items = {}
+        def save(self): pass
+    page = '<html><head><title>There are levels to pointers in C - YouTube</title><meta property="og:description" content="Enjoy the videos and music you love, upload original content, and share it all with friends, family, and the world on YouTube."></head></html>'
+    out = _ll.learn("https://www.youtube.com/shorts/HXmoSwrSmXY", _St(), lambda u, t: (200, page))
+    check("3 Dec: a video page that only carries the site's standard text keeps nothing and says so", out.get("error") == "boilerplate" and "standard text" in _ll.say(out), str(out))
+    check("the standard text is never a description", _ll._boilerplate("Enjoy the videos and music you love") and not _ll._boilerplate("How pipes connect commands"))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

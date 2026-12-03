@@ -26,7 +26,7 @@ _ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:p
                   r"(?:(?P<k>folder|directory|file)\s*)?[:=-]?\s*(?P<spec>[A-Za-z]:[\\/][^\"]*?|\"[^\"]+\"|(?:documents|downloads|desktop|notes|pictures)(?:\s+(?:folder|directory))?|[\w .-]+?\s+(?:folder|directory))\W*$", re.I)
 
 _LEARN_VERB = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:learn|study|read\s+up)\b", re.I)
-_DRIVE_PATH = re.compile(r"([A-Za-z]:[\\/][^\"?*<>|]*?)\W*$")
+_DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]:[\\/](?![/])[^\"?*<>|]*?)\W*$")
 
 
 def parse(text: str) -> Optional[str]:

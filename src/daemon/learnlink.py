@@ -71,6 +71,28 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
     if status != 200 or not page:
         return {"error": "unreachable", "host": host}
     title, desc = read(page)
+    from . import youtube
+    if youtube.is_video(url):
+        # a video: what it SAYS (the captions), else its own description and tags, said as such; never the site's standard text (3 Dec: "Enjoy the videos and music you love..." kept as a lesson)
+        def _fetch(u: str, why: str = "") -> str:
+            st, body = get(u, timeout)
+            if st != 200:
+                raise OSError("status %s" % st)
+            return body
+        try:
+            v = youtube.learnable(url, _fetch)
+        except Exception:
+            v = {"title": "", "text": "", "source": ""}
+        text = "" if (_boilerplate(v.get("text", "")) or not v.get("source")) else v.get("text", "")                  # a title alone says nothing about what the video says
+        if not text:
+            return {"error": "boilerplate", "host": host, "title": v.get("title") or title}
+        name = re.sub(r"\s+", " ", (v.get("title") or title or host))[:60].strip()
+        gist = text[:300]
+        learnweb._save(store, name, gist, "the video's " + v["source"], None)
+        store.save()
+        return {"learned": [name], "title": name, "host": host, "gist": gist, "source": v["source"]}
+    if _boilerplate(desc):
+        desc = ""
     if not title and not desc:
         return {"error": "empty", "host": host}
     name = re.sub(r"\s+", " ", (title or host))[:60].strip()
@@ -80,10 +102,22 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
     return {"learned": [name], "title": title, "host": host, "gist": gist}
 
 
+_BOILER = re.compile(r"enjoy the videos and music you love|upload original content|share it all with friends, family|sign in to confirm|before you continue to youtube|please enable javascript", re.I)
+
+
+def _boilerplate(text: str) -> bool:
+    """The standard text a site puts on every page (YouTube's "Enjoy the videos and music you love...") says nothing about this page."""
+    return bool(_BOILER.search(text or ""))
+
+
 def say(out: Dict[str, Any]) -> str:
     if out.get("error") == "offline":
         return f"I can't reach {out.get('host') or 'that page'} right now (no connection) -- say it again when I'm online."
+    if out.get("error") == "boilerplate":
+        return f"I opened that video but only got {out.get('host') or 'the site'}'s standard text, not what it says (no captions I could reach), so I kept nothing. Play it and say “learn from this video” to read what's on the screen, or paste the captions."
     if out.get("error") in ("unreachable", "empty"):
         return f"I couldn't read anything from {out.get('host') or 'that page'} -- it may need a login, or it didn't load."
     n = out["learned"][0]
+    if out.get("source"):
+        return f"From the video's {out['source']} I kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
     return f"I read the page on {out['host']} and kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
