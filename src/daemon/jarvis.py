@@ -125,6 +125,7 @@ def _habits(rt, text: str, now: float) -> Optional[str]:
     return co.describe()
 
 
+
 def _week_report(rt, text: str, now: float) -> str:
     import time as _time
     from . import digest

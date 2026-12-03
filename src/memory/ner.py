@@ -107,6 +107,7 @@ class NERExtractor:
         except Exception:
             logger.debug("entity ruler names failed", exc_info=True)
 
+
     def _resolve_pronoun(self, token_text: str) -> Optional[str]:
         """Simple state-based coreference resolution."""
         pronouns = {

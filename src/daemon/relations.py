@@ -99,7 +99,7 @@ def answer(kb: Any, user: str, kind: str, who: str = "", aliases=()) -> str:
         return "\n".join(lines)
     q = _norm(who)
     root = q if q in people else next((k for k in people if _norm(people[k].get("name")) == q or q in k.split()), "")
-    if not root and q in (_norm(me), "me", "myself", *(_norm(a) for a in aliases)):
+    if not root and q in (_norm(me), "me", "myself", "khalid", "immortal", *(_norm(a) for a in aliases)):
         first = [k for k, _r in direct]
         second: List[str] = []
         for k in first:
