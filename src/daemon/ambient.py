@@ -1144,6 +1144,8 @@ class AmbientRuntime:
                         clean = _res.text
                 except Exception:
                     logger.debug("grounding check failed", exc_info=True)
+            if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow" and getattr(self, "_ctx", None) is not None:
+                clean = self._ctx.trim(clean)                          # a frustrated or tired person gets two plain sentences (context.py)
             if clean != text:
                 logger.info("Took something out of a model answer: %r", text[:120])
             text = clean.strip() or "I'm not sure how to help with that."
@@ -9049,6 +9051,14 @@ class AmbientRuntime:
                         from . import mindbrief, knowabout
                         _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []
                         self.brain.briefing_note = mindbrief.build(_rd, self._topic_stack, self._tstack.claim(), _parts, _rd.gaps)
+                        try:                                        # the context every answer reads (context.py): the person's mood, ASH's own, the room, the forecast, the needs -- and what follows by rule
+                            from . import answerctx as _ctxm
+                            self._ctx = _ctxm.build(_t0, list(_rd.gaps or []), list(self._recent_user)[-9:-1], self.misslog, self.feelings, now, _rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])))
+                            _cn = self._ctx.note()
+                            if _cn:
+                                self.brain.briefing_note = (str(self.brain.briefing_note or "") + " " + _cn).strip()
+                        except Exception:
+                            logger.debug("context failed on a line", exc_info=True)
                         if not self.brain.briefing_note and _rd.act in self._model_acts(now):       # M6: an act the evidence says mostly goes to the model is always briefed
                             _p2 = knowabout.gather(self, _rd.focus) if _rd.focus else []
                             self.brain.briefing_note = mindbrief.build_plain(_rd, self._topic_stack, _p2, _rd.gaps)
