@@ -4529,7 +4529,7 @@ class AmbientRuntime:
             return say(lg.say_follows())
         return False
 
-    _QUESTIONISH = re.compile(r"^\W*(?:what|who|when|where|why|how|which|open|close|play|set|remind|show|tell|list|search|find|is|are|do|does|can|could|will|would)\b|\?\s*$", re.I)
+    _QUESTIONISH = re.compile(r"^\W*(?:what|who|when|where|why|how|which|open|close|play|set|remind|show|tell|list|search|find|is|are|do|does|can|could|will|would|give|explain|describe|compare|learn|teach|switch|click|press|go|stop|nevermind)\b|\?\s*$", re.I)
 
     def _study_request(self, ev, now: float) -> bool:
         """'Quiz me' -- one fill-in-the-blank from what ASH has learned at a time, judged by the blanked word or by meaning; 'show my glossary' -- every learned term with its one-line meaning (study.py).
@@ -9524,7 +9524,7 @@ class AmbientRuntime:
             return False
         if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
             return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
-        from . import comprehend
+        from . import comprehend, typo
         reading = self._last_reading = comprehend.read(text, addressed=True, stack=getattr(self, "_topic_stack", ()))
         if reading.act in ("hypothesis", "statement", "feeling", "correction", "chatter", "answer"):
             return False   # M1: a belief, a remark or a feeling asks for nothing -- looking up its phrases ("really the idea", "most inefficient way") was the 14:54 mistake
@@ -9535,7 +9535,7 @@ class AmbientRuntime:
                 words = english_words()
             except Exception:
                 words = set()
-            gate = self._knowing = knowing_mod.Gate(self._knows_concept, everyday=lambda w: w.lower() in words, clock=lambda: self.clock())
+            gate = self._knowing = knowing_mod.Gate(self._knows_concept, everyday=lambda w: w.lower() in words or (getattr(getattr(self, "_last_reading", None), "act", "") == "command" and typo.near_word(w, words)), clock=lambda: self.clock())
         kb = getattr(self.wonder, "kb", None)
         people = (lambda c: bool(kb is not None and kb.person_known(c))) if kb is not None else (lambda c: False)
         cs = gate.unknown(text, noun_chunks=self._noun_phrases, private=False, online=net_mod.online(), people=people)

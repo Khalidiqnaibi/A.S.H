@@ -25,11 +25,19 @@ READABLE = {".txt", ".md", ".rst", ".csv", ".log", ".json", ".py", ".docx", ".pd
 _ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:go\s+(?:and\s+)?)?(?:learn|study|read\s+up|get\s+smart)(?:\s+(?:from|on|about|in))?\s*(?:(?:the|my|this|that)\s*)?"
                   r"(?:(?P<k>folder|directory|file)\s*)?[:=-]?\s*(?P<spec>[A-Za-z]:[\\/][^\"]*?|\"[^\"]+\"|(?:documents|downloads|desktop|notes|pictures)(?:\s+(?:folder|directory))?|[\w .-]+?\s+(?:folder|directory))\W*$", re.I)
 
+_LEARN_VERB = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:learn|study|read\s+up)\b", re.I)
+_DRIVE_PATH = re.compile(r"([A-Za-z]:[\\/][^\"?*<>|]*?)\W*$")
+
 
 def parse(text: str) -> Optional[str]:
     """The folder or file asked about, as said ("documents", "C:\\work\\notes"); None for anything else (so "learn from google" is not taken)."""
     m = _ASK.match((text or "").strip())
     if not m:
+        # "learn all of the documents in this path : C:\KB" (3 Dec): any wording that starts with a learn verb and names a drive path is that path
+        if _LEARN_VERB.match((text or "").strip()):
+            pm = _DRIVE_PATH.search((text or "").strip())
+            if pm:
+                return pm.group(1).strip()
         return None
     spec = m.group("spec").strip().strip('"')
     spec = re.sub(r"\s+(?:folder|directory)$", "", spec, flags=re.I).strip()
