@@ -32,12 +32,18 @@ class ActionLedger(UndoStack):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.entries: List[Dict[str, Any]] = []          # every act, undone or not (the last 100)
+        self.on_push: Optional[Callable[[str], None]] = None   # told the kind of every act (what ASH does is an event too: coactivate.py)
 
     def push(self, label: str, fn: Callable[[], None], now: Optional[float] = None, kind: str = "") -> int:
         now = self.clock() if now is None else now
         uid = super().push(label, fn, now)
         self.entries.append({"uid": uid, "at": now, "label": label, "kind": kind or _kind_of(label), "undone": False})
         del self.entries[:-100]
+        if self.on_push is not None:
+            try:
+                self.on_push(self.entries[-1]["kind"])
+            except Exception:
+                pass
         return uid
 
     def record(self, kind: str, label: str, fn: Callable[[], None], now: Optional[float] = None) -> int:

@@ -707,8 +707,8 @@ def s7_runtime():
     free_moment(h)
     n_calls = len(h.ash.calls)
     h.say("be quiet")
-    check("'be quiet' is acknowledged too, and held for much longer",
-          h.out[-1][0] == "Okay, I'll stay out of your way." and len(h.ash.calls) == n_calls
+    check("'be quiet' is quiet (nothing said back, the speech step takes it), and held for much longer",
+          h.out[-1][0] != "Okay, I'll stay out of your way." and len(h.ash.calls) == n_calls
           and h.rt.learner.snoozed("free_moment", h.clock[0] + 1.5 * HOUR))
     h.step(3 * HOUR, 600)
     check("...but not forever", not h.rt.learner.snoozed("free_moment"))

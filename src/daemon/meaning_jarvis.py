@@ -48,12 +48,24 @@ SEEDS: Dict[str, List[str]] = {
                      "stop listening to the lecture and save the notes", "the meeting is done, summarize what you heard"],
     "video_said": ["what did he just say", "what did she just say in the video", "repeat what the speaker said a moment ago", "what was that last part", "say again what they explained there",
                    "what did he say a moment ago", "I missed what the presenter said", "what did he say at 12:30"],
+    "code_about": ["how does your chooser module work", "what does the meaning router do in your code", "explain how your code is organised", "tell me about your ambient module in your source",
+                   "what is the memory module in your code base for", "how is your code base structured", "walk me through your own code", "which of your modules uses the encoder"],
+    "code_weak": ["what are the weak spots in your code", "what is the worst part of your code base", "which parts of your own code have no tests", "where is your code fragile",
+                  "what is wrong with your code base", "what are your shortcomings as a program", "which modules of yours are too big"],
+    "code_next": ["what should be improved next in your code", "what are the next steps for your code base", "what would you build next in your own code", "what is left to build in your source",
+                  "what is still missing from your code", "what is next on your own to-do list as a program"],
+    "habit_patterns": ["what patterns have you noticed in what I do", "what do I usually do together", "what habits have you picked up from watching me", "which things do I always do one after the other",
+                       "what do I tend to do after opening my editor", "tell me the routines you have seen in how I work", "what are my habits on this computer", "which apps do I use together"],
 }
 
 BUILD: Dict[str, Callable[[str], Optional[str]]] = {k: _fixed(v[0]) for k, v in SEEDS.items()}
 EFFECT: set = set()
-SIBLINGS: List[set] = [{"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
+SIBLINGS: List[set] = [{"habit_patterns", "week_report"}, {"habit_patterns", "what_did"}, {"code_weak", "week_report"}, {"code_weak", "code_next"}, {"code_about", "code_weak"}, {"video_said", "what_did"}, {"video_said", "lecture_stop"}, {"lecture_start", "lecture_stop"}, {"lecture_start", "debrief"}, {"week_report", "debrief"}, {"week_report", "what_did"}, {"to_phone", "debrief"}, {"gift_idea", "rec_now"}, {"gift_idea", "birthdays_soon"}, {"decide", "rec_now"}, {"decide", "rec_learn"}, {"ask_other", "rec_why"}, {"debrief", "what_did"}, {"debrief", "rec_learn"}, {"research_goal", "watch_web"}, {"research_goal", "rec_learn"}, {"rec_now", "rec_learn"}, {"rec_why", "rec_less"}, {"rec_now", "what_did"}]
 NONE: List[str] = [
+    "I have a habit of biting my nails", "what are the habits of effective people", "what design patterns are used in python", "what do you usually do on weekends", "I usually wake up at six",
+    "do I always have to open the file first", "my mother always does that", "what patterns are in the stock market",
+    "my code has a bug in it", "review my code please", "what is wrong with this code snippet", "write a function for me in python", "the code base at work is a mess", "how does a hash table work",
+    "what are your weak spots this week", "what does the chooser at the restaurant recommend",
     "what should I cook tonight", "what should I eat for lunch", "what should I wear to the wedding", "what should I buy my mother", "what should I name the puppy", "what should I say to her",
     "what did you just say", "what did you think of the film", "what did he just do to the car", "I did a lot today", "you did great yesterday", "what have you been up to lately",
     "the music at the party was too loud", "my brother recommended a good song yesterday", "I should learn to cook", "why did the bus come late", "that suggestion box is always empty",

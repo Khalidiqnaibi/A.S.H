@@ -60,8 +60,22 @@ def c2_runtime():
     check("'what do you remember about my idea' gives the claim with who holds it", "You believe" in rt.out[-1] or "what you told me" in rt.out[-1], rt.out[-1][:200])
 
 
+def c3_contradiction():
+    print(chr(10) + "=== C3. A line that says the opposite of an older one challenges it ===")
+    from src.daemon.claims import Claims, contradicts
+    check("negation flips it", contradicts("neural networks are inefficient for most things", "neural networks are not inefficient for most things"))
+    check("a different number for the same words", contradicts("my dad is 50 years old", "my dad is 60 years old"))
+    check("the same thing said again, or different things, is not a contradiction", not contradicts("neural networks are efficient", "neural networks are efficient") and not contradicts("my dad is 50 years old", "my sister is 30 years old") and not contradicts("I like tea in the morning", "I do not like coffee at night"))
+    cl = Claims()
+    a = cl.add("neural networks are inefficient for most tasks", topic="neural networks")
+    b = cl.add("neural networks are not inefficient for most tasks", topic="neural networks")
+    check("both are kept, the older is challenged and points at the newer", cl.items[a]["status"] == "challenged" and cl.items[b]["status"] == "open" and cl.items[b]["against"] == [a] and cl.opposed(a)[0]["id"] == b)
+    check("the words say so", "you later said the opposite" in Claims.describe(dict(cl.items[a], id=a)) and "goes against something you said before" in Claims.describe(dict(cl.items[b], id=b)))
+
+
 if __name__ == "__main__":
     c1_unit()
     c2_runtime()
+    c3_contradiction()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

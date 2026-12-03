@@ -39,7 +39,31 @@ def _words(s: str) -> List[str]:
 
 
 def _key(text: str) -> str:
-    return " ".join(_words(text))
+    neg = sum(w in _NEG for w in _norm_words(text)) % 2          # "x is slow" and "x is not slow" are two claims, not one said twice
+    return " ".join(_words(text)) + (" ~not" if neg else "")
+
+
+_NEG = {"not", "never", "no", "cannot", "cant", "dont", "doesnt", "isnt", "arent", "wasnt", "werent", "wont", "didnt", "hasnt", "havent", "without", "nothing", "none"}
+_FILL = {"the", "a", "an", "is", "are", "was", "were", "be", "been", "it", "that", "this", "i", "my", "me", "we", "our", "you", "your", "to", "of", "in", "on", "at", "for", "and", "or", "so", "just", "really", "very", "think", "believe", "guess"}
+
+
+def _norm_words(text: str) -> List[str]:
+    return [w.replace("'", "").replace("’", "") for w in re.findall(r"[a-z0-9']+", (text or "").lower())]
+
+
+def contradicts(a: str, b: str) -> bool:
+    """Two statements about the same things that say opposite: they share most of their content words and one is negated where the other is not ("neural networks are inefficient" / "neural networks are not inefficient"),
+    or they give a different number for the same words ("my dad is 50" / "my dad is 60")."""
+    wa, wb = _norm_words(a), _norm_words(b)
+    ca = {w for w in wa if w not in _NEG and w not in _FILL and not w.isdigit()}
+    cb = {w for w in wb if w not in _NEG and w not in _FILL and not w.isdigit()}
+    if not ca or not cb or len(ca & cb) < 2 or len(ca & cb) / max(1, min(len(ca), len(cb))) < 0.6:
+        return False
+    same_things = ca == cb
+    if (sum(w in _NEG for w in wa) % 2) != (sum(w in _NEG for w in wb) % 2):
+        return True
+    na, nb = {w for w in wa if w.isdigit()}, {w for w in wb if w.isdigit()}
+    return bool(na and nb and na != nb and same_things)
 
 
 class Claims:
@@ -85,8 +109,14 @@ class Claims:
         cid = "c%d" % (len(self.items) + 1)
         while cid in self.items:
             cid += "x"
+        against = [o for o, c in self.items.items() if c.get("status") in ("open", "supported") and contradicts(c.get("text", ""), t)]
         self.items[cid] = {"text": t[:300], "key": k, "topic": (topic or "").strip().lower(), "kind": kind, "strength": round(float(strength), 2), "polarity": int(polarity),
                            "status": "open", "holder": "user", "at": self.clock(), "n": 1}
+        if against:                               # the newer line says the opposite of an older one: both stay, each pointing at the other, and the older one is marked challenged
+            self.items[cid]["against"] = against
+            for o in against:
+                self.items[o]["status"] = "challenged"
+                self.items[o].setdefault("answered_by", []).append(cid)
         self.save()
         return cid
 
@@ -131,4 +161,13 @@ class Claims:
         how = "strongly" if float(c.get("strength", 0)) >= 0.8 else "tentatively" if float(c.get("strength", 0)) < 0.5 else ""
         kind = "You believe" if c.get("kind") == "belief" else "You told me"
         st = "" if c.get("status") == "open" else f" [{c.get('status')}]"
+        if c.get("answered_by"):
+            st += " (you later said the opposite)"
+        elif c.get("against"):
+            st += " (this goes against something you said before)"
         return f"{kind}{' ' + how if how else ''}: “{str(c.get('text', ''))[:160]}”{st}"
+
+    def opposed(self, cid: str) -> List[Dict[str, Any]]:
+        """The claims that say the opposite of this one (newer ones that contradict it, or older ones it contradicts)."""
+        c = self.items.get(cid) or {}
+        return [dict(self.items[o], id=o) for o in list(c.get("against", [])) + list(c.get("answered_by", [])) if o in self.items and self.items[o].get("status") != "dropped"]

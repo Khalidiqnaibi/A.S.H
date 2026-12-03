@@ -274,6 +274,7 @@ class AmbientConfig:
     routines: bool = False
     routines_cfg: Optional[Dict[str, Any]] = None
     routines_path: Optional[str] = None      # state/routines/routines.json
+    coact_path: Optional[str] = None         # state/coact/coact.json: what happens together wires together (coactivate.py)
     # Briefings: one short summary at the start of the morning and at a free
     # moment in the evening, and on request ("brief me"). Off on a bare
     # runtime; the daemon turns it on.
@@ -624,6 +625,8 @@ class AmbientRuntime:
             self.routines = Routines(RoutinesConfig.from_dict(self.cfg.routines_cfg),
                                      path=self.cfg.routines_path, wonder=self.wonder,
                                      clock=lambda: self.clock())
+        from .coactivate import CoActivation
+        self.coact = CoActivation(self.cfg.coact_path, clock=lambda: self.clock())          # E0-E2: things that happen together wire together; only tokens are kept
         # Free moments: what to do with a pause, chosen among several things.
         self.moments: Optional[FreeMoments] = None
         self._moment_inflight: Optional[str] = None
@@ -974,6 +977,7 @@ class AmbientRuntime:
         self._mood_seen: Any = None                          # the brain sentiment reading last folded in
         from .actledger import ActionLedger
         self.undo = ActionLedger(clock=lambda: self.clock())   # "undo that": what was last learned or set up -- and the one action ledger (actledger.py)
+        self.undo.on_push = lambda kind: self.coact.note("act:" + kind)       # what ASH does is an event too
         if getattr(self, "media", None) is not None:
             self.media.on_act = lambda label, fn: self.undo.record("volume", label, fn)
         if getattr(self, "desktop", None) is not None:      # ...and the last app opened or closed by voice
@@ -1856,7 +1860,7 @@ class AmbientRuntime:
             if self.cfg.situation and now - getattr(self, "_jv_at", 0.0) >= 30.0:
                 self._jv_at = now
                 from . import jarvis
-                self._step("anticipation", jarvis.anticipate_step, now, idle_s)
+                self._step("anticipation", jarvis.anticipate_step, self, now, idle_s)
             self._step("toasts", self._toast_step, now)
             self._step("life", self._life_steps, now)
             self._step("skill triggers", self._skill_trigger_step, now)
@@ -3311,7 +3315,7 @@ class AmbientRuntime:
         from . import relations
         rel = relations.parse(text)
         if rel is not None and self.wonder is not None:
-            return say(relations.answer(self.wonder.kb, str(getattr(self.ash, "user", "") or ""), rel[0], rel[1]))
+            return say(relations.answer(self.wonder.kb, str(getattr(self.ash, "user", "") or ""), rel[0], rel[1], aliases=tuple(getattr(self.ash, "user_aliases", ()) or ())))
         last = str(getattr(self, "_last_out", "") or "")
         recent = self._last_out_at is not None and now - self._last_out_at <= 120.0
         if recent and re.match(r"^(?:About|Under a minute|Right now|Today so far|Today:)", last) and working._WHICH_PROJ.match(text):
@@ -3900,6 +3904,9 @@ class AmbientRuntime:
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
             return False
         from . import knowabout
+        _rd = getattr(self, "_last_reading", None)
+        if _rd is not None and _rd.act == "opinion":
+            return False                     # "what do you think about my idea" asks for a view (the model, with what is held as a note), not for my memory of it read back (live run, 2 Dec)
         topic = knowabout.topic_of(str(getattr(ev, "text", "") or ""))
         if not topic:
             return False
@@ -4702,6 +4709,19 @@ class AmbientRuntime:
             return say(f"Added it to {pj.items[k]['name']}.")
         pj.add(k, p["kind"], p["text"])
         return say(f"Added to {pj.items[k]['name']}: {p['text']}.")
+
+    def _coact_observe(self, ev, now: float) -> None:
+        """E0: an app that comes to the front, or a command said to ASH, is one event with a plain token (coactivate.py); nothing while privacy is on, never a title or the words typed."""
+        if self.privacy.paused or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return
+        src = str(getattr(ev, "source", "") or "").lower()
+        src = src[4:] if src.startswith("sim:") else src
+        meta = getattr(ev, "meta", None) or {}
+        if src == "active_window" and not meta.get("blocked"):
+            from .routines import friendly_app
+            app = friendly_app(str(meta.get("process") or ""))
+            if app and app.lower() not in ("ash", "a.s.h", "explorer", "python"):
+                self.coact.note("app:" + app.lower(), now)
 
     def _jarvis_request(self, ev, now: float) -> bool:
         """The JARVIS-direction features (jarvis.py): a yes or no to what one offered, else a line whose MEANING is one of theirs (meaning_jarvis.py)."""
@@ -8879,6 +8899,10 @@ class AmbientRuntime:
                 self.activity.observe(ev, now)
             except Exception:
                 logger.exception("Activity memory failed on an event")
+        try:
+            self._coact_observe(ev, now)
+        except Exception:
+            logger.debug("co-activation failed on an event", exc_info=True)
         if self.routines is not None:
             try:
                 self.routines.observe(ev, now)
@@ -8947,6 +8971,11 @@ class AmbientRuntime:
                     if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                     self._topic_stack = self._tstack.topics()
+                    if _rd.act == "command" and self._meant_for_ash(ev) and not self.privacy.paused:
+                        _mc = re.match(comprehend._LEAD + r"(?:please\s+)?(\w+)", _rd.text, re.I)
+                        if _mc:
+                            from . import coactivate
+                            self.coact.note(coactivate.say_token(_mc.group(1), _rd.about[0] if _rd.about else ""), now)   # E0: what was asked for is an event too
                     if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
                         from . import claims as _cl
                         for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
@@ -9584,6 +9613,9 @@ class AmbientRuntime:
         in "what time is it" is still a fast answer, not a model call."""
         if not self._loose_ok(ev):
             return False
+        _rd = getattr(self, "_last_reading", None)
+        if _rd is not None and _rd.act in ("opinion", "hypothesis") and _rd.text == str(getattr(ev, "text", "") or "").strip():
+            return False                     # a view asked for, or a belief stated, is never a command to be repaired into one: it was read back as a memory lookup (live run, 2 Dec)
         cm = self._commands
         text = str(ev.text)
         try:

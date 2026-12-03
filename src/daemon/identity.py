@@ -31,6 +31,10 @@ class NameMixin:
         if b is not None:
             b.user = name
             b.user_aliases = set(self.user_aliases)
+        try:
+            self.memory.ner.set_user_names([name, *self.user_aliases])
+        except Exception:
+            pass
         return name
 
 
