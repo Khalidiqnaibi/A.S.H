@@ -93,6 +93,22 @@ def main():
     out = _ll.learn("https://www.youtube.com/watch?v=abcdefghijk", _St2(), lambda u, t: (200, pg if "watch" in u else xml))
     sy = _ll.say(out)
     check("V0: a video with timed captions is kept section by section, and says what it read and did not look at", len(saved) >= 2 and any("@2:00" in k for k in saved) and "did not look at the screen" in sy and "Is that right?" in sy, f"{list(saved)} {sy[:200]}")
+    from src.daemon import videofetch as _vf, videojob as _vj
+    _saved = (_vf.available, _vf.read_video)
+    _vf.available = lambda: {"download": True, "transcribe": True, "frames": True}
+    _seen = {}
+
+    def _fake_read(u, cues, ocr, ok, title="", have=None, say=None):
+        _seen["ocr"] = ocr
+        return _vj.run([(1.0, "Welcome to this talk about pipes in the shell."), (50.0, "As you can see the command is cat file."), (130.0, "The important thing is pipes pass text.")], 200, grab=lambda t: t, ocr=ocr, title=title)
+    _vf.read_video = _fake_read
+    saved2 = {}
+
+    class _St3(_St2):
+        items = saved2
+    out = _ll.learn("https://www.youtube.com/watch?v=abcdefghijk", _St3(), lambda u, t: (200, pg if "watch" in u else xml), ocr=lambda f: "slide text number %d on the screen" % int(f))
+    _vf.available, _vf.read_video = _saved
+    check("V1: with the tools and a screen reader the whole video job runs (frames read), not only the captions", _seen.get("ocr") is not None and "looked at" in out.get("video", "") and any("slide text" in v["summary"] for v in saved2.values()), str(out.get("video")))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

@@ -4281,7 +4281,15 @@ class AmbientRuntime:
             getter = getattr(self, "_link_get", None) or learnweb._get
 
             def work_link():
-                return learnlink.learn(url, st, getter)
+                def _ocr(img):
+                    from src.senses.screenread import ScreenReader
+                    rd = self.__dict__.get("_video_reader") or self.__dict__.setdefault("_video_reader", ScreenReader())
+                    return rd.read_text(img) or ""
+
+                def _ok():
+                    g = self.governor
+                    return not (g is not None and g.squeezed) and float(self._memory_percent()) < 88.0
+                return learnlink.learn(url, st, getter, ocr=_ocr, resource_ok=_ok)
 
             def done_link(out):
                 if out.get("learned"):

@@ -120,7 +120,7 @@ _FEATURE_WORDS: Dict[str, List[str]] = {
     "self knowledge": ["knowledge of your code", "self knowledge", "know yourself", "know your own code"],
 }
 _FEATURE_MODULES: Dict[str, List[str]] = {
-    "learning": ["learnweb", "learnfolder", "learnlink", "learned", "lessons", "study", "knowing", "youtube", "videojob", "net"],
+    "learning": ["learnweb", "learnfolder", "learnlink", "learned", "lessons", "study", "knowing", "youtube", "videojob", "videofetch", "net"],
     "memory": ["memory_router", "remember", "claims", "memdesk", "knowabout", "memory_engine", "entity_manager", "episodic_manager"],
     "routing": ["ambient", "meaning", "chooser", "comprehend", "arbiter", "coverage", "brain"],
     "hearing": ["mic", "address", "misheard", "ctlhear"], "knowing": ["knowing"], "control": ["control", "ctlmore", "ctlhear", "ctlbridge", "actledger", "desktop"],

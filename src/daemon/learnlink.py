@@ -59,7 +59,7 @@ def read(page: str) -> Tuple[str, str]:
     return title, " ".join(desc.split())
 
 
-def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0) -> Dict[str, Any]:
+def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None) -> Dict[str, Any]:
     from . import learnweb
     host = (urlparse(url).netloc or "").lower().removeprefix("www.")
     try:
@@ -83,19 +83,31 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
             cues = youtube.timed(url, _fetch)
         except Exception:
             cues = []
-        if len(cues) >= 5:
-            from . import videojob
+        from . import videofetch, videojob
+        have = videofetch.available()
+        deep = ocr is not None and (have["download"] and (have["frames"] or have["transcribe"]))
+        if len(cues) >= 5 or deep:
             tt = re.sub(r"\s+", " ", title or host)[:50].strip()
-            job = videojob.run(cues, max(t for t, _ in cues) + 5, title=tt)
+            try:
+                if deep:                                                       # the video itself: frames read, a transcript made when there are no captions (videofetch.py)
+                    job = videofetch.read_video(url, cues, ocr, resource_ok, title=tt, have=have, say=say_now)
+                else:
+                    job = videojob.run(cues, max(t for t, _ in cues) + 5, title=tt)
+                    job["missing"] = videofetch.missing_line(have)
+            except Exception:
+                job = videojob.run(cues, max([t for t, _ in cues] + [0]) + 5, title=tt) if cues else {"sections": []}
+                job.setdefault("missing", "")
             names: List[str] = []
 
             def _keep(name, body, src):
                 learnweb._save(store, name, body, src, None)
                 names.append(name)
-            videojob.keep(job, _keep)
+            if job.get("sections"):
+                videojob.keep(job, _keep)
             if names:
                 store.save()
-                return {"learned": names, "title": tt, "host": host, "gist": names and job["sections"][0]["points"][0] if job["sections"][0]["points"] else "", "source": "captions", "video": videojob.coverage(job), "sections": len(names)}
+                return {"learned": names, "title": tt, "host": host, "gist": job["sections"][0]["points"][0] if job["sections"][0]["points"] else "", "source": job.get("source", "captions"),
+                        "video": videojob.coverage(job), "sections": len(names), "missing": job.get("missing", "")}
         try:
             v = youtube.learnable(url, _fetch)
         except Exception:
@@ -127,16 +139,21 @@ def _boilerplate(text: str) -> bool:
     return bool(_BOILER.search(text or ""))
 
 
+def _missing() -> str:
+    from . import videofetch
+    return videofetch.missing_line()
+
+
 def say(out: Dict[str, Any]) -> str:
     if out.get("error") == "offline":
         return f"I can't reach {out.get('host') or 'that page'} right now (no connection) -- say it again when I'm online."
     if out.get("error") == "boilerplate":
-        return f"I opened that video but only got {out.get('host') or 'the site'}'s standard text, not what it says (no captions I could reach), so I kept nothing. Play it and say “learn from this video” to read what's on the screen, or paste the captions."
+        return f"I opened that video but only got {out.get('host') or 'the site'}'s standard text, not what it says (no captions I could reach), so I kept nothing. Play it and say “learn from this video” to read what's on the screen, or paste the captions. " + _missing()
     if out.get("error") in ("unreachable", "empty"):
         return f"I couldn't read anything from {out.get('host') or 'that page'} -- it may need a login, or it didn't load."
     n = out["learned"][0]
     if out.get("video"):
-        return f"{out['video']} I kept it as {out['sections']} lessons, one per section (“{n}” ...). Is that right? Say no and I'll drop them all."
+        return f"{out['video']} I kept it as {out['sections']} lessons, one per section (“{n}” ...). " + (out.get("missing", "") + " " if out.get("missing") else "") + "Is that right? Say no and I'll drop them all."
     if out.get("source"):
         return f"From the video's {out['source']} I kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
     return f"I read the page on {out['host']} and kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
