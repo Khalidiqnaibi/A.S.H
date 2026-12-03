@@ -325,6 +325,11 @@ class Brain:
             try:   # the episode this input becomes remembers which concepts it lit (the five strongest)
                 top = [cid for cid, _a in act.top(5)]
                 self.memory.router.active_concepts = top
+                try:
+                    from src.concepts import hubs as _hubs
+                    self.last_evoked = _hubs.evoke(self.concepts.net, act, 3)
+                except Exception:
+                    self.last_evoked = []
                 # What the conversation is about: the concepts of the last few turns, fading -- working memory, held as concepts.
                 # Recall follows it too, so a follow-up ("and his number?") finds what the earlier turns were about.
                 wm = {c: w * 0.55 for c, w in getattr(self, "_topic", {}).items() if w * 0.55 > 0.1}
@@ -720,6 +725,9 @@ class Brain:
         if bn:                                   # what the mind holds about the subject, and what it does not (daemon/briefing.py): for this one line
             note = (note + " " + bn).strip()
             self.briefing_note = ""
+        ev = [e[1] for e in (getattr(self, "last_evoked", None) or [])]
+        if ev:                                   # what this line evoked, with hubs and rule sentences left out (concepts/hubs.py)
+            note = (note + " [This line brings to mind: " + ", ".join(ev) + ".]").strip()
         rn = str(getattr(self, "repair_note", "") or "")
         if rn:                                   # the person is frustrated (daemon/repair.py): short, no guessing, no questions back
             note = (note + " " + rn).strip()

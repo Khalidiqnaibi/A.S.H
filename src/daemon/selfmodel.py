@@ -282,6 +282,13 @@ def say(kind: str, rt) -> str:
             grown = cs
         if not grown:
             return f"I hold {len(cs)} concepts, all built in for my tools and rules -- none have grown yet from what we've talked about. They grow as the same ideas keep coming up."
+        try:
+            from src.concepts import hubs
+            said = hubs.describe_concepts(net)
+            if not said.startswith('Nothing'):
+                return f"I hold {len(cs)} concepts: {len(cs) - len(grown)} built in for my tools and rules, {len(grown)} grown. " + said + " The Mind page draws the whole graph."
+        except Exception:
+            pass
         total, cs = len(cs), grown
         cs.sort(key=lambda c: -int(getattr(c, "activations", 0)))
         top = []
