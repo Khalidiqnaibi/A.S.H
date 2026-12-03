@@ -105,7 +105,7 @@ def build(root: Optional[str] = None) -> Dict[str, Any]:
 
 # One line per feature saying how it really goes, in code order. Kept here, beside the graph, and checked against the graph by tests/tst_codegraph.py (every module named must exist).
 FLOWS: Dict[str, str] = {
-    "learning": "a 'learn ...' line is read by learnweb (a topic), learnfolder (a folder or file path) or learnlink (a link, a video's captions); learnweb.learn fetches through net.py (every request is written to state/network.jsonl), gists the text, and keeps it as a lesson in the learned store; the 'Is that right?' question follows and a yes keeps it; later, ambient adds the matching lessons as a note when the model is asked, and 'what did you learn' / quiz (study.py) read them back",
+    "learning": "a 'learn ...' line is read by learnweb (a topic), learnfolder (a folder or file path) or learnlink (a link; a video with captions is read in full by videojob: sections with their times, points picked by rule, coverage said); learnweb.learn fetches through net.py (every request is written to state/network.jsonl), gists the text, and keeps it as a lesson in the learned store; the 'Is that right?' question follows and a yes keeps it; later, ambient adds the matching lessons as a note when the model is asked, and 'what did you learn' / quiz (study.py) read them back",
     "memory": "what you say is kept as an episode by memory_router (entities, episodes, core rules), as a claim by claims.py when it is a belief or a fact about a subject, and as a person or relation by remember.py; 'what do you know/remember about X' goes through memdesk and knowabout, which gather the sources and say where each came from",
     "routing": "a line is read (comprehend) and then tried against the rules in ambient._rules in order; a line no rule takes is matched against example sentences by meaning (meaning.py, chooser.py, 1-nearest-neighbour on the sentence encoder) and rewritten into the phrase a rule understands; only a line nothing takes goes to the language model (brain.py)",
     "hearing": "mic.py records and the recogniser writes the words; address.py decides whether they are for ASH; ambient takes the line from there like a typed one",
@@ -120,7 +120,7 @@ _FEATURE_WORDS: Dict[str, List[str]] = {
     "self knowledge": ["knowledge of your code", "self knowledge", "know yourself", "know your own code"],
 }
 _FEATURE_MODULES: Dict[str, List[str]] = {
-    "learning": ["learnweb", "learnfolder", "learnlink", "learned", "lessons", "study", "knowing", "youtube", "net"],
+    "learning": ["learnweb", "learnfolder", "learnlink", "learned", "lessons", "study", "knowing", "youtube", "videojob", "net"],
     "memory": ["memory_router", "remember", "claims", "memdesk", "knowabout", "memory_engine", "entity_manager", "episodic_manager"],
     "routing": ["ambient", "meaning", "chooser", "comprehend", "arbiter", "coverage", "brain"],
     "hearing": ["mic", "address", "misheard", "ctlhear"], "knowing": ["knowing"], "control": ["control", "ctlmore", "ctlhear", "ctlbridge", "actledger", "desktop"],

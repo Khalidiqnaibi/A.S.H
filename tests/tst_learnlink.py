@@ -77,6 +77,22 @@ def main():
     out = _ll.learn("https://www.youtube.com/shorts/HXmoSwrSmXY", _St(), lambda u, t: (200, page))
     check("3 Dec: a video page that only carries the site's standard text keeps nothing and says so", out.get("error") == "boilerplate" and "standard text" in _ll.say(out), str(out))
     check("the standard text is never a description", _ll._boilerplate("Enjoy the videos and music you love") and not _ll._boilerplate("How pipes connect commands"))
+    track = "https://www.youtube.com/api/timedtext?v=x&lang=en"
+    pg = '<html><title>Pipes - YouTube</title><script>{"captionTracks":[{"baseUrl":"' + track + '","languageCode":"en"}],"audioTracks":[]}</script></html>'
+    xml = "<transcript>" + "".join('<text start="%d" dur="5">%s</text>' % (t, w) for t, w in [(1, "Welcome to this talk about pipes in the shell."), (60, "The important thing is that pipes pass text between two programs."), (140, "Step 2 is to redirect the output to a file called out.txt."), (200, "Remember that grep filters lines by a pattern."), (260, "Thanks for watching everyone and see you soon.")]) + "</transcript>"
+    saved = {}
+
+    class _St2:
+        items = saved
+        last_saved = {}
+        queue = []
+        clock = staticmethod(time.time)
+
+        def save(self):
+            pass
+    out = _ll.learn("https://www.youtube.com/watch?v=abcdefghijk", _St2(), lambda u, t: (200, pg if "watch" in u else xml))
+    sy = _ll.say(out)
+    check("V0: a video with timed captions is kept section by section, and says what it read and did not look at", len(saved) >= 2 and any("@2:00" in k for k in saved) and "did not look at the screen" in sy and "Is that right?" in sy, f"{list(saved)} {sy[:200]}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

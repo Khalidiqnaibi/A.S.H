@@ -16,7 +16,7 @@ from __future__ import annotations
 import html as _html
 import json
 import re
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 from urllib.parse import urlparse
 
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+", re.I)
@@ -79,6 +79,23 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
             if st != 200:
                 raise OSError("status %s" % st)
             return body
+        try:                                                                  # the captions with their times: the whole video, section by section (videojob.py)
+            cues = youtube.timed(url, _fetch)
+        except Exception:
+            cues = []
+        if len(cues) >= 5:
+            from . import videojob
+            tt = re.sub(r"\s+", " ", title or host)[:50].strip()
+            job = videojob.run(cues, max(t for t, _ in cues) + 5, title=tt)
+            names: List[str] = []
+
+            def _keep(name, body, src):
+                learnweb._save(store, name, body, src, None)
+                names.append(name)
+            videojob.keep(job, _keep)
+            if names:
+                store.save()
+                return {"learned": names, "title": tt, "host": host, "gist": names and job["sections"][0]["points"][0] if job["sections"][0]["points"] else "", "source": "captions", "video": videojob.coverage(job), "sections": len(names)}
         try:
             v = youtube.learnable(url, _fetch)
         except Exception:
@@ -118,6 +135,8 @@ def say(out: Dict[str, Any]) -> str:
     if out.get("error") in ("unreachable", "empty"):
         return f"I couldn't read anything from {out.get('host') or 'that page'} -- it may need a login, or it didn't load."
     n = out["learned"][0]
+    if out.get("video"):
+        return f"{out['video']} I kept it as {out['sections']} lessons, one per section (“{n}” ...). Is that right? Say no and I'll drop them all."
     if out.get("source"):
         return f"From the video's {out['source']} I kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
     return f"I read the page on {out['host']} and kept “{n}”: {out['gist'][:160].rstrip('. ')}. Is that right?"
