@@ -1860,7 +1860,7 @@ class AmbientRuntime:
             if self.cfg.situation and now - getattr(self, "_jv_at", 0.0) >= 30.0:
                 self._jv_at = now
                 from . import jarvis
-                self._step("anticipation", jarvis.anticipate_step, now, idle_s)
+                self._step("anticipation", jarvis.anticipate_step, self, now, idle_s)
             self._step("toasts", self._toast_step, now)
             self._step("life", self._life_steps, now)
             self._step("skill triggers", self._skill_trigger_step, now)
