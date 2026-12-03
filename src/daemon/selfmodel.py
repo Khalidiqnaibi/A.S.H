@@ -23,6 +23,7 @@ _A = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|but|now|please)[,\s]+
 _Z = r"(?:[,\s]+(?:ash|please|now|right\s+now))*\s*[?.!]*\s*$"
 
 _RULES = [
+    ("running", r"(?:what|which)\s+(?:version|commit|build|code|release)\s+(?:are\s+you|of\s+(?:the\s+)?(?:code|you))\s*(?:running|on|using)?|(?:what|which)\s+(?:version|commit)\s+is\s+(?:this|running|live)|are\s+you\s+(?:up\s+to\s+date|running\s+the\s+(?:latest|new|old)\s+(?:code|version))|(?:what|which)\s+(?:code|commit)\s+(?:is|are)\s+(?:running|live|loaded)"),
     ("model", r"(?:what|which)\s+(?:(?:language\s+)?model|llm|brain|ai)\s+(?:are\s+you|do\s+you)\s+(?:using|running|use|on|have)"
               r"|what\s+(?:are\s+you|is\s+your)\s+(?:running\s+on|powered\s+by|built\s+on)(?:\s+model)?"
               r"|what(?:'s|\s+is)\s+(?:your|the)\s+(?:language\s+)?model|which\s+model\s+(?:is\s+this|answers)"
@@ -181,6 +182,29 @@ def _gpu() -> Dict[str, Any]:
     return out
 
 
+def running_line(started_at: Optional[float]) -> str:
+    """Which code this process is running, and whether the checkout on disk has moved on since it started (the live copy was on 2 Dec's commit on 3 Dec and nothing said so)."""
+    import os
+    import subprocess
+    import time
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        r = subprocess.run(["git", "-C", root, "log", "-1", "--format=%h|%cd|%s", "--date=format:%d %b %H:%M"], capture_output=True, text=True, timeout=5)
+        sha, when, subj = (r.stdout.strip().split("|", 2) + ["", "", ""])[:3]
+    except Exception:
+        sha = when = subj = ""
+    if not sha:
+        return "I can't read my own version from here (no git checkout next to me)."
+    s = f"I'm on commit {sha} ({when}): {subj[:90]}."
+    try:
+        newest = max(os.path.getmtime(os.path.join(root, "src", "daemon", f)) for f in ("ambient.py", "codegraph.py", "meaning.py") if os.path.exists(os.path.join(root, "src", "daemon", f)))
+        if started_at and newest > float(started_at) + 5:
+            s += f" The code on disk changed {int((time.time() - newest) // 60)} minutes ago, after I started, so what I'm running is older than what is here: restart me to load it."
+    except Exception:
+        pass
+    return s
+
+
 def _git_subjects(n: int = 4) -> List[str]:
     key = ("git", n)
     if key in _CACHE and time.time() - _CACHE[key][0] < 600:
@@ -284,6 +308,8 @@ def say(kind: str, rt) -> str:
         if f.get("rss_gb"):
             s += f" I'm using about {f['rss_gb']} GB of that."
         return s
+    if kind == "running":
+        return running_line(getattr(rt, "started_at", None))
     if kind == "whatsnew":
         subs = _git_subjects(4)
         if not subs:

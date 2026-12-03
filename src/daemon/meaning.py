@@ -229,7 +229,7 @@ def _diff_terms(t):
 # label -> examples. Written for MEANING, in different words each, not as the regexes' phrasings; "none" holds ordinary sentences that must not be read as any of them.
 SEEDS: Dict[str, List[str]] = {
     "memory": ["what's using my memory", "why is my ram so full", "which program is eating all my memory", "what's hogging the memory", "is my memory almost full"],
-    "slow": ["why is my computer slow", "my laptop feels sluggish", "what's making my pc lag", "everything is running slowly right now"],
+    "slow": ["diagnose my pc", "run a diagnosis on my computer", "diagnosis", "what is wrong with my pc right now", "check why my machine is struggling", "why is my computer slow", "my laptop feels sluggish", "what's making my pc lag", "everything is running slowly right now"],
     "volume": ["volume to 30", "set the volume to forty percent", "make the sound level fifty", "put the volume at twenty", "turn the sound down to 10 percent"],
     "internet": ["is the internet down", "my wifi isn't working", "why can't I get online", "am I connected to the network", "the connection seems dead"],
     "awake": ["keep my pc awake for 2 hours", "don't let the laptop sleep for a couple of hours", "stop the computer from going to sleep for the next hour", "I need it to stay on while I'm away"],
@@ -298,6 +298,7 @@ SEEDS: Dict[str, List[str]] = {
     "music_down": ["turn the music down", "make it quieter", "lower the volume a little", "it's too loud, bring it down"],
 }
 NONE: List[str] = [
+    "diagnose my rash", "can you diagnose a cough", "the doctor gave me a diagnosis", "what is the diagnosis for the flu", "diagnose the bug in my parser",
     "what's the capital of France", "tell me about the roman empire", "how do transformers work in machine learning", "I think the game was great last night",
     "my brother is coming over tomorrow", "can you explain recursion to me", "that movie was too long", "I'm tired today", "who won the match yesterday",
     "what is a black hole", "the weather in my city is nice", "how do I learn python quickly", "write me a poem about the sea", "I like jazz music a lot",
