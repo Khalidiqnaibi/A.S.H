@@ -86,6 +86,31 @@ def main():
     ex.log.clear()
     used, out = rt.say("keep pressing down until you see settings")
     check("never forever: stops after 15 and says so", len([x for x in ex.log if x[0] == "keys"]) == 15 and "can't see" in out[-1], f"{len(ex.log)} {out[-1:]}")
+    print(chr(10) + "=== M5b. A request with a condition, as a sequence (3 Dec: switch to terminal, click up arrow untill the start of the command is iwr, click enter) ===")
+    from src.daemon import ctlbridge
+    rt._ctl_sleep = lambda s: None
+    switched = []
+    _orig_act = ctlbridge._act
+    ctlbridge._act = lambda r, t: (switched.append(t) or "Switched to terminal.")
+    for said in ["switch to terminal , click up arrow untill the start of the command is iwr , click enter", "switch to terminal then click up arrow untill you see iwr then click enter"]:
+        ex.appears_after = 4
+        ex.log.clear()
+        switched.clear()
+        used, out = rt.say(said)
+        keys = [x[1] for x in ex.log if x[0] == "keys"]
+        check(f"{said[:50]!r}: switches, presses up until iwr is there, THEN enter, no model", not used and switched == ["switch to terminal"] and keys == [("up",)] * 4 + [("enter",)] and out[-1].startswith("Done:"), f"{used} {switched} {keys} {out[-1:]}")
+    ex.appears_after = 99
+    ex.log.clear()
+    used, out = rt.say("switch to terminal , click up arrow untill the start of the command is iwr , click enter")
+    keys = [x[1] for x in ex.log if x[0] == "keys"]
+    check("when it never appears: 15 presses, enter is NOT pressed, and it says where it stopped", keys == [("up",)] * 15 and ("enter",) not in keys and "did not go on" in out[-1], f"{keys[-2:]} {out[-1:]}")
+    ctlbridge._act = lambda r, t: ""
+    ex.appears_after = 1
+    ex.log.clear()
+    used, out = rt.say("switch to terminal , click up arrow untill the start of the command is iwr , click enter")
+    check("when the switch fails nothing is pressed", not [x for x in ex.log if x[0] == "keys"] and "couldn't switch" in out[-1], str(out[-1:]))
+    ctlbridge._act = _orig_act
+    check("a plain press enter and ordinary sentences are not sequences", ctlmore.sequence_parse("press enter") is None and ctlmore.sequence_parse("open spotify and play a song") is None and ctlmore.sequence_parse("I clicked up until it hurt, then I stopped") is None)
     print("\n=== M6. Read me that list / what's on the screen (27) ===")
     used, out = rt.say("read me what's on the screen")
     check("reads the screen's lines numbered", not used and "1, Subscribe" in out[-1], f"{used} {out[-1:]}")

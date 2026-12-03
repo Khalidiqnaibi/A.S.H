@@ -153,6 +153,44 @@ def repeat_parse(text: str) -> Optional[Tuple[str, str]]:
     return (k, x) if x and len(x.split()) <= 5 else None
 
 
+_KEYS = r"(?P<k>up|down|left|right|tab|page\s+down|page\s+up|space|enter|return|escape|esc|arrow\s+(?:up|down|left|right))"
+_SEQ_SPLIT = re.compile(r"\s*(?:,|;|\.\s|\bthen\b|\band\s+then\b|\bafter\s+that\b)\s*(?:and\s+|then\s+)?", re.I)
+_SEQ_FOCUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:switch|go|jump|alt[\s-]?tab)\s+(?:over\s+)?to\s+(?:the\s+)?(?P<app>[\w .+#-]{2,30}?)\W*$", re.I)
+_SEQ_REPEAT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:keep\s+(?:on\s+)?)?(?:pressing|hitting|tapping|clicking|press|hit|tap|click)\s+(?:the\s+)?" + _KEYS + r"(?:\s+(?:arrow|key|button))?\s+(?:until+|till+)\s+(?:you\s+(?:see|find|get\s+to|reach)\s+|"
+                         r"(?:the\s+)?(?:start|beginning|first\s+word)\s+of\s+(?:the\s+)?(?:command|line|text)\s+(?:is|says|reads|starts\s+with)\s+|(?:it|the\s+(?:command|line|text))\s+(?:says|shows|reads|is|starts\s+with)\s+)?(?:the\s+)?(?P<x>[^\s,;][^,;]*?)\W*$", re.I)
+_SEQ_PRESS = re.compile(r"^\W*(?:(?:and|then)\s+)*(?:please\s+)?(?:press|hit|tap|click)\s+(?:the\s+)?" + _KEYS + r"(?:\s+(?:arrow|key|button))?\W*$", re.I)
+
+
+def _key(k: str) -> str:
+    k = re.sub(r"^arrow\s+", "", k.lower().strip()).replace(" ", "")
+    return {"return": "enter", "esc": "escape"}.get(k, k)
+
+
+def sequence_parse(text: str) -> Optional[list]:
+    """A request with a condition, as steps: "switch to terminal, click up arrow until the start of the command is iwr, click enter" ->
+    [("focus", "terminal"), ("until", "up", "iwr"), ("press", "enter")]. None unless one step presses a key UNTIL something is seen (a plain "press enter" is the control layer's)."""
+    parts = [x.strip() for x in _SEQ_SPLIT.split(text or "") if x and x.strip()]
+    steps: list = []
+    for part in parts:
+        m = _SEQ_REPEAT.match(part)
+        if m:
+            x = m.group("x").strip(" .,'\"")
+            if not x or len(x.split()) > 5:
+                return None
+            steps.append(("until", _key(m.group("k")), x))
+            continue
+        m = _SEQ_PRESS.match(part)
+        if m:
+            steps.append(("press", _key(m.group("k"))))
+            continue
+        m = _SEQ_FOCUS.match(part)
+        if m:
+            steps.append(("focus", m.group("app").strip()))
+            continue
+        return None
+    return steps if any(st[0] == "until" for st in steps) else None
+
+
 FACE_WORDS = ["happy", "sad", "angry", "surprised", "sleepy", "confused", "curious", "excited", "annoyed", "smile", "wink", "thinking", "love"]
 _FACE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:make|do|pull|give\s+me|show\s+me|put\s+on|show)\s+(?:me\s+)?(?:an?\s+|your\s+)?(?P<w>[a-z]+)\s+(?:face|look|expression)\W*$", re.I)
 

@@ -53,6 +53,9 @@ def handle(rt, ev, now: float) -> bool:
     if _NUMBER_WORDS.search(heard):
         rt._num_ctx = now
     # -- what the meaning router (or a line that says it plainly) hands over --------------------------------------------------------------
+    sq = ctlmore.sequence_parse(text)
+    if sq is not None and not loose:
+        return _sequence(rt, ev, now, sq)
     rp = ctlmore.repeat_parse(text)
     if rp is not None:
         return _repeat(rt, ev, now, *rp)
@@ -135,6 +138,79 @@ def _frustrated(rt, ev, now: float, text: str) -> bool:
     rt._quiet_epoch = rt.gate.mute_epoch
     rt.stats["frustration_repair"] = rt.stats.get("frustration_repair", 0) + 1
     return _say(rt, ev, say, "moment")
+
+
+def _guard(rt, now: float) -> str:
+    """Why keys must not be pressed right now ('' when they may)."""
+    c = getattr(rt, "control", None)
+    if c is None or not c.cfg.enabled:
+        return "I'm not allowed to control the keyboard here."
+    if rt.privacy.paused:
+        return "I'm paused for privacy, so I'm not touching the keyboard."
+    try:
+        title = rt._front_title()
+        aw = getattr(rt.periphery, "sensors", {}).get("active_window")
+        if aw is not None and title and aw.is_blocked(title):
+            return "That window is on the privacy blocklist, so I won't press keys in it."
+    except Exception:
+        pass
+    if not c._rate_ok(now):
+        return "That's a lot of key presses in a minute -- I've stopped for a moment."
+    return ""
+
+
+def _act(rt, text: str) -> str:
+    """One ordinary command ("switch to terminal") through the same rules as when it is said alone, its reply kept instead of spoken."""
+    from src.senses.base import Modality, SensorEvent
+    sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
+    rt._capture = []
+    try:
+        for name in ("_media_request", "_control_request", "_desktop_request"):
+            if getattr(rt, name)(sub, rt.clock()):
+                break
+        return " ".join(x for x in (rt._capture or []) if x)
+    finally:
+        rt._capture = None
+
+
+def _sequence(rt, ev, now: float, steps) -> bool:
+    """A request with a condition, step by step: switch, press until the text is on the screen (at most MAX_PRESSES), press. It stops where a step fails and says where; a step that
+    waits for something never lets the later steps run blind (the 'enter' after 'until you see iwr' is only pressed once iwr is there)."""
+    why = _guard(rt, now)
+    if why:
+        return _say(rt, ev, why)
+    ex = rt.control.ex
+    sleep = getattr(rt, "_ctl_sleep", time.sleep)
+    did = []
+    for i, st in enumerate(steps, 1):
+        if st[0] == "focus":
+            said = _act(rt, "switch to " + st[1])
+            if re.search(r"couldn't|can't|cannot|no window|not (?:open|running|found)|don't see", said, re.I) or not said:
+                return _say(rt, ev, f"I couldn't switch to {st[1]}" + (f" ({said[:80]})" if said else "") + f", so I stopped before step {i}.")
+            did.append(f"switched to {st[1]}")
+            sleep(0.6)
+        elif st[0] == "until":
+            key, what = st[1], st[2]
+            found, n = False, 0
+            for n in range(MAX_PRESSES + 1):
+                if ex.find_text(what) is not None:
+                    found = True
+                    break
+                if n == MAX_PRESSES:
+                    break
+                if not ex.keys((key,)):
+                    return _say(rt, ev, "I couldn't reach the keyboard, so I stopped" + (" after " + ", ".join(did) if did else "") + ".")
+                sleep(0.25)
+            if not found:
+                return _say(rt, ev, f"I pressed {key} {MAX_PRESSES} times and still can't see {what} on the screen, so I did not go on to the next step" + (f" ({', '.join(did)} first)" if did else "") + ".", "followup")
+            did.append(f"pressed {key} {n} time{'s' if n != 1 else ''} until {what} was there")
+        else:
+            if not ex.keys((st[1],)):
+                return _say(rt, ev, "I couldn't reach the keyboard, so I stopped" + (" after " + ", ".join(did) if did else "") + ".")
+            did.append(f"pressed {st[1]}")
+    c = rt.control
+    c.last = {"kind": "keys", "keys": tuple(st[1] for st in steps if st[0] != "focus"), "at": now, "title": rt._front_title(), "text": str(getattr(ev, "text", "")), "heard": str(getattr(ev, "text", "")), "read_as": None}
+    return _say(rt, ev, "Done: " + ", then ".join(did) + ".")
 
 
 def _repeat(rt, ev, now: float, key: str, what: str) -> bool:
