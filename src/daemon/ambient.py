@@ -629,6 +629,10 @@ class AmbientRuntime:
         from .coactivate import CoActivation
         from .misslog import MissLog
         self.misslog = MissLog(self.cfg.misslog_path, clock=lambda: self.clock())                       # forecast, outcome, score: where ASH is weak; kinds and names only
+        self.missdrive = None                                                                           # repeated misses become one question and a regression case (missdrive.py); only where the ledger is kept on disk
+        if self.cfg.misslog_path:
+            from .missdrive import Drive
+            self.missdrive = Drive(self.misslog, self.wonder, getattr(self.wonder, "kb", None), os.path.join(os.path.dirname(self.cfg.misslog_path), "drive.json"))
         self.coact = CoActivation(self.cfg.coact_path, clock=lambda: self.clock())          # E0-E2: things that happen together wire together; only tokens are kept
         # Free moments: what to do with a pause, chosen among several things.
         self.moments: Optional[FreeMoments] = None
@@ -9084,6 +9088,11 @@ class AmbientRuntime:
                             from . import ctlmore as _cm
                             self.misslog.settle(_t0, _rd.act, now, kind=_cm.kind(_t0) or "")
                             self.misslog.open(_rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])), now)
+                            if self.missdrive is not None:
+                                self.missdrive.maybe_ask(now)
+                                if len(self.misslog.turns) % 10 == 0:
+                                    from . import missdrive as _md
+                                    _md.write_cases(self.misslog, os.path.join(os.path.dirname(self.cfg.misslog_path), "cases.json"))
                         except Exception:
                             logger.debug("miss log failed on a line", exc_info=True)
                     try:                                            # the frame: what the line asks ASH to do and what that needs, against what is available now (frame.py)

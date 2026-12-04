@@ -137,6 +137,17 @@ def _misses(rt, text: str, now: float) -> Optional[str]:
     return ml.report() if ml is not None else None
 
 
+def _needs(rt, text: str, now: float) -> Optional[str]:
+    """'What should you get better at': from the miss ledger (missdrive.py), with what it will do about it."""
+    ml = getattr(rt, "misslog", None)
+    if ml is None:
+        return None
+    from . import missdrive
+    kb = getattr(getattr(rt, "wonder", None), "kb", None)
+    known = (lambda t: bool(kb.term_known(t) or kb.person_known(t))) if kb is not None else None
+    return missdrive.describe_needs(ml, known)
+
+
 def _week_report(rt, text: str, now: float) -> str:
     import time as _time
     from . import digest
@@ -529,7 +540,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"habit_patterns": _habits, "miss_report": _misses, "code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"habit_patterns": _habits, "miss_report": _misses, "needs_report": _needs, "code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:

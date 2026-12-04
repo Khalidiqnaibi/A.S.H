@@ -7,6 +7,7 @@ web lookup, which got a canned or empty answer. Nothing acts on the machine; not
 
     PYTHONIOENCODING=utf-8 python tests/replay_day.py state/journal/2026-12-03.jsonl
     PYTHONIOENCODING=utf-8 python tests/replay_day.py <journal> --from 10:20 --to 12:45 --quiet     (the report only)
+    PYTHONIOENCODING=utf-8 python tests/replay_day.py --cases state/misslog/cases.json               (regression cases from repeated misses: synthetic lines, kinds and topics only)
 
 The language model's own words are not judged here: tests/live_ash.py and tests/live_mind.py run the real model. This finds, in seconds, the lines no rule understood.
 """
@@ -43,14 +44,21 @@ def lines_of(path, t_from=None, t_to=None):
 
 
 def main(argv):
-    if not argv or argv[0].startswith("-"):
+    if not argv or (argv[0].startswith("-") and argv[0] != "--cases"):
         print(__doc__)
         return 2
-    path = argv[0]
-    t_from = argv[argv.index("--from") + 1] if "--from" in argv else None
-    t_to = argv[argv.index("--to") + 1] if "--to" in argv else None
+    if argv[0] == "--cases":                                     # regression cases made from repeated misses (missdrive.py): kinds and topics, never the person's words
+        if len(argv) < 2:
+            print(__doc__)
+            return 2
+        lines = [("case", c["line"]) for c in json.load(open(argv[1], encoding="utf-8")).get("cases", []) if c.get("line")]
+        path, t_from, t_to = argv[1], None, None
+    else:
+        path = argv[0]
+        t_from = argv[argv.index("--from") + 1] if "--from" in argv else None
+        t_to = argv[argv.index("--to") + 1] if "--to" in argv else None
+        lines = lines_of(path, t_from, t_to)
     quiet = "--quiet" in argv
-    lines = lines_of(path, t_from, t_to)
     import tst_realclassifier as trc
     rt, took = trc.rig_with_encoder()
     lookups = []
@@ -76,9 +84,12 @@ def main(argv):
     canned = [r for r in real if CANNED.search(r["reply"])]
     empty = [r for r in real if not r["reply"] and not r["model"]]
     crashed = [r for r in rows if r["crash"]]
+    leaky = [r for r in real if re.search(r"Traceback|\bNone\b|<built-in|0x[0-9a-f]{6,}|\{'", r["reply"])]          # an internal value spoken aloud
+    wordy = [r for r in real if len(r["reply"]) > 700]
+    repeats = [b for a, b in zip(real, real[1:]) if a["reply"] and a["reply"] == b["reply"] and a["text"].lower() != b["text"].lower() and len(a["reply"]) > 25]
     print("\n=== report ===")
     print(f"{len(real)} lines; a rule answered {len(real) - len(by_model)} ({100 * (len(real) - len(by_model)) // max(1, len(real))}%); the model got {len(by_model)}")
-    for title, group in (("CRASHED", crashed), ("started a web lookup", by_web), ("canned / helpless answer", canned), ("no answer at all", empty), ("went to the model (no rule understood)", by_model)):
+    for title, group in (("CRASHED", crashed), ("started a web lookup", by_web), ("canned / helpless answer", canned), ("no answer at all", empty), ("an internal value in the words", leaky), ("a reply over 700 characters", wordy), ("the same reply to two different lines", repeats), ("went to the model (no rule understood)", by_model)):
         if group:
             print(f"\n{title} ({len(group)}):")
             for r in group[:25]:
@@ -87,7 +98,7 @@ def main(argv):
         print(chr(10) + "where I would have missed (the ledger, from this replay): " + rt.misslog.report())
     except Exception:
         pass
-    return 1 if crashed else 0
+    return 1 if (crashed or leaky) else 0
 
 
 if __name__ == "__main__":
