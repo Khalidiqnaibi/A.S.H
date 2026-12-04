@@ -500,7 +500,9 @@ def l7_screen_and_friends():
     import src.ui.hooks as hooks
     text = open(hooks.__file__, encoding="utf-8").read()
     check("the console window is not opened over a game or an unprompted remark", "game.active" in text and "can_talk" in text)
-    check("a cancelled answer is not shown on the console either", "_cancelled" in text)
+    import src.daemon.ambient as _amb
+    rs = open(_amb.__file__, encoding="utf-8").read().split("def response_sink", 1)[1][:1500]
+    check("a cancelled answer is not shown on the console either (response_sink drops it before the window hook, which now wraps _sink)", "_cancelled" in rs and "orig_sink = runtime._sink" in text)
 
     asrc = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ashd.py"), encoding="utf-8").read()
     check("start-up caps the numeric libraries' threads and runs below normal priority",
