@@ -84,8 +84,7 @@ def main(argv):
             for r in group[:25]:
                 print(f"  {r['t']}  {r['text'][:100]!r}" + (f"  -> {r['reply'][:70]!r}" if title != "went to the model (no rule understood)" else ""))
     try:
-        print("
-where I would have missed (the ledger, from this replay): " + rt.misslog.report())
+        print(chr(10) + "where I would have missed (the ledger, from this replay): " + rt.misslog.report())
     except Exception:
         pass
     return 1 if crashed else 0

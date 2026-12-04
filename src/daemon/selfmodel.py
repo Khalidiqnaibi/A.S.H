@@ -50,7 +50,7 @@ _RULES = [
                  r"|what(?:'s|\s+is|\s+was)?\s+(?:the\s+|your\s+)?(?:latest|newest|last|most\s+recent)\s+update(?:\s+(?:for|on|to)\s+(?:you|ash|yourself))?"),
     ("self", r"what\s+do\s+you\s+know\s+about\s+yourself|describe\s+yourself|what\s+do\s+you\s+know\s+about\s+(?:you|ash)"
              r"|what\s+(?:all\s+)?do\s+you\s+know\s+(?:of|about)\s+(?:yourself|your\s+own\s+(?:self|system))"),   # ("who are you" / "tell me about yourself": honest.py)
-    ("concepttree", r"(?:show|list|give)\s+me\s+(?:all\s+)?(?:of\s+)?(?:your|the)\s+concepts?(?:\s+(?:tree|graph|map|list|network))?(?:\s+for\s+(?:you|yourself|ash))?|(?:what|which)\s+concepts?\s+do\s+you\s+(?:have|know)|list\s+(?:your|the)\s+concepts?|show\s+(?:me\s+)?(?:your|the)\s+concept\s+(?:tree|graph|map|list|network)"),
+    ("concepttree", r"(?:show|list|give)\s+me\s+(?:all\s+)?(?:of\s+)?(?:your|the)\s+concepts?(?:\s+(?:tree|graph|map|list|network))?(?:\s+for\s+(?:you|yourself|ash))?|(?:what|which)\s+concepts?\s+do\s+you\s+(?:have|know|understand|hold|grasp)|list\s+(?:your|the)\s+concepts?|show\s+(?:me\s+)?(?:your|the)\s+concept\s+(?:tree|graph|map|list|network)"),
     # 29 Nov 12:50: a bare "what do you know" went to the model at 95% memory and nothing came back for two minutes.
     ("knowledge", r"what(?:'s|\s+is)?\s+(?:all\s+)?(?:do|things\s+do|else\s+do)\s+you\s+know(?:\s+(?:so\s+far|now|already|at\s+the\s+moment|right\s+now))?"),
     ("size", r"how\s+(?:much|many\s+things)\s+do\s+you\s+(?:remember|know)|how\s+big\s+is\s+your\s+memory|how\s+much\s+(?:is\s+)?(?:in\s+)?your\s+memory"

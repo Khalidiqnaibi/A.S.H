@@ -33,6 +33,9 @@ CAPS: List[Capability] = [
     _c("teach", "teach learn learning study train concept concepts skill skills", "new thing things google web internet read",
        "Yes. Say “from Google, learn how to <something>” and I break it into concepts, check your own notes and history first, read what the web says about each, and keep every concept as a skill. "
        "Say “learn from my documents folder” (or a path) and I read the files in it and keep what each says. Or just tell me (“remember ...”). “What did you learn?” lists what I kept. Offline, I queue the lookup and do it when the internet is back."),
+    _c("video", "transcribe transcript transcribing transcripts transcripe captions subtitles video videos youtube", "learn read understand watch content contents",
+       "Yes. Give me a video link (“learn from this” and the address) and I read its captions, or transcribe it myself when it has none, look at the screen at the moments the speaker points at something, "
+       "and keep one lesson per section. It can take a while; I say so first. The deep version needs yt-dlp installed on this machine; without it I read the captions only and say what I could not do."),
     _c("watch", "watch watching demonstrate demonstration observe imitate copy", "show shows learn teach skill me do how",
        "Yes -- say “watch me”, open the programs and pages you use for the job, then say “that's how you <name>”. I keep the programs and addresses that opened as a skill (never keystrokes, never window titles) and "
        "read it back before I run it the first times. You can also write one: “to search google for X means: go to google.com, type X, press enter”."),
@@ -54,7 +57,7 @@ CAPS: List[Capability] = [
 _ACTION = {"apps", "music", "files", "reminders"}          # things ASH does on an order: with an object or a "please" the line is for the command rules
 _BY_NAME: Dict[str, Capability] = {c.name: c for c in CAPS}
 
-_RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find|found)|(?:what|which)\s+(?:\w+\s+)?(?:do|did|have)\s+(?:you|your|u)\s+(?:know|have|hold|keep)\b|(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+\w{3,8}\s+(?:about|on|of)|show\s+me\s+(?:your|the)\s+\w+\s+(?:tree|graph|map|list)", re.I)
+_RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(?:learn(?:ed|t)?|know|find|found)|(?:what|which)\s+(?:\w+\s+)?(?:do|did|have)\s+(?:you|your|u)\s+(?:know|have|hold|keep|understand)\b|(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+\w{3,8}\s+(?:about|on|of)|show\s+me\s+(?:your|the)\s+\w+\s+(?:tree|graph|map|list)", re.I)
 _WORDS = re.compile(r"[a-z']+")
 _ME = re.compile(r"\b(?:you|your|yours|ash|yourself|u)\b", re.I)
 _ASKING = re.compile(r"\b(?:can|could|will|would|do|does|did|how|what|which|able|possible|should|is\s+it|are\s+you|ways?)\b", re.I)

@@ -3971,6 +3971,18 @@ class AmbientRuntime:
         ack = self.jobs.start("checking myself", lambda: selftest.run(root, runner), selftest.say, ack="Checking myself with fakes -- nothing real is touched. About two minutes.")
         return say(ack) if ack else True
 
+    _INSULT = re.compile(r"^\W*(?:(?:you(?:'re|\s+are)?|u|ur)\s+)?(?:a\s+|an\s+|so\s+|such\s+a\s+)*(?:dumb\w*|stupid|idiot\w*|useless|trash|garbage|moron\w*|dipshit|bitch|retard\w*|worthless|pathetic|annoying|shit|crap)(?:\s+(?:bot|ai|thing|assistant|computer))?\W*$", re.I)
+
+    def _insult_request(self, ev, now: float) -> bool:
+        """A line that is only an insult ("dumbass") got no answer at all on 3 Dec. It is feedback that the last answer was wrong: take it plainly, no grovelling, no defence, and ask for what was missed."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._INSULT.match(str(getattr(ev, "text", "") or "").strip()):
+            return False
+        self.stats["insult_taken"] = self.stats.get("insult_taken", 0) + 1
+        self._wonder_say(ev, type("R", (), {"say": "Fair -- that last one missed. Tell me what you actually wanted and I'll do that.", "outcome": "desktop"})())
+        return True
+
     def _capability_request(self, ev, now: float) -> bool:
         """'Can you learn new things?', 'how do I teach you a concept?', 'can you chain commands?' -- a question about what ASH can do, answered from capabilities.py, never the model's guess."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
@@ -9305,6 +9317,8 @@ class AmbientRuntime:
         if self._selftest_request(ev, now):
             return True
         if self._know_about_request(ev, now):
+            return True
+        if self._insult_request(ev, now):
             return True
         if self._capability_request(ev, now):
             return True

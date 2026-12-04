@@ -190,7 +190,7 @@ class Front:
         act = getattr(rd, "act", "") if rd is not None and getattr(rd, "text", "") == text else ""
         if act == "command" and not bs.ASKED.search(text):
             return False                                            # "open the calculator" is still a command
-        if re.match(r"^\W*ash", text, re.I) and act == "question" and not bs.ASKED.search(text):
+        if re.match(r"^\W*ash\b", text, re.I) and act == "question" and not bs.ASKED.search(text):
             return False                                            # a question put to ASH by name is answered
         r = ses.hear(text, act, now)
         rt.gate.note_user_turn()
@@ -230,9 +230,11 @@ class Front:
                     recent_action = ctlbridge._last(rt, now, 600.0) is not None
                 except Exception:
                     recent_action = False
-                if not recent_action:                          # right after a control action the control layer answers ('bruh' offers the undo); otherwise quiet
+                if not recent_action:                          # right after a control action the control layer answers ('bruh' offers the undo); otherwise one plain line (3 Dec: silence read as being ignored)
                     rt.gate.note_user_turn()
-                    return True
+                    if not re.search(r"\b(?:dumb\w*|stupid|idiot\w*|useless|moron\w*|trash|garbage)\b", text, re.I):
+                        return True                          # a backchannel sound ('bruh', 'ugh') stays quiet
+                    return self._say(ev, "Fair -- that last one missed. Tell me what you actually wanted and I'll do that.", "answer")
         # 1c. words heard by sound that are commands ("Boss." = pause, "Blay my video" = play)
         for rx, word in _SOUND_ALIKE:
             m = rx.match(text)
