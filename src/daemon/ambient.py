@@ -8872,6 +8872,11 @@ class AmbientRuntime:
             # as part of the same conversation.
             address.conversation.note_user_turn(now)
 
+        try:                                          # every input is typed first (percept.py): what kind of thing arrived, whether it is meant for ASH, what it expects back
+            from . import percept as _pc
+            self._percept = _pc.evoke_into(_pc.of(ev, True if self._user_source(ev) and self._meant_for_ash(ev) else None), self.brain)
+        except Exception:
+            self._percept = None
         self._reaction = None
         self._repair_hear(ev, now)
         if self._user_source(ev) and getattr(ev, "text", ""):
@@ -9030,6 +9035,12 @@ class AmbientRuntime:
                             self.misslog.open(_rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])), now)
                         except Exception:
                             logger.debug("miss log failed on a line", exc_info=True)
+                    try:                                            # the frame: what the line asks ASH to do and what that needs, against what is available now (frame.py)
+                        from . import frame as _fr
+                        _have = {"memory", "files", "speaker", "web"} | (set() if self.privacy.paused else {"screen", "camera", "keyboard"})
+                        self._frame = _fr.build(getattr(self, "_percept", None), _rd.act, _t0, _have)
+                    except Exception:
+                        self._frame = None
                     if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
                         from . import claims as _cl
                         for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
@@ -9057,6 +9068,9 @@ class AmbientRuntime:
                             _cn = self._ctx.note()
                             if _cn:
                                 self.brain.briefing_note = (str(self.brain.briefing_note or "") + " " + _cn).strip()
+                            _fl = self._frame.line() if getattr(self, "_frame", None) else ""
+                            if _fl:                                   # something this request depends on is not available now: say so, never guess
+                                self.brain.briefing_note = (str(self.brain.briefing_note or "") + " [Tell the person plainly: " + _fl + "]").strip()
                         except Exception:
                             logger.debug("context failed on a line", exc_info=True)
                         if not self.brain.briefing_note and _rd.act in self._model_acts(now):       # M6: an act the evidence says mostly goes to the model is always briefed
