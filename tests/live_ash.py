@@ -26,6 +26,49 @@ SWITCHED_OFF = ["ui", "face", "speech", "desktop", "media", "email", "smarthome"
                 "play", "kids", "voice", "watch", "briefings", "routines", "research"]
 
 
+TRAP = r"""
+# live-test trap: nothing the instance does may touch this machine. Every attempt is recorded in live_trap.log and refused.
+import os, subprocess, sys, time
+_LOG = os.path.join(os.environ.get("ASH_MEMORY_DIR", "."), "live_trap.log")
+def _rec(kind, what):
+    try:
+        open(_LOG, "a", encoding="utf-8").write(f"{time.time():.0f} {kind} {str(what)[:200]}\n")
+    except Exception:
+        pass
+_orig_popen = subprocess.Popen
+_APPS = ("notepad", "calc", "calculator", "chrome", "msedge", "opera", "firefox", "excel", "outlook", "winword", "powerpnt", "explorer", "spotify", "discord", "code", "wt", "mspaint", "vlc", "slack", "teams", "terminal", "taskkill", "ms-settings", "xdg-open", "open")
+def _is_launch(args):
+    parts = [str(x) for x in args] if isinstance(args, (list, tuple)) else str(args).split()
+    low = " ".join(parts).lower()
+    first = os.path.basename(parts[0]).lower().replace(".exe", "") if parts else ""
+    if first in _APPS:
+        return True
+    return (" start " in " " + low + " " and first in ("cmd", "powershell", "pwsh")) or "start-process" in low or "taskkill" in low or "stop-process" in low
+class _P(_orig_popen):
+    def __init__(self, args, *a, **k):
+        if _is_launch(args):
+            _rec("popen", args)
+            args, k, a = [sys.executable, "-c", "pass"], {}, ()
+        super().__init__(args, *a, **k)
+subprocess.Popen = _P
+if hasattr(os, "startfile"):
+    os.startfile = lambda target, *a, **k: _rec("startfile", target)
+os.system = lambda cmd: (_rec("system", cmd), 0)[1]
+try:
+    import webbrowser
+    webbrowser.open = lambda url, *a, **k: (_rec("webbrowser", url), True)[1]
+except Exception:
+    pass
+try:
+    import ctypes
+    u = ctypes.windll.user32
+    for name in ("keybd_event", "SendInput", "mouse_event", "SetCursorPos", "SetForegroundWindow", "ShowWindow", "PostMessageW", "SendMessageW"):
+        setattr(u, name, (lambda n: (lambda *a, **k: (_rec("user32." + n, a[:2]), 0)[1]))(name))
+except Exception:
+    pass
+"""
+
+
 def stage(dest: str) -> None:
     """A copy of the repository as it is on disk now (committed and not), without any memory or state: a fresh install."""
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.splitlines()     # new files not yet committed too
@@ -43,6 +86,12 @@ def stage(dest: str) -> None:
     cfg["control"] = {"enabled": True, "host": "127.0.0.1", "port": PORT, "require_token": True}
     cfg["ui"] = {"enabled": False, "port": UIPORT, "open_on_start": False, "open_on_message": False}
     cfg["sensors"] = {"browser_tabs": {"enabled": False, "port": TABPORT}}
+    for f in [x for x in os.environ.get("ASH_LIVE_FEATURES", "").split(",") if x]:          # features to switch ON for a wide run (the trap in sitecustomize refuses every launch, key press and click)
+        cfg[f] = {"enabled": True}
+    if os.environ.get("ASH_LIVE_NO_DEFER"):                  # a busy machine (memory over 92%) would defer every model question and shift the replies; to test the answers, not the governor
+        cfg["llm"] = {"defer_at_memory_pct": 101}
+    os.makedirs(os.path.join(dest, "_trap"), exist_ok=True)
+    open(os.path.join(dest, "_trap", "sitecustomize.py"), "w", encoding="utf-8").write(TRAP)
     json.dump(cfg, open(os.path.join(dest, "daemon.json"), "w"), indent=1)
 
 
@@ -63,7 +112,7 @@ class Live:
         if getattr(self, "seed_lessons", None):
             os.makedirs(os.path.join(self.dir, "state", "life"), exist_ok=True)
             json.dump({"items": self.seed_lessons, "queue": []}, open(os.path.join(self.dir, "state", "life", "learned.json"), "w", encoding="utf-8"))
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", ASH_MEMORY_DIR=self.dir, ASH_BRAIN_STATE=os.path.join(self.dir, "state", "brain"), ASH_CONCEPT_STATE=os.path.join(self.dir, "state", "concepts"))
+        env = dict(os.environ, PYTHONPATH=os.path.join(self.dir, "_trap"), PYTHONIOENCODING="utf-8", ASH_MEMORY_DIR=self.dir, ASH_BRAIN_STATE=os.path.join(self.dir, "state", "brain"), ASH_CONCEPT_STATE=os.path.join(self.dir, "state", "concepts"))
         out = open(os.path.join(self.dir, "live.out"), "w", encoding="utf-8")
         self.proc = subprocess.Popen([sys.executable, "ashd.py", "--dry", "--config", "daemon.json"], cwd=self.dir, env=env, stdout=out, stderr=subprocess.STDOUT)
         t0 = time.time()
@@ -93,7 +142,7 @@ class Live:
             return []
         return [l.split("[ANSWER via speak] ", 1)[1] for l in rows if "[ANSWER via speak] " in l]
 
-    def say(self, text: str, timeout: float = 240.0, settle: float = 90.0):
+    def say(self, text: str, timeout: float = 240.0, settle: float = 90.0, first_wait: float = 10.0):
         """What a person typing `text` to ASH gets: {"text", "pathway", ...}. The words are read from ASH's own log (the control reply can arrive one answer late after a lookup that
         ran beside the loop); a first reply that is only "looking that up" is waited past, to the answer that follows."""
         n0 = len(self.answers())
@@ -107,7 +156,7 @@ class Live:
             got = self.answers()[n0:]
             if got and not ack.match(got[-1]):
                 break
-            if not got and time.time() - t0 > 10:
+            if not got and time.time() - t0 > first_wait:
                 break
             time.sleep(1.0)
         real = [g for g in got if not ack.match(g)]
