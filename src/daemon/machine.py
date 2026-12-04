@@ -43,6 +43,10 @@ _RUN = re.compile(_LEAD + r"(?:(?:can|could|will|would)\s+(?:my|this|the)\s+(?:[
                   r"|will\s+(?P<what3>.{2,60}?)\s+(?:even\s+)?run\s+on\s+(?:my|this|the)\s+(?:[\w,' -]{0,40}?\s+)?" + _DEV + r")\s*[?.!]*\s*$", re.I)
 
 
+_BATTERY = re.compile(_LEAD + r"(?:how(?:'s|\s+is)\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery(?:\s+(?:doing|holding\s+up|looking))?|(?:what(?:'s|s|\s+is)\s+)?(?:my|the)\s+battery(?:\s+(?:level|percentage|status|life))?|"
+                      r"how\s+much\s+(?:battery|charge)\s+(?:do\s+i\s+have|is\s+left|have\s+i\s+got|left)|is\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery\s+(?:charging|low|full|dying)|battery\s+(?:level|percentage|status))\s*[?.!]*\s*$", re.I)
+
+
 def parse(text: str) -> Optional[Tuple[str, str]]:
     """("memory", "") / ("specs", "") / ("run", "GTA 6"), or None."""
     t = (text or "").strip()
@@ -52,6 +56,8 @@ def parse(text: str) -> Optional[Tuple[str, str]]:
         return ("memory", "")
     if _SPECS.match(t):
         return ("specs", "")
+    if _BATTERY.match(t):
+        return ("battery", "")
     m = _RUN.match(t)
     if m:
         return ("run", (m.group("what") or m.group("what2") or m.group("what3")).strip(" .?!"))
@@ -254,9 +260,32 @@ class Machine:
         from . import canrun
         return canrun.judge(game, self._spec or self.spec())
 
+    def battery(self) -> str:
+        """The battery from the machine itself: the level, and whether it is charging; a plain line when there is none (a desktop)."""
+        try:
+            import psutil
+            b = psutil.sensors_battery()
+        except Exception:
+            b = None
+        if b is None:
+            return "This computer has no battery I can read -- it looks like it runs on mains power."
+        pct = int(round(b.percent))
+        if b.power_plugged:
+            return f"The battery is at {pct}% and charging." if pct < 100 else "The battery is full and the charger is plugged in."
+        left = ""
+        try:
+            if b.secsleft and b.secsleft > 0:
+                h, m = divmod(int(b.secsleft) // 60, 60)
+                left = f", about {h} h {m} min left" if h else f", about {m} min left"
+        except Exception:
+            pass
+        return f"The battery is at {pct}% and not charging{left}."
+
     def answer(self, kind: str, what: str = "") -> str:
         if kind == "memory":
             return self.memory()
         if kind == "specs":
             return self.specs()
+        if kind == "battery":
+            return self.battery()
         return self.can_run(what)

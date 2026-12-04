@@ -42,8 +42,35 @@ def l2():
         check(f"{t!r} is not taken by the knowing gate", rt._knowing_gate(ev, 0.0) is False and not looked)
 
 
+def l3():
+    print(chr(10) + "=== L3. Greeting, battery, and a model that parrots what it was handed ===")
+    from src.daemon import rituals, machine, groundcheck as gc
+    for t in ["hello", "hi", "hey ash", "hello there"]:
+        check(f"{t!r} is a greeting answered by rule", rituals.kind_of(t) == "hello", str(rituals.kind_of(t)))
+    check("a longer sentence starting with hello is not", rituals.kind_of("hello world how are you doing today") is None)
+    for t in ["how is my battery", "whats my battery level", "is my battery charging", "how much battery do i have"]:
+        check(f"{t!r} is the battery", machine.parse(t) == ("battery", ""), str(machine.parse(t)))
+    check("a battery line says level and charging, or that there is none", "battery" in machine.Machine().battery().lower())
+    given = "Yes -- remind me in ten minutes to call mom, set a timer for five minutes, wake me at seven. CPU at 6 percent memory at 72 percent."
+    check("a reply that copies the briefing and says nothing of the line is an echo", gc.is_echo("Yes -- remind me in ten minutes to call mom, set a timer for five minutes, wake me at seven.", given, "what year is it"))
+    check("a reply that answers the line is not", not gc.is_echo("It is 2026, and I set a timer for five minutes earlier.", given, "what year is it and did you set the timer"))
+    check("a short or unrelated reply is not", not gc.is_echo("Hello there.", given, "hello") and not gc.is_echo("The year is 2026 by my clock today.", given, "what year is it"))
+
+
+def l4():
+    print(chr(10) + "=== L4. A person you told ASH about beats a public namesake ===")
+    import tst_realclassifier as trc
+    rt, took = trc.rig_with_encoder()
+    rt._user_sentences = lambda: ["my brother omar has a dog called rex"]
+    opts = rt._who_options("omar", "who is omar")
+    mem = [o for o in opts if o.source == "memory"]
+    check("what you said about your brother Omar is a strong option", bool(mem) and mem[0].fit >= 0.8, str([(o.source, o.fit) for o in opts]))
+
+
 if __name__ == "__main__":
     l1()
     l2()
+    l3()
+    l4()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

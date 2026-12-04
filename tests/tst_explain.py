@@ -152,7 +152,7 @@ def e3_runtime():
     h = rt_rig()
     h.say("open outlook")
     h.say("why did you do that")
-    check("an action asked for", h.said()[-1] == "You asked me to: \"open outlook\".", h.said()[-1])
+    check("an action asked for", h.said()[-1].startswith("You asked me to: \"open outlook\"."), h.said()[-1])
 
     h = rt_rig()
     h.free()

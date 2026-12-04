@@ -1132,6 +1132,11 @@ class AmbientRuntime:
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
                 try:                                                     # every claim traced to what ASH holds (groundcheck.py): about the person, about the machine, against what it holds
                     from . import groundcheck as _gc, worldmodel as _wm
+                    _given = str(self._known_text() if callable(self._known_text) else self._known_text or "") + " " + " ".join(c.says for c in __import__("src.daemon.capabilities", fromlist=["CAPS"]).CAPS)
+                    if _gc.is_echo(clean, _given, self._recent_user[-1] if self._recent_user else ""):
+                        logger.info("The model repeated what it was handed instead of answering: %r", clean[:100])
+                        self.stats["echoed"] = self.stats.get("echoed", 0) + 1
+                        clean = "I don't have a good answer to that one -- can you put it another way?"
                     _res = _gc.check(clean, _wm.World(self).evidence(str(self._known_text() if callable(self._known_text) else self._known_text or ""), self._memory_has))
                     self._last_ground = _res.trace()
                     if _res.changed:
@@ -8015,7 +8020,9 @@ class AmbientRuntime:
         if lines:
             # The episode's own "[mentions: lieth, khalid]" tag is bookkeeping, not something that was said
             recent = [re.sub(r"\s*\[mentions:[^\]]*\]", "", ln).strip()[:140] for ln in lines[-2:]]
-            opts.append(Option("memory", min(0.6, 0.12 * len(lines)), f"you have mentioned it {len(lines)} time(s)",
+            _rel = any(re.search(r"\bmy\s+(?:\w+\s+)?(?:brother|sister|mother|mom|father|dad|wife|husband|partner|girlfriend|boyfriend|friend|colleague|boss|cousin|uncle|aunt|son|daughter|neighbou?r|roommate|teacher|manager|dog|cat)\s+" + re.escape(low) + r"\b", ln.lower()) for ln in lines)
+            _score = 0.85 if _rel else min(0.6, 0.12 * len(lines))      # 'my brother omar has a dog' says who Omar is to you: that beats a public namesake (4 Dec, live: a caliph)
+            opts.append(Option("memory", _score, f"you have mentioned it {len(lines)} time(s)",
                                lambda r=recent: "From what you've said before: " + " / ".join(f"\u201c{x}\u201d" for x in r)))
         try:
             net = self.brain.concepts.net

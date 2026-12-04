@@ -29,6 +29,9 @@ _NIGHT = re.compile(_A + r"(?:good\s*night|night\s*night|nighty\s*night|nite|g'?
                     r"i'?m\s+heading\s+to\s+bed)" + _Z, re.I)
 
 
+_HELLO = re.compile(r"^\s*(?:hey|hi|hello|hiya|howdy|yo|hullo)(?:[,\s]+(?:ash|there|buddy|friend))?\s*[.!]*\s*$|^\s*(?:hey|hi|hello)[,\s]+ash[,\s]+(?:hey|hi|hello)\s*[.!]*\s*$", re.I)
+
+
 def kind_of(text: str) -> Optional[str]:
     t = (text or "").strip()
     if not t or len(t) > 50:
@@ -36,6 +39,8 @@ def kind_of(text: str) -> Optional[str]:
     for name, rx in (("night", _NIGHT), ("morning", _MORNING), ("afternoon", _AFTERNOON), ("evening", _EVENING)):
         if rx.match(t):
             return name
+    if _HELLO.match(t):
+        return "hello"
     return None
 
 
@@ -54,6 +59,8 @@ def greet(kind: str, now: float, user: str = "",
     hour = datetime.fromtimestamp(now).hour
     who = f", {user}" if user else ""
     actual = part_of_day(hour)
+    if kind == "hello":
+        return f"Hello{who}." if hour >= 5 else f"Hello{who} -- it's {_clock(now)}, you're up late."
     if kind == "night":
         recap = ""
         if briefing is not None:

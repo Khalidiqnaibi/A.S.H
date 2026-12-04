@@ -85,6 +85,19 @@ def _numbers(s: str) -> set:
     return {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", s or "")}
 
 
+def is_echo(reply: str, given: str, said: str) -> bool:
+    """True when a model reply is mostly a copy of what it was handed (the briefing, a capability list, a sensor line) and says nothing of what was asked: 4 Dec, 'what year is it' and 'hello' were answered with
+    the reminders examples, 'how is my battery' with the CPU line. A reply that shares a content word with the line is an answer, not an echo."""
+    rw = [w for w in _words(reply)]
+    if len(rw) < 5 or not (given or "").strip():
+        return False
+    gw = set(_words(given))
+    copied = sum(1 for w in rw if w in gw) / len(rw)
+    if copied < 0.7:
+        return False
+    return not (set(rw) & set(_words(said)))
+
+
 def check(text: str, ev: Evidence) -> Result:
     """The sentences of `text` that are kept, left out or flagged against what ASH holds, and the text rebuilt from them."""
     res = Result(text=text or "")
