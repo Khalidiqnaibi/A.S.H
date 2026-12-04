@@ -3926,6 +3926,12 @@ class AmbientRuntime:
                     ans, mparts = mindread.from_held(self, mk, marg)
                     if ans:
                         prov = mindread.provenance(mparts)
+                        try:                                       # the lesson this answered stays the one 'forget that' and 'undo' mean
+                            _lh = learnweb.find_learned(self._sound_lessons(), marg)
+                            if _lh is not None:
+                                self._last_lesson = (_lh[0], now)
+                        except Exception:
+                            pass
                         say(ans)
                         self._last_why = {"kind": "memory", "sources_struct": prov, "sources": mindread.sources_phrase(prov)}
                         return True
