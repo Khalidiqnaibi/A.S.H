@@ -230,14 +230,18 @@ def source_reply(why: Optional[Dict[str, Any]]) -> str:
 def explain(why: Optional[Dict[str, Any]]) -> str:
     """One or two sentences saying why ASH said or did its last thing, and what the answer stood on."""
     base = _explain(why)
-    if not why or why.get("kind") != "answer":
+    if not why or not (why.get("kind") == "answer" or why.get("concepts") or why.get("read")):
         return base
     extra = []
+    if why.get("read"):
+        extra.append("I understood it as: " + str(why["read"]) + (" (it needs " + str(why["frame"]).split("needs ", 1)[1].split(";")[0] + ")" if "needs " in str(why.get("frame", "")) and "needs nothing" not in str(why.get("frame", "")) else "") + ".")
     if why.get("sources"):
         extra.append("What I said on that came " + str(why["sources"]) + ".")
     g = str(why.get("ground") or "")
     if "left out" in g:
         extra.append("I also took out part of the model's answer that nothing I hold backed.")
+    if why.get("concepts"):
+        extra.append(str(why["concepts"]))
     if why.get("evoked"):
         extra.append("Your line brought to mind " + ", ".join(why["evoked"][:3]) + ".")
     return (base + " " + " ".join(extra)).strip()

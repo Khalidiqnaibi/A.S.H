@@ -1,0 +1,49 @@
+"""
+tst_livefixes.py -- regressions found by the wide live run on 4 Dec (tests/live_wide.py, real ASH, real model): lines that went to the wrong rule or to a web lookup.
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_livefixes.py
+"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+
+check = tw.check
+
+
+def l1():
+    print(chr(10) + "=== L1. Wrong rule ===")
+    import tst_realclassifier as trc
+    rt, took = trc.rig_with_encoder()
+    took.clear()
+    used, out = rt.say("set a timer for 5 minutes", source="console")
+    check("'set a timer for 5 minutes' is a timer, not 'give each of those 5 minutes'", "_reminder_request" in took and out and "timer" in out[-1].lower(), f"{list(took)} {out[-1:]}")
+    took.clear()
+    used, out = rt.say("give each of those 5 minutes", source="console")
+    check("the time-boxing line still goes to planning", "_planning_request" in took, str(list(took)))
+    from src.daemon import machine
+    for t in ["what are my pc specs", "whats my pc specs", "what are my computer specs", "what are the laptop specs"]:
+        check(f"{t!r} is the machine's specs", machine.parse(t) == ("specs", ""), str(machine.parse(t)))
+
+
+def l2():
+    print(chr(10) + "=== L2. A sum is never looked up ===")
+    import tst_realclassifier as trc
+    from types import SimpleNamespace as NS
+    rt, took = trc.rig_with_encoder()
+    rt.cfg.knowing = True
+    for t in ["whats 15 percent of 80", "what is 100 divided by 8", "convert 10 miles to km"]:
+        ev = NS(text=t, source="console", addressed=True, meta={}, modality=None, urgency=0.0)
+        looked = []
+        rt._learn_fetch = lambda: (looked.append(1) or (lambda *a, **k: None))
+        check(f"{t!r} is not taken by the knowing gate", rt._knowing_gate(ev, 0.0) is False and not looked)
+
+
+if __name__ == "__main__":
+    l1()
+    l2()
+    print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
+    sys.exit(0 if tw.OK else 1)

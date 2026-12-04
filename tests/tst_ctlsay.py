@@ -64,6 +64,19 @@ def t1_ask():
     finally:
         te.stop_all(rt)
 
+    rt3 = te.rig()
+    try:                                      # a background job speaking while another line is in hand must not be taken as that line's answer (the live test showed every reply one line late after a lookup)
+        import queue as _q
+        def late_voice():
+            import time as _t
+            _t.sleep(0.4)
+            rt3.response_sink("A lookup finished late.", {"addressed": True, "pathway": "slow", "source": "console"})
+        threading.Thread(target=late_voice, daemon=True).start()
+        got, th = run_with_loop(rt3, lambda: rt3.ask("turn on the mic", timeout=20))
+        check("a late background answer is not taken for the answer to this line", got is not None and got["text"] == "Microphone on.", str(got))
+    finally:
+        te.stop_all(rt3)
+
     rt2 = te.rig()
     out = []
     got = rt2.ask("anything", timeout=0.3)

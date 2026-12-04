@@ -228,6 +228,8 @@ def e6_stood_on():
     check("it says where the answer came from", "came from your notes and what you said" in s, s)
     check("it says something was taken out", "took out part of the model" in s)
     check("it says what the line brought to mind", "brought to mind snake tank" in s)
+    w2 = dict(w, read="question; about snake tank; focus snake tank", frame="question; needs screen")
+    check("it says how the line was understood and what it needed", "I understood it as: question; about snake tank" in explain(w2) and "it needs screen" in explain(w2), explain(w2))
     check("a record without them is unchanged", explain({"kind": "self"}) == explain({"kind": "self"}) and "What I said on that" not in explain({"kind": "answer", "query": "x", "pathway": "slow"}))
 
 

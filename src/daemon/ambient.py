@@ -1014,6 +1014,7 @@ class AmbientRuntime:
         self._cancel_lock = threading.Lock()    # the loop and the fast lane both touch _cancelled and the model's block
         self._waiters: List[Any] = []           # queues of callers of ask(): what ASH says next, handed to them
         self._waiters_lock = threading.Lock()
+        self._handling = None                   # the event being handled now (ask() takes only the answers said while ITS line is handled)
         self._respond_thread: Optional[threading.Thread] = None
         self._lane: Optional[threading.Thread] = None
         self._lane_skip: set = set()
@@ -1178,7 +1179,22 @@ class AmbientRuntime:
                 logger.exception("Repeat guard failed")
         if text and meta.get("pathway") != "explain" and meta.get("outcome") != "thinking_cue" and str(text).strip().lower() not in _WAIT_FILLERS:
             try:
-                self._why_hist.append((text, dict(self._last_why) if self._last_why else None))      # why each thing was said: "why the one before it"
+                _wh = dict(self._last_why) if self._last_why else {}
+                if meta.get("addressed"):                     # the concepts of this line and of this answer, and how the line was read: held for the turn, said when asked why (conceptual.py)
+                    try:
+                        from . import conceptual as _cn
+                        _u = _cn.Understanding(self)
+                        _said = str(self._recent_user[-1]) if self._recent_user else ""
+                        self._turn = _u.link(_said, str(text))
+                        _wh["concepts"] = _cn.describe(self._turn)
+                        _rdx = getattr(self, "_last_reading", None)
+                        if _rdx is not None and getattr(_rdx, "text", "") == _said:
+                            _wh.setdefault("read", _rdx.brief())
+                        if getattr(self, "_frame", None) is not None:
+                            _wh.setdefault("frame", self._frame.trace())
+                    except Exception:
+                        logger.debug("turn concepts failed", exc_info=True)
+                self._why_hist.append((text, _wh or None))      # why each thing was said: "why the one before it"
             except Exception:
                 pass
         if self.context is not None and text and self._capture is None and meta.get("outcome") != "thinking_cue":
@@ -1203,8 +1219,9 @@ class AmbientRuntime:
                 logger.exception("Speech control failed")
         if text and self._waiters and meta.get("outcome") != "thinking_cue":
             with self._waiters_lock:
+                _h = getattr(self, "_handling", None)
                 for q in list(self._waiters):
-                    q.put((text, meta))
+                    q.put((text, meta, id(_h) if _h is not None else None))
         lx = getattr(self, "lexicon", None)
         if text and lx is not None and lx.words:
             said_as = lx.apply(str(meta.get("spoken") or text))
@@ -1463,17 +1480,22 @@ class AmbientRuntime:
         with self._waiters_lock:
             self._waiters.append(q)
         try:
-            self.submit(SensorEvent(source="console", modality=Modality.TEXT, text=str(text), addressed=True,
-                                    salience=0.9, urgency=0.6))
+            _mine = SensorEvent(source="console", modality=Modality.TEXT, text=str(text), addressed=True,
+                                salience=0.9, urgency=0.6)
+            self.submit(_mine)
             end = time.time() + timeout
             while True:
                 left = end - time.time()
                 if left <= 0:
                     return None
                 try:
-                    said, meta = q.get(timeout=min(left, 1.0))
+                    said, meta, hid = q.get(timeout=min(left, 1.0))
                 except _queue.Empty:
                     continue
+                if hid is not None and hid != id(_mine):
+                    continue                           # said while another line was being handled
+                if hid is None and id(_mine) not in getattr(self, "_handled_ids", ()) and self._handling is not None and self._handling is not _mine:
+                    continue                           # a background job's word, while another line is in hand
                 return {"text": said, "pathway": str(meta.get("pathway") or "slow")}
         finally:
             with self._waiters_lock:
@@ -3791,7 +3813,8 @@ class AmbientRuntime:
             self._project_focus = planning.commit(pj, pend[0], pend[1])
             return say(f"Kept as the project {pend[0]}. Say “what's next” to start, or “give each of those 25 minutes”.")
         op = planning.parse(text)
-        if op is None and len(text.split()) <= 14:
+        from . import reminders as _rem
+        if op is None and len(text.split()) <= 14 and not (_rem._TIMER.match(text) or _rem._TIMER_N.match(text)):      # 'set a timer for 5 minutes' is a timer, not 'give each of those 5 minutes' (live test, 4 Dec)
             route = self._meaning_route(text)
             if route is not None and route.sure and route.label.startswith("plan_"):
                 op = planning.parse(route.phrase)
@@ -8924,6 +8947,17 @@ class AmbientRuntime:
             logger.exception("Response sink failed")
 
     def _handle(self, ev):
+        """Handle one event. While it runs, whatever ASH says is tagged with it, so a caller of ask() gets the answer to ITS line and not a late one from a background lookup."""
+        self._handling = ev
+        try:
+            return self._handle_event(ev)
+        finally:
+            self._handling = None
+            done = self.__dict__.setdefault("_handled_ids", [])
+            done.append(id(ev))
+            del done[:-50]
+
+    def _handle_event(self, ev):
         self.journal.append(ev)
         now = self.clock()
 
@@ -9668,6 +9702,12 @@ class AmbientRuntime:
             return False
         if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
             return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
+        try:                                          # a sum is the calculator's, never something to look up ('whats 15 percent of 80' was 'I don't know 15 percent of 80 yet')
+            from tools import lesstools as _lt
+            if _lt.looks_like_arithmetic(text):
+                return False
+        except Exception:
+            pass
         from . import comprehend, typo
         reading = self._last_reading = comprehend.read(text, addressed=True, stack=getattr(self, "_topic_stack", ()))
         if reading.act in ("hypothesis", "statement", "feeling", "correction", "chatter", "answer"):
@@ -9681,7 +9721,14 @@ class AmbientRuntime:
                 words = set()
             gate = self._knowing = knowing_mod.Gate(self._knows_concept, everyday=lambda w: w.lower() in words or (getattr(getattr(self, "_last_reading", None), "act", "") == "command" and typo.near_word(w, words)), clock=lambda: self.clock())
         kb = getattr(self.wonder, "kb", None)
-        people = (lambda c: bool(kb is not None and kb.person_known(c))) if kb is not None else (lambda c: False)
+        def people(c):                                # a name the person gave in a sentence ('my brother omar has a dog') is known, not something to look up on the web
+            try:
+                if kb is not None and kb.person_known(c):
+                    return True
+                from . import worldmodel as _wm
+                return any(src.startswith(("what you told me", "what you said", "your notes", "people I was told about")) for src, _t in _wm.World(self).about(str(c)))
+            except Exception:
+                return False
         cs = gate.unknown(text, noun_chunks=self._noun_phrases, private=False, online=net_mod.online(), people=people)
         if not cs:
             return False
@@ -10290,6 +10337,8 @@ class AmbientRuntime:
             self._last_why["sources"] = _wm.World(self).sources_line(_focus) if _focus else ""
             self._last_why["ground"] = str(getattr(self, "_last_ground", "") or "") if self._last_why["pathway"] in ("slow", "escalated") else ""
             self._last_why["evoked"] = [e[1] for e in (getattr(self.brain, "last_evoked", None) or [])][:3]
+            self._last_why["read"] = _rd2.brief() if _rd2 is not None else ""               # what the line was understood to be (act, subject)
+            self._last_why["frame"] = self._frame.trace() if getattr(self, "_frame", None) else ""     # what it asks ASH to do and what that needs
         except Exception:
             pass
 
@@ -11174,7 +11223,13 @@ class AmbientRuntime:
                 say = (explain_mod.did_reply(self._last_why, getattr(self, "_last_turn", None)) if did_it
                        else explain_mod.slow_reply(getattr(self, "_last_turn", None), mem))
             else:
-                say = explain(self._last_why) if asked_why(text) else source_reply(self._last_why)
+                _w = dict(self._last_why or {})
+                _hl = list(getattr(self, "_why_hist", ()))
+                if _hl and _hl[-1][1]:                  # the record made when it was said carries the concepts and the reading
+                    for _k in ("concepts", "read", "frame"):
+                        if _hl[-1][1].get(_k) and not _w.get(_k):
+                            _w[_k] = _hl[-1][1][_k]
+                say = explain(_w or None) if asked_why(text) else source_reply(self._last_why)
             lw = (self._last_why or {}).get("learn")
             if lw and asked_why(text):
                 more = uxreport.about(self.learner, lw["kind"], lw["ctx"], now)

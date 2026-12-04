@@ -32,7 +32,7 @@ _MEM = re.compile(_LEAD + r"(?:what(?:'s|\s+is|\s+are)?\s+(?:using|eating|taking
                   r"why\s+is\s+(?:my\s+|the\s+|this\s+)?(?:computer|pc|laptop|machine)\s+(?:so\s+|being\s+)?(?:slow|laggy|sluggish)(?:\s+(?:today|right\s+now|now))?|"
                   r"(?:how\s+much|which)\s+(?:memory|ram)\s+(?:are\s+you|is\s+(?:ash|ollama|the\s+model))\s+using|what\s+is\s+slowing\s+(?:down\s+)?(?:my\s+|the\s+)?(?:computer|pc|laptop))"
                   r"(?:\s+(?:right\s+now|now|today))?\s*[?.!]*\s*$", re.I)
-_SPECS = re.compile(_LEAD + r"(?:what(?:'s|\s+is|\s+are)\s+(?:my|the|this)\s+(?:computer'?s\s+|pc'?s\s+|laptop'?s\s+)?(?:specs|specifications|hardware|config(?:uration)?)|"
+_SPECS = re.compile(_LEAD + r"(?:what(?:'s|s|\s+is|\s+are)\s+(?:my|the|this)\s+(?:computer'?s?\s+|pc'?s?\s+|laptop'?s?\s+|machine'?s?\s+)?(?:specs|specifications|hardware|config(?:uration)?)|"
                     r"what\s+(?:gpu|graphics\s+card|cpu|processor)\s+(?:do\s+i\s+have|is\s+(?:this|in\s+(?:my|this)\s+(?:computer|pc|laptop)))|"
                     r"how\s+much\s+(?:ram|memory)\s+(?:do\s+i\s+have|does\s+(?:my|this)\s+(?:computer|pc|laptop)\s+have)|"
                     r"what(?:'s|\s+is)\s+my\s+(?:gpu|graphics\s+card|cpu|processor))\s*[?.!]*\s*$", re.I)

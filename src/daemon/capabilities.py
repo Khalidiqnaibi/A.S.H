@@ -34,7 +34,7 @@ CAPS: List[Capability] = [
        "Yes. Say “from Google, learn how to <something>” and I break it into concepts, check your own notes and history first, read what the web says about each, and keep every concept as a skill. "
        "Say “learn from my documents folder” (or a path) and I read the files in it and keep what each says. Or just tell me (“remember ...”). “What did you learn?” lists what I kept. Offline, I queue the lookup and do it when the internet is back."),
     _c("video", "transcribe transcript transcribing transcripts transcripe captions subtitles video videos youtube", "learn read understand watch content contents",
-       "Yes. Give me a video link (“learn from this” and the address) and I read its captions, or transcribe it myself when it has none, look at the screen at the moments the speaker points at something, "
+       "Yes. Give me a video link (“learn from this” and the address) and I read its captions, or transcribe it myself when it has no captions, look at the screen at the moments the speaker points at something, "
        "and keep one lesson per section. It can take a while; I say so first. The deep version needs yt-dlp installed on this machine; without it I read the captions only and say what I could not do."),
     _c("watch", "watch watching demonstrate demonstration observe imitate copy", "show shows learn teach skill me do how",
        "Yes -- say “watch me”, open the programs and pages you use for the job, then say “that's how you <name>”. I keep the programs and addresses that opened as a skill (never keystrokes, never window titles) and "
