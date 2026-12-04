@@ -1137,7 +1137,7 @@ class AmbientRuntime:
                         logger.info("The model repeated what it was handed instead of answering: %r", clean[:100])
                         self.stats["echoed"] = self.stats.get("echoed", 0) + 1
                         clean = "I don't have a good answer to that one -- can you put it another way?"
-                        _steps.append(("repeated what I was handed instead of answering", True))
+                        _steps.append(("repeated what I was handed instead of answering", False))
                     _res = _gc.check(clean, _wm.World(self).evidence(str(self._known_text() if callable(self._known_text) else self._known_text or ""), self._memory_has))
                     self._last_ground = _res.trace()
                     if _res.changed:

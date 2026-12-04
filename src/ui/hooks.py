@@ -56,7 +56,7 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
     state_extra) for the ConsoleServer."""
     orig_handle = runtime._handle
     orig_respond = runtime._respond
-    orig_sink = runtime.response_sink
+    orig_sink = runtime._sink                  # the last step of runtime.response_sink: it gets the line AFTER every correction, so the screen shows what is said (4 Dec: the screen showed the model's raw words, the speaker the corrected ones)
     last_open = [0.0]
     cycle = {"t0": None, "reported": None}      # the response being produced
 
@@ -99,17 +99,7 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
 
     # ---- output -------------------------------------------------------
     def sink(text: str, meta: Dict[str, Any]):
-        # What the runtime would drop is not shown either: an answer the user cancelled ("never mind") reached the console
-        # even though it was never spoken, and in kids mode the unfiltered text did.
-        try:
-            if (text and getattr(runtime, "_cancelled", False) and meta.get("addressed")
-                    and threading.current_thread() is getattr(runtime, "_respond_thread", None)):
-                return orig_sink(text, meta)
-            kids = getattr(runtime, "kids", None)
-            if text and kids is not None and kids.active:
-                text = kids.filter(text)
-        except Exception:
-            logger.debug("UI hook could not pre-check a line", exc_info=True)
+        # Cancelled answers, kids-mode filtering and every honesty correction have already happened in runtime.response_sink by the time a line gets here.
         try:
             if cycle["t0"] is not None:          # what ASH did reads before what it says
                 _report_trace(runtime, bus, cycle["t0"], cycle)
@@ -160,7 +150,7 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
 
     runtime._handle = handle
     runtime._respond = respond
-    runtime.response_sink = sink
+    runtime._sink = sink
     presence = [0.0]
     _wrap_actuators(runtime, bus)
     _wrap_face(runtime, bus, presence)

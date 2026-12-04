@@ -94,7 +94,7 @@ def is_echo(reply: str, given: str, said: str) -> bool:
         return False
     grams = {tuple(gtoks[k:k + 6]) for k in range(len(gtoks) - 5)}
     copied = sum(1 for k in range(len(toks) - 5) if tuple(toks[k:k + 6]) in grams)      # runs of six words lifted whole from what it was handed
-    if copied < max(1, (len(toks) - 5) // 2):
+    if copied < max(2, int((len(toks) - 5) * 0.7)):      # nearly the whole reply lifted, not a paraphrase of a true state (4 Dec 19:06: "screen capture is on and I see a person" was a right answer built from the sensor line)
         return False
     return not (set(_words(reply)) & set(_words(said)))
 

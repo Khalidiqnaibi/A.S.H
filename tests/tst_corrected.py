@@ -55,8 +55,39 @@ def c2():
     check("nothing logged as a correction", not any(r["kind"] == "correction" for r in recs), str(recs))
 
 
+def c3():
+    print(chr(10) + "=== C3. With the console window attached, the SCREEN shows the corrected line too (4 Dec: it showed the raw model text while the voice said the corrected one) ===")
+    import tst_remarks as trm
+    from src.ui import UIBus, attach_ui
+    h = trm.rt_rig()
+    rt = h.rt
+    bus = UIBus()
+    attach_ui(rt, bus, opener=None, status_every_s=10 ** 9)
+    h.out.clear()
+    rt._recent_user.append("I work nights at the hospital")
+    raw = "If you called me that back in December, you were joking. The sky is blue."
+    rt.response_sink(raw, {"addressed": True, "pathway": "slow", "source": "console"})
+    spoken = [t for _c, t, _m in h.out]
+    shown = [r.get("text") for r in bus.history() if r.get("kind") == "ash"]
+    check("the window got one line", len(shown) == 1, str(shown))
+    check("what the window shows is what is spoken", shown and spoken and shown[-1] == spoken[-1], f"{shown[-1:]} vs {spoken[-1:]}")
+    check("and it is the corrected one", shown and "December" not in shown[-1] and "sky is blue" in shown[-1], str(shown[-1:]))
+
+
+def c4():
+    print(chr(10) + "=== C4. A true answer built from a sensor line is not thrown away as an echo ===")
+    from src.daemon import groundcheck as gc
+    given = "Screen capture is on. The camera sees a person. Nothing legible on the screen right now."
+    ok = "Screen capture is on and I see the person, but I can't read the screen right now. The sensor isn't picking up anything legible. Try moving closer."
+    check("a paraphrase with its own words is an answer", not gc.is_echo(ok, given, "why not"))
+    parrot = "Screen capture is on. The camera sees a person. Nothing legible on the screen right now."
+    check("a reply that is the handed text itself is still an echo", gc.is_echo(parrot, given, "what year is it"))
+
+
 if __name__ == "__main__":
     c1()
     c2()
+    c3()
+    c4()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
