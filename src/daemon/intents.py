@@ -30,6 +30,7 @@ FORGET: List[str] = [
     "drop everything you know about linux", "can you drop what you learned about that", "get rid of that stuff you picked up", "I don't want that saved", "delete it from your memory",
 ]
 NONE: List[str] = [
+    "stop", "stop it", "stop that", "stop right there",
     "don't forget to call mom tomorrow", "I forgot my keys again", "remind me to buy milk", "delete the file report.txt", "remove the background from this picture",
     "what is a black hole", "how do I learn python quickly", "I like jazz music a lot", "my brother is coming over tomorrow", "tell me a joke", "what time is it",
     "open the browser", "play some music", "what's the weather like", "that movie was too long", "learn how to make a thumbnail", "learn from my documents folder",

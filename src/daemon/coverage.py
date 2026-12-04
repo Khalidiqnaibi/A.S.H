@@ -17,6 +17,7 @@ COVERAGE = {
     "_reminder_request": "meaning:reminder", "_weather_request": "meaning:weather", "_clipboard_request": "meaning:clipboard", "_email_request": "meaning:email",
     "_filesearch_request": "meaning:filesearch", "_jarvis_request": "meaning:what_did", "_media_request": "meaning:music_pause", "_ctlmore_request": "meaning:ctl_why",
     # answers to what ASH said or asked, or the tone of the line
+    "_insult_request": "a bare insult is feedback about the last answer, recognised by the line being nothing but the insult: there is no feature to reach",
     "_backchannel_request": "conversational", "_ask_followthrough": "conversational", "_correction_step": "conversational", "_dangling_request": "conversational",
     "_redo_request": "conversational", "_followup_request": "conversational", "_dryrun_request": "conversational", "_misheard_request": "conversational",
     "_correct_request": "conversational", "_context_step": "conversational", "_play_step": "conversational", "_wonder_hear": "conversational", "_wonder_say": "conversational",

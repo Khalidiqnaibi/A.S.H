@@ -1136,6 +1136,14 @@ class AmbientRuntime:
                     logger.debug("grounding check failed", exc_info=True)
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow" and getattr(self, "_ctx", None) is not None:
                 clean = self._ctx.trim(clean)                          # a frustrated or tired person gets two plain sentences (context.py)
+            if meta.get("addressed") and str(meta.get("pathway", "")).lower() != "slow" and getattr(self, "_ctx", None) is not None:
+                try:                                                 # BMO: ASH's own mood shows in how a plain rule reply is said, never in what it says (personality.py)
+                    from . import personality as _pers
+                    if getattr(self, "_persona", None) is None:
+                        self._persona = _pers.Persona()
+                    clean = self._persona.flavor(clean, self._ctx.ash, self._ctx.user, self._ctx.room, str(meta.get("source", "answer")))
+                except Exception:
+                    logger.debug("personality failed", exc_info=True)
             if clean != text:
                 logger.info("Took something out of a model answer: %r", text[:120])
             text = clean.strip() or "I'm not sure how to help with that."
