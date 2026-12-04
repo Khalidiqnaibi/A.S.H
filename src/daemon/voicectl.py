@@ -42,7 +42,7 @@ _RULES = [
     ("privacy_off", r"(?:turn\s+off|exit|leave|end|disable|stop)\s+privacy(?:\s+mode)?|privacy(?:\s+mode)?\s+off"
                     r"|resume(?:\s+(?:everything|sensors|listening))?|un-?pause"),
     ("mic_off", r"(?:turn|switch|shut)\s+off\s+(?:the\s+|your\s+)?(?:mic|microphone)|(?:turn|switch|shut)\s+(?:the\s+|your\s+)?"
-                r"(?:mic|microphone)\s+off|(?:mic|microphone)\s+off|stop\s+listening|mute\s+(?:the\s+|your\s+)?(?:mic|microphone)"),
+                r"(?:mic|microphone)\s+off|(?:mic|microphone)\s+off|stop\s+listening|pause\s+(?:the\s+|your\s+)?listening|mute\s+(?:the\s+|your\s+)?(?:mic|microphone)"),
     ("mic_on", r"(?:turn|switch)\s+on\s+(?:the\s+|your\s+)?(?:mic|microphone)|(?:turn|switch)\s+(?:the\s+|your\s+)?"
                r"(?:mic|microphone)\s+on|(?:mic|microphone)\s+on|start\s+listening|un-?mute\s+(?:the\s+|your\s+)?(?:mic|microphone)"),
     ("camera_on", r"(?:turn|switch)\s+on\s+(?:the\s+|your\s+)?camera|(?:turn|switch)\s+(?:the\s+|your\s+)?camera\s+on"

@@ -4859,6 +4859,14 @@ class AmbientRuntime:
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
             if label not in meaning_jarvis.LABELS:
                 return False
+            _GATE = {"birthdays_soon": r"birthday|born|anniversar|how\s+old|turns?\s+\d|upcoming|coming\s+up|party",
+                     "miss_report": r"miss|wrong|worse|worst|mistake|improve|better\s+at|weak|bad|fail|struggl|trouble|error|get\s+right|botch|correct|how\s+often|accura|reliab|get\s+wrong",
+                     "needs_report": r"improv|better\s+at|get\s+better|work\s+on|need\s+work|weak|learn\s+next|should\s+(?:you\s+)?learn",
+                     "gift_idea": r"gift|present|buy|get\s+\w+\s+for|birthday|christmas|anniversar",
+                     "habit_patterns": r"habit|routine|pattern|usually|always|often|every\s+day|typically|together|use\s+(?:most|a\s+lot)|apps?\s+i\s+use",
+                     "week_report": r"week|lately|recent|so\s+far|days?|weak|report\s+card|how\s+(?:good|did)|improve"}
+            if label in _GATE and not re.search(_GATE[label], text, re.I):
+                return False        # the encoder alone put 'whats teh date' on birthdays and 'what do you know about me' on 'where do you miss' (live test, 4 Dec): the line must also carry a word of that topic
             _heard = str(((getattr(ev, "meta", None) or {}).get("heard_as")) or text)
             if label in ("rec_now", "rec_learn") and not re.search(r"\b(?:listen|watch|play|music|songs?|videos?|movies?|shows?|series|do|learn|study|read|next|recommend\w*|suggest\w*|break|rest|open|work|build|make)\b", _heard, re.I):
                 return False   # "what should I cook tonight" is not a recommendation request for anything I can offer
@@ -6363,6 +6371,8 @@ class AmbientRuntime:
         if m is None or not self._user_source(ev):
             return False
         text = str(getattr(ev, "text", "") or "")
+        if re.search(r"\b(?:listening|microphone|mic|camera|recording|watching|screen\s+capture)\b", text, re.I):
+            return False                            # 'pause listening' / 'resume listening' are about ASH's senses, not a play/pause key (live test: it said 'Nothing seems to be playing' / pressed play)
         if not self._meant_for_ash(ev):
             # Overheard speech (a video saying "pause", "next one") must never press a key. The one exception is
             # a short bare command while something is playing: that is almost certainly for ASH.

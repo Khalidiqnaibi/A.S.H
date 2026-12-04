@@ -67,10 +67,24 @@ def l4():
     check("what you said about your brother Omar is a strong option", bool(mem) and mem[0].fit >= 0.8, str([(o.source, o.fit) for o in opts]))
 
 
+def l5():
+    print(chr(10) + "=== L5. Listening is not a play/pause key; a topic word is needed for a topic rule ===")
+    from src.daemon import voicectl
+    check("pause listening is the microphone", getattr(voicectl.parse("pause listening"), "name", "") == "mic_off")
+    check("resume listening is back on", getattr(voicectl.parse("resume listening"), "name", "") == "privacy_off")
+    import tst_realclassifier as trc
+    rt, took = trc.rig_with_encoder()
+    for t in ["whats teh date", "what do you know about me", "what are you good at"]:
+        took.clear()
+        used, out = rt.say(t, source="console")
+        check(f"{t!r} is not answered as birthdays or a miss report", not (out and ("birthdays in the next month" in out[-1] or "get better" in out[-1] or "scored too few" in out[-1] or "Nothing stands out" in out[-1])), str(out[-1:]))
+
+
 if __name__ == "__main__":
     l1()
     l2()
     l3()
     l4()
+    l5()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

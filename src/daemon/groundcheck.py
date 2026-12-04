@@ -88,14 +88,15 @@ def _numbers(s: str) -> set:
 def is_echo(reply: str, given: str, said: str) -> bool:
     """True when a model reply is mostly a copy of what it was handed (the briefing, a capability list, a sensor line) and says nothing of what was asked: 4 Dec, 'what year is it' and 'hello' were answered with
     the reminders examples, 'how is my battery' with the CPU line. A reply that shares a content word with the line is an answer, not an echo."""
-    rw = [w for w in _words(reply)]
-    if len(rw) < 5 or not (given or "").strip():
+    toks = re.findall(r"[a-z0-9']+", (reply or "").lower())
+    gtoks = re.findall(r"[a-z0-9']+", (given or "").lower())
+    if len(toks) < 6 or len(gtoks) < 6:
         return False
-    gw = set(_words(given))
-    copied = sum(1 for w in rw if w in gw) / len(rw)
-    if copied < 0.7:
+    grams = {tuple(gtoks[k:k + 6]) for k in range(len(gtoks) - 5)}
+    copied = sum(1 for k in range(len(toks) - 5) if tuple(toks[k:k + 6]) in grams)      # runs of six words lifted whole from what it was handed
+    if copied < max(1, (len(toks) - 5) // 2):
         return False
-    return not (set(rw) & set(_words(said)))
+    return not (set(_words(reply)) & set(_words(said)))
 
 
 def check(text: str, ev: Evidence) -> Result:
