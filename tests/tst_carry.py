@@ -69,7 +69,7 @@ def main():
                 continue
             n += 1
             v = ch.classify(t)
-            if v is not None and v.label in WORD and t.lower().strip("?!. ") != "what's more than that" and not t.lower().startswith("give me an ex"):      # (that one really is a "more"; a typo'd "give me an example" really is an example request)
+            if v is not None and v.label in WORD and t.lower().strip("?!. ") != "what's more than that" and not t.lower().startswith("give me an ex") and t.lower().strip("?!. ") != "summarize":      # (that one really is a "more"; a typo'd "give me an example" really is an example request)
                 bad += 1
                 print(f"   taken: {t!r} -> {v.label}")
     check(f"none of {n} short real lines is read as a carry-over (real ones taken: {bad})", bad == 0)

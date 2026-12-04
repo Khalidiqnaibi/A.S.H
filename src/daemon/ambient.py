@@ -1066,31 +1066,27 @@ class AmbientRuntime:
         kids = getattr(self, "kids", None)
         if text and kids is not None and kids.active:
             text = kids.filter(text)                 # nothing grown-up said to a child, whoever wrote it
-        if text and meta.get("outcome") != "thinking_cue" and meta.get("source") != "reminder":
-            self._last_out = text
-            self._last_out_at = self.clock()
-        if self.remarks is not None and text:
-            try:
-                self.remarks.said(text, meta)
-            except Exception:
-                logger.exception("Remark log failed")
+        _raw, _steps = text, []                      # what the model wrote, and each correction made to it: [(what was wrong, say it to the person)]
         if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and voicectl.claimed_action(text)):
             # The model said it turned something off, went to sleep... It
             # can't: only the voice commands can. Say so instead.
             logger.info("Model claimed an action it cannot do -- replaced: %r", text[:120])
             text = voicectl.HONEST
+            _steps.append(("claimed an action only the voice commands can do", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow" and self._device_claim_fixed(text)):
             # "Mic and camera are both already off", said while the microphone was on: the model cannot see the sensors, so what it says
             # about them is checked against what they are.
             fixed = self._device_claim_fixed(text)
             logger.info("Model stated a device state that is not so -- replaced: %r -> %r", text[:100], fixed)
             text = fixed
+            _steps.append(("stated a device state that is not so", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and honest.claimed_unperformed(text)):
             # "I've sent the email": nothing was sent. A tool that really ran is exempt.
             logger.info("Model claimed something it did not do -- replaced: %r", text[:120])
             text = honest.NOT_DONE
+            _steps.append(("claimed something I had not done", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False)
                 and honest.false_report(text, can_face=getattr(self, "face", None) is not None, muted=bool(self.gate.muted),
@@ -1100,22 +1096,26 @@ class AmbientRuntime:
                                         can_media=getattr(self, "media", None) is not None, can_remember=True)
             logger.info("Model reported something it did not do (or denied what it can) -- replaced: %r", text[:120])
             text = fixed
+            _steps.append(("reported something I had not done, or denied what I can do", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and self._denied_capability(text)):
             # "You can't teach me new concepts": ASH can, and says how.
             logger.info("Model denied something ASH can do -- replaced: %r", text[:120])
             text = self._denied_capability(text)
+            _steps.append(("denied something I can do", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and self._ungrounded_self_claim(text)):
             # "I can see you're tired" with the camera off, "I heard you" with the microphone muted: said about itself, and not so.
             fixed = self._ungrounded_self_claim(text)
             logger.info("Model claimed a sense ASH does not have right now -- replaced: %r", text[:120])
             text = fixed
+            _steps.append(("claimed a sense I do not have right now", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and honest.invented_reply(text)):
             # "Minimum interventions mode activated", "here are some cat pictures", "(pause)": made up.
             logger.info("Model invented an action or a result -- replaced: %r", text[:120])
             text = honest.invented_reply(text)
+            _steps.append(("made up an action or a result", False))
         if (text and (meta.get("addressed") or str(meta.get("pathway", "")).lower() == "offer")
                 and str(meta.get("pathway", "")).lower() in ("slow", "offer") and not meta.get("degraded")):
             try:
@@ -1137,12 +1137,14 @@ class AmbientRuntime:
                         logger.info("The model repeated what it was handed instead of answering: %r", clean[:100])
                         self.stats["echoed"] = self.stats.get("echoed", 0) + 1
                         clean = "I don't have a good answer to that one -- can you put it another way?"
+                        _steps.append(("repeated what I was handed instead of answering", True))
                     _res = _gc.check(clean, _wm.World(self).evidence(str(self._known_text() if callable(self._known_text) else self._known_text or ""), self._memory_has))
                     self._last_ground = _res.trace()
                     if _res.changed:
                         self.stats["ungrounded"] = self.stats.get("ungrounded", 0) + len(_res.dropped) + len(_res.flagged)
                         logger.info("Grounding: %s", _res.trace())
                         clean = _res.text
+                        _steps.append(("left out what nothing you told me backs", True))
                 except Exception:
                     logger.debug("grounding check failed", exc_info=True)
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow" and getattr(self, "_ctx", None) is not None:
@@ -1157,6 +1159,8 @@ class AmbientRuntime:
                     logger.debug("personality failed", exc_info=True)
             if clean != text:
                 logger.info("Took something out of a model answer: %r", text[:120])
+                if not _steps:
+                    _steps.append(("tidied the wording", False))
             text = clean.strip() or "I'm not sure how to help with that."
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
                 try:
@@ -1182,6 +1186,25 @@ class AmbientRuntime:
                     self.repeat.note(text)                  # a rule's line: said, but never trimmed
             except Exception:
                 logger.exception("Repeat guard failed")
+        if _steps and text and text != _raw:
+            # What was changed is logged, and what is shown is what is said: the corrected line, with a short note of what was corrected. The model's own words stay in the log only.
+            _say = [w for w, tell in _steps if tell]
+            if self.remarks is not None:
+                try:
+                    self.remarks._write({"t": self.remarks.clock(), "kind": "correction", "pathway": str(meta.get("pathway", "")), "raw": _raw[:600], "final": text[:600], "steps": [w for w, _t in _steps]})
+                except Exception:
+                    logger.debug("correction log failed", exc_info=True)
+            self._last_correction = {"raw": _raw, "final": text, "steps": [w for w, _t in _steps]}
+            if _say and meta.get("addressed") and "(Corrected:" not in text:
+                text = text.rstrip() + " (Corrected: I " + _say[0] + ".)"
+        if text and meta.get("outcome") != "thinking_cue" and meta.get("source") != "reminder":
+            self._last_out = text
+            self._last_out_at = self.clock()
+        if self.remarks is not None and text:
+            try:
+                self.remarks.said(text, meta)
+            except Exception:
+                logger.exception("Remark log failed")
         if text and meta.get("pathway") != "explain" and meta.get("outcome") != "thinking_cue" and str(text).strip().lower() not in _WAIT_FILLERS:
             try:
                 _wh = dict(self._last_why) if self._last_why else {}
@@ -9725,6 +9748,8 @@ class AmbientRuntime:
                 return False
         except Exception:
             pass
+        if re.search(r"\b(?:how\s+(?:can|do|could|would)\s+i|can\s+i|could\s+i|should\s+i|what\s+(?:can|should)\s+i|do\s+you\s+think\s+i)\s+(?:\w+\s+){0,2}?(?:use|make|build|reuse|turn|repurpose|do\s+with|sell|fix)\b|\b(?:my|our)\s+(?:project|idea|plan)\b", text, re.I):
+            return False   # 4 Dec 13:05: 'how can I use broken phones, motherboard?' was a question about the person's own plan, and 'broken phones' was looked up and kept as a song. Advice is not a lookup.
         from . import comprehend, typo
         reading = self._last_reading = comprehend.read(text, addressed=True, stack=getattr(self, "_topic_stack", ()))
         if reading.act in ("hypothesis", "statement", "feeling", "correction", "chatter", "answer"):
@@ -10862,7 +10887,7 @@ class AmbientRuntime:
             cmd = voicectl.Command("face", voicectl.FACES[text.strip(" .!?").lower()])      # a bare "angry" right after a face is the next face
         if cmd is None and voicectl.AGAIN.match(text) and getattr(self, "_last_face", None) and now - self._last_face[1] <= 90.0:
             cmd = voicectl.Command("face", self._last_face[0])        # "Again." after a face: the same face
-        if cmd is None and not self._owned_elsewhere(text) and self._feel_or_status(text) == "status":
+        if cmd is None and not self._owned_elsewhere(text) and __import__("src.daemon.machine", fromlist=["parse"]).parse(text) is None and self._feel_or_status(text) == "status":   # "what takes the most memory" is the machine rule's, not the status line
             cmd = voicectl.Command("status")                     # worded unlike the rule ("is the battery low"), but by meaning it asks for the numbers
         elif cmd is not None and cmd.name == "status":
             c = self._choosers.get("feelings")
@@ -11215,6 +11240,9 @@ class AmbientRuntime:
                     say = f"Out loud I said: “{pair[1][:150]}”. On the screen it says: “{pair[0][:150]}”. " + say
                 elif not getattr(sp, "brief", False):
                     say = f"The last thing I said was the same out loud and on the screen: “{pair[0][:150]}”. If you heard something else, it was the voice reading it -- tell me which word and I'll fix how I say it."
+            _lc = getattr(self, "_last_correction", None)
+            if _lc:
+                say = (f"I corrected my last answer before showing it ({'; '.join(_lc['steps'][:3])}). The model had said: “{_lc['raw'][:150]}”. What is shown and what I say is the corrected line. ") + say
             self.response_sink(say, {"addressed": True, "source": "explain", "attention": None, "pathway": "explain"})
             address.conversation.note_ash_spoke(self.clock(), asked=False)
             self.gate.note_user_turn()

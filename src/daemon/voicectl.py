@@ -174,6 +174,7 @@ _DUR = re.compile(r"[,\s]+(?:for|until|till|in)\s+(?:the\s+next\s+)?(?:(?P<a>an?
                   r"(?P<u>hours?|hrs?|minutes?|mins?|seconds?|secs?)\s*[.!?]*\s*$", re.I)
 TIMED = ("mic_off", "camera_off", "screen_off", "privacy_on")
 
+_SHUTDOWN_WHY = re.compile(_A + r"(?:shut\s*down|shut\s+(?:yourself|ash)\s+down|turn\s+(?:yourself\s+)?off)[,\s]+(?:because|since|so|i\s+need|need\s+to|we\s+need|i\s+have\s+to|to\s+\w+|for\s+\w+)\b[^?]*$", re.I)
 
 def parse(text: str) -> Optional[Command]:
     t = (text or "").strip()
@@ -196,6 +197,8 @@ def parse(text: str) -> Optional[Command]:
     for name, rx in _COMPILED:
         if rx.match(t):
             return Command(name)
+    if _SHUTDOWN_WHY.match(t):
+        return Command("shutdown")                # "shut down need to fix you up": the order and its reason. 4 Dec it went to the model, which said "Shutting down" and did not. It still asks before it does.
     mb = _BARE_FACE.match(t)
     if mb and mb.group("w").lower().strip() in FACES:
         return Command("face", FACES[mb.group("w").lower().strip()])         # "angry face", "a sad look": 28 Nov, 'angry face' went to the model, which said 'Yes.'

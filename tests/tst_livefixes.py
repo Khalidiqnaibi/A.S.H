@@ -80,11 +80,61 @@ def l5():
         check(f"{t!r} is not answered as birthdays or a miss report", not (out and ("birthdays in the next month" in out[-1] or "get better" in out[-1] or "scored too few" in out[-1] or "Nothing stands out" in out[-1])), str(out[-1:]))
 
 
+def l6():
+    print(chr(10) + "=== L6. A shutdown with its reason is still a shutdown (4 Dec 16:46: the model said 'Shutting down' and did nothing) ===")
+    from src.daemon import voicectl
+    for t in ["shut down need to fix you up", "shut down because i need to fix you", "ash shut down so I can update you"]:
+        c = voicectl.parse(t)
+        check(f"{t!r} asks to confirm a shutdown", c is not None and c.name == "shutdown", str(c))
+    for t in ["shut down the computer", "shut down the music"]:
+        check(f"{t!r} is not ASH's shutdown", voicectl.parse(t) is None, str(voicectl.parse(t)))
+
+
+def l7():
+    print(chr(10) + "=== L7. The machine's own questions are answered from the machine (4 Dec 12:52: 'what is taking so much memory' returned a core-rule sentence; 'what processes are running' went to Wikipedia) ===")
+    from src.daemon import machine
+    for t, k in [("what's the top consumption of memory I have on my PC?", "memory"), ("which program uses the most memory", "memory"), ("what is my cpu usage", "cpu"), ("what is using my cpu", "cpu"),
+                 ("what background processes are running?", "procs"), ("what's running in the background", "procs")]:
+        check(f"{t!r} is the machine's {k}", machine.parse(t) == (k, ""), str(machine.parse(t)))
+    m = machine.Machine(procs=lambda: [("chrome.exe", 3 * 1024 ** 3, 10), ("python.exe", 1024 ** 3, 11), ("svchost.exe", 2 * 1024 ** 3, 12)], mem=lambda: (80.0, 13 * 1024 ** 3, 16 * 1024 ** 3), own_pid=11)
+    check("the running list names the biggest and counts them", "3 programs" in m.running() and "Chrome 3.0 GB" in m.running(), m.running())
+    import tst_realclassifier as trc
+    rt, took = trc.rig_with_encoder()
+    used, out = rt.say("what is the top consumption of memory I have on my PC", source="console")
+    check("by meaning it no longer becomes the generic status line", out and "The most:" in out[-1], str(out[-1:]))
+
+
+def l8():
+    print(chr(10) + "=== L8. A question about the person's own plan is advice, not a lookup (4 Dec 13:05: 'broken phones' was kept from Wikipedia as a song) ===")
+    import tst_realclassifier as trc
+    from types import SimpleNamespace as NS
+    rt, took = trc.rig_with_encoder()
+    rt.cfg.knowing = True
+    for t, expect in [("How can I use broken phones, motherboard?", False), ("do you think I should build a robot", False), ("im trying to finish my project with a broken phone", False), ("what is a pushdown automaton", True)]:
+        ev = NS(text=t, source="console", addressed=True, meta={}, modality=None, urgency=0.0)
+        looked = []
+        rt._learn_fetch = lambda: (looked.append(1) or (lambda *a, **k: None))
+        got = rt._knowing_gate(ev, 0.0)
+        check(f"{t!r} {'is' if expect else 'is not'} looked up", got is expect, str((got, len(looked))))
+
+
+def l9():
+    print(chr(10) + "=== L9. 'Summarize what you just said' is about ASH's own last answer (4 Dec 12:55: 'Sorry?', then the model asked what to summarize) ===")
+    from src.daemon import speech
+    for t in ["Summarize.", "Summarize what you just said.", "summarize your last answer", "sum that up"]:
+        check(f"{t!r} asks for the short version of the last answer", speech.wants_short(t))
+    check("'summarize this page' is still the page summary, not the last answer", not speech.wants_short("summarize this page"))
+
+
 if __name__ == "__main__":
     l1()
     l2()
     l3()
     l4()
     l5()
+    l6()
+    l7()
+    l8()
+    l9()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

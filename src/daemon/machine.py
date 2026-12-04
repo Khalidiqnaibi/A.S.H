@@ -47,13 +47,25 @@ _BATTERY = re.compile(_LEAD + r"(?:how(?:'s|\s+is)\s+(?:my|the)\s+(?:laptop'?s?\
                       r"how\s+much\s+(?:battery|charge)\s+(?:do\s+i\s+have|is\s+left|have\s+i\s+got|left)|is\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery\s+(?:charging|low|full|dying)|battery\s+(?:level|percentage|status))\s*[?.!]*\s*$", re.I)
 
 
+_TOPMEM = re.compile(_LEAD + r"(?:what(?:'s|\s+is)\s+the\s+(?:top|biggest|highest)\s+(?:consumption|use|usage|consumer)\s+of\s+(?:my\s+|the\s+)?(?:memory|ram)(?:\s+(?:i\s+have\s+)?on\s+my\s+(?:pc|computer|laptop|machine))?|"
+                     r"which\s+(?:program|app|application|process)\w*\s+(?:is\s+)?(?:uses?|using|takes?|taking|eats?|eating)\s+(?:the\s+)?(?:most|so\s+much)\s+(?:of\s+)?(?:my\s+)?(?:memory|ram))\s*[?.!]*\s*$", re.I)
+_CPU = re.compile(_LEAD + r"(?:what(?:'s|\s+is)\s+(?:my\s+|the\s+)?cpu\s+(?:usage|load|at|doing)|how\s+(?:busy|loaded)\s+is\s+(?:my\s+|the\s+)?(?:cpu|processor)|what(?:'s|\s+is)\s+(?:using|taking|eating|hogging)\s+(?:up\s+)?(?:all\s+|so\s+much\s+|most\s+of\s+)?(?:my\s+|the\s+)?(?:cpu|processor)|"
+                  r"which\s+(?:program|app|application|process)\w*\s+(?:is\s+)?(?:uses?|using|takes?|taking)\s+(?:the\s+)?(?:most|so\s+much)\s+(?:of\s+)?(?:my\s+)?(?:cpu|processor))\s*[?.!]*\s*$", re.I)
+_PROCS = re.compile(_LEAD + r"(?:what|which)\s+(?:background\s+)?(?:processes|programs|apps|applications|tasks)\s+(?:are\s+)?(?:running|open|active)(?:\s+(?:right\s+now|now|in\s+the\s+background))?\s*[?.!]*\s*$|"
+                    r"^" + r"(?:what(?:'s|\s+is)\s+running\s+(?:in\s+the\s+background|right\s+now|on\s+my\s+(?:pc|computer|laptop|machine)))\s*[?.!]*\s*$", re.I)
+
+
 def parse(text: str) -> Optional[Tuple[str, str]]:
     """("memory", "") / ("specs", "") / ("run", "GTA 6"), or None."""
     t = (text or "").strip()
     if not t or len(t) > 120:
         return None
-    if _MEM.match(t):
+    if _MEM.match(t) or _TOPMEM.match(t):
         return ("memory", "")
+    if _CPU.match(t):
+        return ("cpu", "")
+    if _PROCS.match(t):
+        return ("procs", "")
     if _SPECS.match(t):
         return ("specs", "")
     if _BATTERY.match(t):
@@ -228,6 +240,40 @@ class Machine:
             line += " Say “unload the model” and I'll let that go until the next question."
         return line
 
+    def cpu(self) -> str:
+        """The processor's load now and the programs using the most of it."""
+        import psutil
+        ps = []
+        for p in psutil.process_iter(["name", "pid"]):
+            try:
+                p.cpu_percent(None)
+                ps.append(p)
+            except Exception:
+                continue
+        total = psutil.cpu_percent(interval=0.4)
+        by: Dict[str, float] = {}
+        for p in ps:
+            try:
+                n = _name(p.info.get("name") or "")
+                if n.lower() in ("system idle process", "idle"):
+                    continue
+                by[n] = by.get(n, 0.0) + p.cpu_percent(None) / max(1, psutil.cpu_count(logical=True) or 1)
+            except Exception:
+                continue
+        top = [(n, v) for n, v in sorted(by.items(), key=lambda kv: -kv[1]) if v >= 0.5][:4]
+        line = f"The processor is at {total:.0f}%."
+        line += (" The most: " + ", ".join(f"{n} {v:.0f}%" for n, v in top) + ".") if top else " Nothing in particular is using much of it."
+        return line
+
+    def running(self) -> str:
+        """How many programs are running and which hold the most memory."""
+        by: Dict[str, int] = {}
+        for name, rss, pid in self.procs():
+            n = _name(name)
+            by[n] = by.get(n, 0) + rss
+        top = sorted(by.items(), key=lambda kv: -kv[1])[:6]
+        return f"{len(by)} programs are running. The biggest by memory: " + ", ".join(f"{n} {_gb(b)}" for n, b in top) + "." if by else "I couldn't read the running programs just now."
+
     def specs(self) -> str:
         s = self._spec = self._spec or self.spec()
         bits = []
@@ -284,6 +330,10 @@ class Machine:
     def answer(self, kind: str, what: str = "") -> str:
         if kind == "memory":
             return self.memory()
+        if kind == "cpu":
+            return self.cpu()
+        if kind == "procs":
+            return self.running()
         if kind == "specs":
             return self.specs()
         if kind == "battery":

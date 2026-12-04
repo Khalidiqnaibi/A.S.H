@@ -50,7 +50,7 @@ _CANCEL = re.compile(_LEAD + r"(?:never\s*mind(?:\s+(?:that|it))?|forget\s+(?:th
 
 _SHORT = re.compile(_LEAD + r"(?:(?:give\s+me\s+|what'?s\s+|just\s+)?(?:the\s+)?(?:short|quick)\s+version|"
                     r"tl;?\s*dr|(?:give\s+me\s+|just\s+)?the\s+gist|too\s+long|in\s+short|"
-                    r"(?:can\s+you\s+)?(?:summari[sz]e|shorten)\s+(?:that|it)|shorter|briefly|"
+                    r"(?:can\s+you\s+)?(?:summari[sz]e|shorten)(?:\s+(?:that|it|what\s+you(?:\s+just)?\s+said|your\s+(?:last\s+)?(?:answer|reply|response)|the\s+last\s+(?:answer|one)))?|sum\s+(?:that|it)\s+up|shorter|briefly|"
                     r"(?:can\s+you\s+)?say\s+(?:that|it)\s+(?:shorter|briefly|in\s+short))" + _END, re.I)
 
 _BRIEF_ON = re.compile(_LEAD + r"(?:(?:please\s+)?(?:keep|make)\s+(?:it|them|your\s+answers|things|answers)\s+"
