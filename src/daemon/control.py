@@ -543,6 +543,7 @@ class Control:
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
         self._recent: List[float] = []
+        self.looker = None                                      # actlook.Looker: look at the screen after an action and say what was seen (None: no look)
         self.last: Optional[Dict[str, Any]] = None              # the last thing done, for "why did you do that" / "that was wrong" (ctlmore.py)
         self._cur_text = ""
         self.stats = {"done": 0, "refused": 0, "asked": 0, "failed": 0}
@@ -617,6 +618,7 @@ class Control:
             self.stats["refused"] += 1
             return "That's a lot of key presses in a minute -- I've stopped for a moment in case I misheard something."
         ok = False
+        _before = self.looker.before(a) if self.looker is not None else None          # act, then look (actlook.py)
         if a.kind == "keys":
             ok = all(self.ex.keys(a.keys) for _ in range(max(1, a.repeat)))
         elif a.kind == "type":
@@ -672,6 +674,14 @@ class Control:
         self.stats["done" if ok else "failed"] += 1
         if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "move"):
             self.last = {"kind": a.kind, "keys": tuple(a.keys), "arg": a.arg if a.kind != "scroll" else a.repeat, "at": now, "title": title, "text": self._cur_text}
+            if self.looker is not None:
+                try:
+                    clause, verdict = self.looker.after(a, _before)
+                except Exception:
+                    clause, verdict = "", None
+                self.last["verified"] = verdict
+                if clause:
+                    return (a.say.rstrip(".") + ", but " + clause[4:]) if verdict is False and clause.startswith("But ") else a.say + " " + clause
         return a.say if ok else "I couldn't do that -- I couldn't reach the keyboard or mouse."
 
     def status(self) -> Dict[str, Any]:

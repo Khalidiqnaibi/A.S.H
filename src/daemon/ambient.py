@@ -737,6 +737,7 @@ class AmbientRuntime:
         self.control: Optional[Control] = None
         if self.cfg.media and (self.cfg.media_cfg or {}).get("control", True):
             self.control = Control(ControlConfig.from_dict(self.cfg.control_cfg), clock=lambda: self.clock())
+            self.control.looker = self._make_looker()                      # act, then look: what was done is checked on the screen (actlook.py)
         self.weather: Optional[Weather] = None
         if self.cfg.weather:
             self.weather = Weather(WeatherConfig.from_dict(self.cfg.weather_cfg), clock=lambda: self.clock())
@@ -6234,6 +6235,21 @@ class AmbientRuntime:
         except Exception:
             logger.debug("no window title", exc_info=True)
         return ""
+
+    def _make_looker(self):
+        """The second look after a key press or a click (actlook.py): the front window's title, the screen reader's lines, the privacy blocklist and the pause, read live."""
+        from .actlook import Looker
+
+        def _lines():
+            ex = self.control.ex
+            if hasattr(ex, "_ocr_lines"):
+                return [t for t, _x, _y in ex._ocr_lines()]
+            return [t for t, _x, _y in ex.screen_items(60)] if hasattr(ex, "screen_items") else []
+
+        def _blocked(title):
+            aw = getattr(self.periphery, "sensors", {}).get("active_window")
+            return bool(aw is not None and title and aw.is_blocked(title))
+        return Looker(self._front_title, _lines, _blocked, lambda: bool(self.privacy.paused), lambda s: time.sleep(s) if s > 0 and not getattr(self, "_test_no_wait", False) else None)
 
     def _ctlmore_request(self, ev, now: float) -> bool:
         """What is said about or after a control action: why / that was wrong / a third "never mind" / a frustration remark / a bare number after a volume line / keep pressing a key until X is on the
