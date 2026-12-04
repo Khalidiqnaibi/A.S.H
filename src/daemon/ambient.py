@@ -10205,6 +10205,15 @@ class AmbientRuntime:
                           "pathway": str(getattr(pw, "value", pw or "")),
                           # whether a model call really wrote the words ("verbatim"/"rule": no; "llm": yes), from the narration itself
                           "narration": str(nar.get("mode", "")), "model_calls": nar.get("calls")}
+        try:                                           # what the answer stood on: where it came from, what was cleaned out of it, what the line brought to mind (worldmodel.py, groundcheck.py, hubs.py)
+            from . import worldmodel as _wm
+            _rd2 = getattr(self, "_last_reading", None)
+            _focus = (_rd2.focus if _rd2 is not None else "") or ""
+            self._last_why["sources"] = _wm.World(self).sources_line(_focus) if _focus else ""
+            self._last_why["ground"] = str(getattr(self, "_last_ground", "") or "") if self._last_why["pathway"] in ("slow", "escalated") else ""
+            self._last_why["evoked"] = [e[1] for e in (getattr(self.brain, "last_evoked", None) or [])][:3]
+        except Exception:
+            pass
 
     def _follow_mood(self, now: float):
         """The brain ran its sentiment model on what the user just asked: fold

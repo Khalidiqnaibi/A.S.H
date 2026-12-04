@@ -220,8 +220,19 @@ def e5_no_model_said_right():
     check("a self-model answer is explained as that", "live state" in explain.explain({"kind": "self"}) and "live state" in explain.source_reply({"kind": "self"}))
 
 
+def e6_stood_on():
+    print(chr(10) + "=== E6. What the answer stood on ===")
+    w = {"kind": "answer", "query": "tell me about my snake and the tank", "intent": None, "tool": None, "pathway": "slow", "narration": "llm", "model_calls": 1,
+         "sources": "from your notes and what you said", "ground": "left out (nothing you said backs it): As you mentioned", "evoked": ["snake tank"]}
+    s = explain(w)
+    check("it says where the answer came from", "came from your notes and what you said" in s, s)
+    check("it says something was taken out", "took out part of the model" in s)
+    check("it says what the line brought to mind", "brought to mind snake tank" in s)
+    check("a record without them is unchanged", explain({"kind": "self"}) == explain({"kind": "self"}) and "What I said on that" not in explain({"kind": "answer", "query": "x", "pathway": "slow"}))
+
+
 if __name__ == "__main__":
-    for fn in (e1_reading, e2_wording, e3_runtime, e4_did_it_and_slow, e5_no_model_said_right):
+    for fn in (e1_reading, e2_wording, e3_runtime, e4_did_it_and_slow, e5_no_model_said_right, e6_stood_on):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
