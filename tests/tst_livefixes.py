@@ -126,6 +126,24 @@ def l9():
     check("'summarize this page' is still the page summary, not the last answer", not speech.wants_short("summarize this page"))
 
 
+def l10():
+    print(chr(10) + "=== L10. 'Why are you frustrated?' is answered from ASH's own feelings (4 Dec 12:52: an apology, then the model saying it felt nothing, while the engine said frustration was strong) ===")
+    from types import SimpleNamespace as N
+    from src.daemon import feelings as fe
+    for t, want in [("Why are you frustrated?", ("frustration", True)), ("are you frustrated", ("frustration", False)), ("you seem sad", ("sad", False)), ("how are you", None), ("are you ready", None)]:
+        check(f"{t!r} is read as {want}", fe.emotion_question(t) == want, str(fe.emotion_question(t)))
+    res = N(emotions={"happy": 6.0, "frustration": 4.0, "calm": 1.0}, reasons=["three corrections today"])
+    a = fe.about_emotion(res, "frustration", True)
+    check("a strong feeling is owned, with the engine's own reason", a.startswith("Some, yes") and "three corrections today" in a, a)
+    b = fe.about_emotion(res, "sad", True)
+    check("a low one is not claimed, and no reason is invented", b.startswith("Not really") and "won't make one up" in b and "happy" in b, b)
+    check("with no reading it says so", "don't have a reading" in fe.about_emotion(N(emotions={}, reasons=[]), "sad", False))
+    import tst_realclassifier as trc
+    rt, took = trc.rig_with_encoder()
+    used, out = rt.say("why are you frustrated", source="console")
+    check("in the runtime it is a rule, not an apology or the model", out and out[-1] != "MODEL" and "Sorry" not in out[-1], str(out[-1:]))
+
+
 if __name__ == "__main__":
     l1()
     l2()
@@ -136,5 +154,6 @@ if __name__ == "__main__":
     l7()
     l8()
     l9()
+    l10()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

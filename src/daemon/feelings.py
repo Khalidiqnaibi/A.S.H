@@ -306,3 +306,40 @@ class Feelings:
 
 def _times(n: int) -> str:
     return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
+_STEM = {"frustrated": "frustration", "frustrating": "frustration", "annoyed": "frustration", "irritated": "frustration", "mad": "angry", "angry": "angry", "upset": "sad", "sad": "sad", "down": "sad",
+         "happy": "happy", "glad": "happy", "excited": "excitement", "anxious": "anxiety", "nervous": "anxiety", "worried": "anxiety", "scared": "fear", "afraid": "fear", "bored": "boredom",
+         "calm": "calm", "proud": "pride", "curious": "curiosity", "confident": "confidence", "tired": "fatigue", "ashamed": "shame", "guilty": "guilt"}
+_EMO_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?P<why>why)\s+(?:are|were)\s+you|are\s+you(?:\s+(?:really|actually|still|so))?|do\s+you\s+(?:feel|get)|you\s+(?:seem|sound))\s+(?:feeling\s+)?(?P<w>[a-z]+)\W*$", re.I)
+
+
+def emotion_question(text: str):
+    """('frustration', why?) for 'are you frustrated' / 'why are you frustrated' / 'you seem sad'; None when the word is not a feeling ASH tracks."""
+    m = _EMO_Q.match((text or "").strip())
+    if not m:
+        return None
+    w = m.group("w").lower()
+    k = _STEM.get(w)
+    return (k, bool(m.group("why"))) if k else None
+
+
+def about_emotion(res, emotion: str, why: bool) -> str:
+    """Whether ASH feels `emotion`, from the engine's own numbers, and what it holds as the reason. Nothing made up: the strongest feelings and the engine's reasons are all it can say."""
+    emos = sorted(((k, float(v)) for k, v in (getattr(res, "emotions", None) or {}).items()), key=lambda t: -t[1])
+    if not emos:
+        return "I don't have a reading of my own feelings to answer that from yet."
+    sc = _scale(emos)
+    have = {k: v for k, v in emos}
+    v = have.get(emotion, 0.0)
+    top = [k for k, x in emos if x >= 0.25 * sc][:2]
+    reasons = [str(r) for r in (getattr(res, "reasons", None) or [])][:2]
+    if v >= 0.35 * sc:
+        s = f"Some, yes: {emotion} is one of the stronger things I'm reading right now."
+        if why:
+            s += (" What I have for why: " + "; ".join(reasons) + ".") if reasons else " I don't have a recorded reason for it, only that it is there."
+        return s
+    s = f"Not really: {emotion} is low right now." + (" What is strongest is " + ", ".join(top) + "." if top else "")
+    if why:
+        s += " So I can't give a reason for it; I won't make one up."
+    return s

@@ -7344,6 +7344,13 @@ class AmbientRuntime:
     def _feelings_request(self, ev, now: float) -> bool:
         """"How are you feeling?": from what actually happened today (feelings.py), not made up by the model."""
         f = self.feelings
+        if f is not None and self._user_source(ev) and self._meant_for_ash(ev):
+            from . import feelings as _fe0
+            _eq = _fe0.emotion_question(str(getattr(ev, "text", "") or ""))
+            _res0 = getattr(getattr(self.brain, "homeostasis", None), "last_emotion_result", None)
+            if _eq is not None:         # "why are you frustrated?" was an apology from a rule, then the model saying it felt nothing, after the engine had said frustration was strong (4 Dec)
+                self._wonder_say(ev, type("R", (), {"say": _fe0.about_emotion(_res0, _eq[0], _eq[1]), "outcome": "moment"})())
+                return True
         if f is None or not self._user_source(ev) or not self._meant_for_ash(ev) or not self._asks_feelings(str(getattr(ev, "text", "") or "")):
             return False
         from . import feelings as _fe
