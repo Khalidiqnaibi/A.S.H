@@ -3905,6 +3905,31 @@ class AmbientRuntime:
                 self._memdesk_pending = None
                 return say(memdesk.listing(self, s, now))
         parsed = memdesk.parse(text)
+        if parsed is None and len(text.split()) <= 16 and not learnweb.asks_status(text):
+            from . import mindread
+            mr = mindread.parse(text)
+            if mr is not None:
+                mk, marg = mr
+                if mk == "profile":
+                    self._last_why = {"kind": "memory", "sources_struct": [{"source": "what you told me", "kind": "told", "text": ""}]}
+                    return say(mindread.profile(self))
+                if mk == "notes":
+                    return say(mindread.notes_listing(self))
+                if mk == "example" and not marg:
+                    _rd0 = getattr(self, "_last_reading", None)
+                    marg = ((_rd0.focus if _rd0 is not None else "") or "").strip()
+                if marg:
+                    ans, mparts = mindread.from_held(self, mk, marg)
+                    if ans:
+                        prov = mindread.provenance(mparts)
+                        say(ans)
+                        self._last_why = {"kind": "memory", "sources_struct": prov, "sources": mindread.sources_phrase(prov)}
+                        return True
+                    if mparts:
+                        from . import memdesk as _md
+                        self.brain.learned_note = _md.note_for(marg, mparts)
+                        self._memdesk_note_at = now
+                return False
         if parsed is None and len(text.split()) <= 14:
             route = self._meaning_route(text)
             if route is not None and route.sure and route.label == "memory_ask" and not re.search(r"\b(?:lear\w*|lern\w*|taught)\b", text, re.I):
