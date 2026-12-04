@@ -3670,6 +3670,18 @@ class AmbientRuntime:
         except Exception:
             return
         d = q.pop(0)
+        # 4 Dec 19:07-19:17: a complaint kept at 96% memory was answered 90 s later against whatever screen was then up ("You're in VS Code"),
+        # and "tell me what you suggest" 3 minutes late with "I don't have eyes". A kept question is answered only if nothing has happened since:
+        # not if the person has said anything else to ASH in the meantime, and never one that is about what is in front of them.
+        moved_on = float(getattr(self, "_last_said_t", 0.0) or 0.0) > float(d["at"]) + 5.0
+        about_now = bool(re.search(r"\b(?:screen|see|look(?:ing)?|watch(?:ing)?|diagram|window|camera|this|here|now|suggest|code)\b", d["text"], re.I))
+        if moved_on or about_now:
+            try:
+                self.response_sink(f"I couldn't get to “{d['text'][:80]}” in time, and you've moved on, so I won't answer it late. Ask it again if you still want it.",
+                                   {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+            except Exception:
+                logger.exception("Could not drop a kept question")
+            return
         try:
             from src.senses.base import Modality, SensorEvent
             self.response_sink(f"You asked me earlier: “{d['text'][:80]}” -- memory has freed up, so here's the answer.",
@@ -3683,6 +3695,7 @@ class AmbientRuntime:
         try:
             if not self._user_source(ev) or self.privacy.paused or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
                 return
+            self._last_said_t = self.clock()
             t = text or str((getattr(ev, "meta", None) or {}).get("heard_as") or getattr(ev, "text", "") or "")
             if self._SHOULD.match(t):
                 return                                  # a correction is not a line to replay
@@ -8379,9 +8392,35 @@ class AmbientRuntime:
         text = str(getattr(ev, "text", "") or "")
         if len(text) > 80 or not self._READ_ALOUD.match(text):
             return False
+        return self._look_at_screen(ev, text)
+
+    # A question about the SCREEN ("what do you see on my screen", "what's on my screen", "what about now" right after one) is the screen's,
+    # never the camera's: 4 Dec 19:05-19:14 answered "I see a person" / "I don't see anyone in front of the camera" to each of them.
+    _SCREEN_Q = re.compile(
+        r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:what\s+(?:do|can|could)\s+you\s+see\s+(?:on|in)\s+(?:my|the|this)\s+(?:screen|display|monitor)"
+        r"|what(?:'s|\s+is)\s+(?:on|in)\s+(?:my|the|this)\s+(?:screen|display|monitor)|(?:look|have\s+a\s+look|take\s+a\s+look)\s+(?:at|on)\s+(?:my|the|this)\s+(?:screen|display|monitor))"
+        r"(?:[,\s]+ash)?(?:\s+(?:now|right\s+now|please))*\s*[?.!]*\s*$", re.I)
+    _SCREEN_AGAIN = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+about\s+now|and\s+now|how\s+about\s+now|now\??|look\s+again)\s*[?.!]*\s*$", re.I)
+
+    def _screen_question(self, ev, now: float) -> bool:
+        """Plan for a screen question: take the screenshot (asking is the consent), read it, answer -- or say exactly which step could not be done.
+        It never falls back to the camera."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        again = bool(self._SCREEN_AGAIN.match(text)) and getattr(self, "_last_sense", "") == "screen" and self.clock() - getattr(self, "_last_sense_t", 0.0) < 300
+        if not (again or (len(text) <= 90 and self._SCREEN_Q.match(text))):
+            return False
+        return self._look_at_screen(ev, text)
+
+    def _look_at_screen(self, ev, text: str) -> bool:
         sc = self.periphery.sensors.get("screenshot") if getattr(self, "periphery", None) is not None else None
         if sc is None or not hasattr(sc, "look_now"):
+            if self._SCREEN_Q.match(text) or self._SCREEN_AGAIN.match(text):
+                self._wonder_say(ev, type("R", (), {"say": "I have no screen reader on this machine, so I can only tell you the name of the window in front.", "outcome": "desktop"})())
+                return True
             return False                                   # no screen reader: it goes where it did
+        self._last_sense, self._last_sense_t = "screen", self.clock()
         try:
             v = sc.look_now()
         except Exception:
@@ -9445,6 +9484,8 @@ class AmbientRuntime:
 
         # The camera, when it is on: before "who was that?" below (a present "who is this?" is the camera's), and
         # before the memory's own "forget X" / "remember X" ("forget Omar's face" is the camera's).
+        if self._screen_question(ev, now):
+            return True
         if self._look_request(ev, now):
             return True
         if self._selfknow_request(ev, now):

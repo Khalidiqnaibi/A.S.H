@@ -37,6 +37,29 @@ def main():
     rt._tick()
     check("then it goes to the model, with a line saying it is the earlier question", len(rt.calls) == n + 1 and rt.calls[-1] == q and any("You asked me earlier" in t for t in out_before), f"{rt.calls[-2:]} {out_before}")
     check("and is not kept any more", not rt._deferred)
+    print("\n=== D2b. Moved on, or about what is in front of them: not answered late ===")
+    rt = tm.rig()
+    rt.cfg.defer_mem_pct = 92.0
+    mem = [95.0]
+    rt._memory_percent = lambda: mem[0]
+    rt.say("write me a limerick about a lighthouse keeper")
+    rt.clock = (lambda c=rt.clock: c() + 60.0)
+    rt.say("what model are you running")                  # the person said something else since
+    mem[0] = 50.0
+    n = len(rt.calls)
+    out = []
+    sink = rt.response_sink
+    rt.response_sink = lambda text, meta: (out.append(text), sink(text, meta))
+    rt._deferred_step(rt.clock())
+    check("not asked: a line said since means they moved on", len(rt.calls) == n and not rt._deferred and any("moved on" in t for t in out), f"{rt.calls[n:]} {out}")
+    rt = tm.rig()
+    rt.cfg.defer_mem_pct = 92.0
+    rt._memory_percent = lambda: 95.0
+    rt.say("tell me what you suggest for this diagram")
+    rt._memory_percent = lambda: 40.0
+    n = len(rt.calls)
+    rt._deferred_step(rt.clock())
+    check("a question about what is in front of them is never replayed against a later screen", len(rt.calls) == n and not rt._deferred, str(rt.calls[n:]))
     print("\n=== D3. Three at most, and the old ones go ===")
     rt = tm.rig()
     rt.cfg.defer_mem_pct = 92.0
