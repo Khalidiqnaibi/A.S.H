@@ -85,7 +85,10 @@ def m1_music():
                  "", None, "pause " * 30, "pause the game", "pause my homework", "hold it", "freeze it", "start", "stop talking", "play something"):
         check(f"not music: {str(text)[:30]!r}", m.hear(text) is None)
     check("(no keys pressed for those)", len(m.ex_.keys) == n)
-    check("music off: not taken", mrig(music=False).hear("pause the music") is None)
+    mo = mrig(music=False)
+    check("music off: said to be off, no key pressed (the model used to answer 'Pausing the music.')", "switched off" in (mo.hear("pause the music") or "") and not mo.ex_.keys)
+    mo = mrig(enabled=False)
+    check("media off: a music line is said to be off, other lines are left alone", "switched off" in (mo.hear("next song") or "") and mo.hear("what time is it") is None and not mo.ex_.keys)
 
 
 def m2_photos():

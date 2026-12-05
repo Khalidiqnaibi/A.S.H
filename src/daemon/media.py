@@ -151,9 +151,14 @@ class Media:
 
     def hear(self, text: str, privacy_paused: bool = False) -> Optional[str]:
         """A music or photo request: what to say back, or None."""
-        if not self.cfg.enabled:
-            return None
         t = (text or "").strip()
+        if not self.cfg.enabled or not self.cfg.music:
+            # Off: a music request is said to be off. It went to the language model, which answered "Pausing the music." / "Next song is playing." / "Alright, I'll play some
+            # music for you." with nothing done (live run, real model).
+            if t and len(t) <= 80 and any(rx.match(t) for rx, _k, _s in _MUSIC):
+                return "Media control is switched off, so I have not done that."
+            if not self.cfg.enabled:
+                return None
         if not t or len(t) > 80:
             return None
         if self.cfg.music:
