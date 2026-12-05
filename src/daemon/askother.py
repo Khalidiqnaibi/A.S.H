@@ -26,6 +26,16 @@ _ASKING = re.compile(r"\b(?:ask|put|send|give|pass|see\s+what|check\s+with|run)\
 _QUESTION = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what|who|whom|whose|which|how|why|when|where|is|are|can|could|do|does|did|would|should|explain|tell\s+me)\b", re.I)
 
 
+_NOT_AN_ASK = re.compile(r"\b(?:switch|go|jump|change|swap|alt[- ]?tab)\s+(?:over\s+)?to\b|\b(?:open|close|launch|start|quit|exit|shut\s*(?:it\s+)?down|minimi[sz]e|maximi[sz]e|focus)\b|\bthen\b", re.I)
+
+
+def is_ask(text: str) -> bool:
+    """The line asks for something to be handed to an assistant ('ask that to Gemini', 'put that question to ChatGPT'), and is not a command that happens to name one ('tell me the time then switch to Claude then shut down' --
+    5 Dec 15:29 and 15:30, the new label took it twice)."""
+    t = str(text or "")
+    return bool(_ASKING.search(t)) and not _NOT_AN_ASK.search(t)
+
+
 def assistant(text: str) -> Optional[str]:
     t = " ".join(str(text or "").lower().split())
     for alias in sorted(_ALIAS, key=len, reverse=True):

@@ -260,6 +260,8 @@ def _decide(rt, text: str, now: float) -> Optional[str]:
 def _ask_other(rt, text: str, now: float) -> str:
     """'Ask that to Gemini': say exactly what will be opened and passed on, and do it only on a yes (askother.py)."""
     from . import askother, clipboard
+    if not askother.is_ask(text):
+        return None                    # a command that names an app ('switch to Claude then shut down') is not a request to send a question there
     key = askother.assistant(text)
     if key is None:
         return "Which assistant -- Gemini, ChatGPT, Claude or Copilot?"

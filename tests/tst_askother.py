@@ -22,6 +22,8 @@ def a1_unit():
     print(chr(10) + "=== A1. The pieces ===")
     check("the assistant is named in the line", askother.assistant("Ask that to Gemini.") == "gemini" and askother.assistant("put that question to Chat GPT") == "chatgpt"
           and askother.assistant("see what Copilot says about that") == "copilot" and askother.assistant("ask that to the machine") is None)
+    check("a request to ask is an ask; a command that names an app is not (5 Dec 15:29, 15:30)", all(askother.is_ask(x) for x in ("ask that to Gemini", "put that question to ChatGPT", "see what Copilot says about that", "send my last question to Claude"))
+          and not any(askother.is_ask(x) for x in ("tell me the time then switch to Claude then shut down", "make a plan: tell me the time then switch to Claude then shut down", "Switch to Cloud, then shut down.", "switch to Claude", "open Claude", "close Claude and shut down")))
     check("'cloud' is Claude only after 'ask / to / with', not the weather", askother.assistant("ask that to cloud") == "claude" and askother.assistant("the cloud was full of storms") is None)
     lines = ["What do you think about my conspiracy theory about neural networks?", "How much faster is an FPGA than a GPU for matrix multiplication?", "Ask that to Gemini."]
     check("the last real question, not the request to ask", askother.last_question(lines) == "How much faster is an FPGA than a GPU for matrix multiplication?", askother.last_question(lines))
@@ -52,6 +54,9 @@ def a2_runtime():
     used, out = rt.say("put that question to ChatGPT")
     used, out = rt.say("no")
     check("a no sends nothing", opened == [] and "won't send" in out[-1], f"{opened} {out[-1:]}")
+    for said in ["tell me the time then switch to Claude then shut down", "make a plan: tell me the time then switch to Claude then shut down", "Switch to Cloud, then shut down.", "switch to Claude"]:
+        used, out = rt.say(said)
+        check(f"{said!r} is not offered as a question to send to Claude", not any("passes your question" in o or "Go ahead?" in o and "Claude" in o for o in out), str(out[-2:]))
     used, out = rt.say("ask Omar to call me back")
     check("'ask Omar to call me back' is not it", "Go ahead?" not in (out[-1] if out else ""), str(out[-1:]))
 
