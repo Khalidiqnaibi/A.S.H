@@ -114,6 +114,7 @@ _SOUND_ALIKE = [
 _CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:waiting|pending)(?:\s+for\s+me)?|what\s+are\s+we\s+(?:talking|on)\s+about|what\s+were\s+we\s+(?:on|talking\s+about)|what\s+did\s+you\s+(?:just\s+)?ask\s+me|what\s+question\s+(?:is|are)\s+(?:open|waiting)|are\s+you\s+waiting\s+for\s+(?:me|an\s+answer))\W*$", re.I)
 _KNOW_IT = re.compile(r"^\W*(?:(?:ash|yes|yeah|yep|ok(?:ay)?|i\s+know|so|and)[,\s]+)*(?:i\s+(?:already\s+)?know\s+(?:these|those|that|this|them|it|about\s+(?:it|them|that))|i(?:'ve|\s+have)\s+(?:already\s+)?(?:used|seen|tried)\s+(?:it|them|these|those|that)|i\s+use\s+(?:it|them|these|those)(?:\s+(?:all\s+the\s+time|often|a\s+lot|every\s+day))?|already\s+know(?:\s+(?:that|these|it))?|know\s+(?:these|that|it))\b.*$", re.I)
 _NAME_FIX = re.compile(r"^\W*(?:(?:ash|so|and|no|well|ok(?:ay)?)[,\s]+)*(?:it'?s|its|it\s+is|that'?s|the\s+name\s+is|that\s+is)\s+(?P<right>[A-Za-z0-9 ]{3,30}?)\s+(?:and\s+)?not\s+(?P<wrong>[A-Za-z0-9 ]{2,30}?)\W*$", re.I)
+_NOTHING = re.compile(r"^\W*(?:(?:ash|oh|no|nah|well)[,\s]+)*(?:nothing|never\s*mind|nvm|forget\s+it|skip\s+it|it'?s\s+nothing|no\s+worries)\W*$", re.I)
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
 _CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
@@ -291,6 +292,9 @@ class Front:
                 except Exception:
                     pass
                 return self._say(ev, f"Okay -- I'll call it {right.title() if right.islower() else right}.", "answer")
+        # 1c4. "Nothing." / "never mind" right after ASH asked something ("I only caught part of that -- say the rest?"): that is the answer, not a line for the wish list (5 Dec 15:24)
+        if _NOTHING.match(text) and str(getattr(rt, "_last_out", "") or "").rstrip().endswith("?") and now - float(getattr(rt, "_last_out_at", 0.0) or 0.0) <= 30.0:
+            return self._say(ev, "Okay.", "answer")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue

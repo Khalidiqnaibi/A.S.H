@@ -5130,6 +5130,9 @@ class AmbientRuntime:
         text = str(getattr(ev, "text", "") or "").strip()
         if not text:
             return False
+        from . import wondering as _wd
+        if _wd._ASK_ME.search(text) and len(text.split()) <= 12:
+            return False                   # 'what do you want to ask me' is the question queue's, not 'what have I asked you to add' (5 Dec 13:56, 15:19)
 
         def say(line: str) -> bool:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
@@ -6771,6 +6774,7 @@ class AmbientRuntime:
         if getattr(self, "_told_dangling", None) == text.lower():
             return False                                    # said the same cut-off line again: let it through
         self._told_dangling = text.lower()
+        self._dangling_at = self.clock()
         last = re.sub(r"[^\w']+$", "", words[-1]).lower()
         say = {"on": "On what? I lost the end of that.", "about": "About what? I lost the end of that.", "of": "Of what? I lost the end of that.",
                "for": "For what? I lost the end of that.", "to": "To what? I lost the end of that.", "with": "With what? I lost the end of that.",
@@ -6873,7 +6877,8 @@ class AmbientRuntime:
     # "This is a free moment." said on its own (26 Nov: matched neither pattern and waited 50 s for the model): the invitation itself.
     _FREE_BARE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|well)[,\s]+)?(?:this\s+is|it'?s|it\s+is|i\s+have|i'?ve\s+got|i\s+got|we\s+have)?\s*"
                             r"(?:a\s+)?(?:free\s+moment|free\s+minute|spare\s+moment|bit\s+of\s+free\s+time)(?:\s+(?:now|here|ash))?\s*[.!]*\s*$|"
-                            r"^\W*(?:(?:hey\s+)?ash[,\s]+)?i'?m\s+free(?:\s+(?:now|for\s+a\s+bit|for\s+a\s+while))?\s*[.!]*\s*$", re.I)
+                            r"^\W*(?:(?:hey\s+)?ash[,\s]+)?i'?m\s+free(?:\s+(?:now|for\s+a\s+bit|for\s+a\s+while))?\s*[.!]*\s*$|"
+                            r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:go\s+ahead\s+and|please|you\s+can|just|ok(?:ay)?)[,\s]+)*ask(?:\s+me)?(?:\s+(?:something|a\s+question|anything|then|now|a\s+few|your\s+questions?))?(?:[,\s]+ash)?\s*[.!?]*\s*$", re.I)
     _FREE_ASK = re.compile(
         r"\b(?:what|anything|something|any\s+questions?|got\s+any|do\s+you\s+have|have\s+you\s+got|in\s+store|for\s+me|ask\s+me|"
         r"tell\s+me|say)\b", re.I)
@@ -6956,7 +6961,12 @@ class AmbientRuntime:
         self._free_until = now + (self.wonder.cfg.free_moment_s if self.wonder else 180.0)
         idle = self._idle_seconds()
         idle_s = 30.0 if idle is None else max(idle, 30.0)
-        if self._moment_step(now, idle_s, invited=True) or self._wonder_step(now, idle_s, invited=True):
+        asked_me = bool(re.search(r"\bask\b", text, re.I)) and not re.search(r"\bfree\b", text, re.I)
+        if asked_me:                                       # 'ask me': the questions ASH has been saving come first, then a mood check or a joke (5 Dec 13:54)
+            first = self._wonder_step(now, idle_s, invited=True) or self._moment_step(now, idle_s, invited=True)
+        else:
+            first = self._moment_step(now, idle_s, invited=True) or self._wonder_step(now, idle_s, invited=True)
+        if first:
             self._last_why = {"kind": "free_moment_invited"}
             return True
         held = []
