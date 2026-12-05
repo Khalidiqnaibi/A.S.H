@@ -9530,6 +9530,19 @@ class AmbientRuntime:
         ev.text = head + " " + text[:1].lower() + text[1:]
         ev.meta = {**dict(getattr(ev, "meta", None) or {}), "joined_cut": cut}
 
+    _BARE_STOP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:ok(?:ay)?[,\s]+)?(?:please\s+)?stop(?:\s+(?:it|that|this|now|please))*\W*$", re.I)
+
+    def _bare_stop_request(self, ev, now: float) -> bool:
+        """A bare "stop" that no other rule took (nothing playing, no job to cancel, nothing being said): said plainly, by rule. Live run, real model: it took 25-45 s and answered
+        "Alright, I'll stop for now. If you have any more questions, feel free to ask." -- sounding like something had been stopped. Everything that CAN stop something runs before this."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._BARE_STOP.match(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": "There's nothing running that I can stop -- I'm not talking, playing anything or working on a job.", "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": "stop"}
+        return True
+
     _THEN = re.compile(r"\s*,?\s*(?:and\s+)?\bthen\b[,\s]+|\s+and\s+then\s+", re.I)
 
     def _compound_request(self, ev, now: float) -> bool:
@@ -9744,6 +9757,8 @@ class AmbientRuntime:
         if not loose and self._dwell_request(ev, now):
             return True
 
+        if not loose and self._bare_stop_request(ev, now):
+            return True
         if self.wonder is not None and not guest and not loose:
             rep = self._wonder_hear(ev, now)
             if rep is not None and rep.consumed:
