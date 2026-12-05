@@ -97,6 +97,12 @@ def u3_forget():
     check("a term", forget_subject("ZXQ", kb=kb) == ["what it means"] and not kb.term_known("ZXQ"))
     check("a routine", forget_subject("morning check", kb=kb) == ["the routine"] and kb.procedures == {})
     check("nothing to forget", forget_subject("Nobody", kb=kb) == [])
+    kb.store_term("Untitled Diagram.drawio is the same as that guy", "same as that guy")
+    kb.store_term("Omar Said", "a thing")
+    check("a garbled stored definition goes by the words that were said", forget_subject("untitled diagram as a guy", kb=kb) == ["what it means"]
+          and not any("untitled" in k for k in kb.terms), str(list(kb.terms)))
+    check("...and an unrelated one stays", any("omar" in k for k in kb.terms))
+    check("one content word is never enough to sweep", forget_subject("said", kb=kb) == [] and any("omar" in k for k in kb.terms))
     ent = Ent()
     kb2 = Knowledge(entity_manager=ent)
     kb2.store_relation("Omar", role="cousin")

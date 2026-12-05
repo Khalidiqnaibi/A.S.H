@@ -34,7 +34,7 @@ _UNDO = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:undo(?: that|
                    r"scratch that|forget that|never ?mind that|take that back|cancel that)\s*[.!]?\s*$", re.I)
 _FORGET = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?forget\s+(?:what i (?:said|told you)\s+about\s+|"
                      r"(?:everything|all)\s+(?:i said\s+)?about\s+|about\s+)?(?:my\s+|the\s+)?"
-                     r"(?P<s>[\w .'\-]{2,40}?)\s*[.!]?\s*$", re.I)
+                     r"(?P<s>[\w .'\-]{2,64}?)\s*[.!]?\s*$", re.I)
 _NOT_SUBJECTS = frozenset("it that this everything all me you my voice them him her".split())
 
 
@@ -49,7 +49,7 @@ def wants_forget(text: str) -> Optional[str]:
     if not m:
         return None
     s = m.group("s").strip(" .")
-    if not s or s.lower() in _NOT_SUBJECTS or s.lower().endswith(" voice") or len(s.split()) > 5:
+    if not s or s.lower() in _NOT_SUBJECTS or s.lower().endswith(" voice") or len(s.split()) > 10:
         return None
     if re.match(r"^(?:that\s+|the\s+|my\s+)?(?:last\s+)?rule\b", s, re.I) or re.search(r"\brule\s+about\b", s, re.I):
         return None                          # "forget that rule" is about a rule the person taught (remember.py), not a subject to wipe
@@ -300,6 +300,26 @@ def forget_subject(name: str, kb=None, entities=None, wonderer=None, now: Option
                         felt.append(k)
                 if felt:
                     gone.append("how it was liked or disliked")
+            if not gone:
+                # 4 Dec: "forget untitled diagram as a guy" / "forget Untitled Diagram.drawio is the same as that guy" found nothing, because the
+                # stored definition was keyed by the whole garbled phrase. With no exact hit, a stored definition whose key shares every
+                # content word of what was said (or the other way round) is the one meant. Two content words at least, so "forget it" never sweeps.
+                stop = {"a", "an", "the", "as", "is", "same", "that", "this", "title", "and", "of", "to", "guy", "guide"}
+                want = {w for w in n.split() if w not in stop}
+                if len(want) >= 2:
+                    def close(key):
+                        have = {w for w in norm(str(key)).split() if w not in stop}
+                        return len(have) >= 2 and (want <= have or have <= want)
+                    for store, label in ((kb.terms, "what it means"), (kb.aliases, "the short name")):
+                        for k in [k for k in list(store) if close(k)]:
+                            del store[k]
+                            if label not in gone:
+                                gone.append(label)
+                    facts2 = getattr(kb, "facts", None) or {}
+                    for k in [k for k, v in list(facts2.items()) if close(k) or close(v)]:
+                        del facts2[k]
+                        if "what it noted about them" not in gone:
+                            gone.append("what it noted about them")
             kb.save()
         if tastes and felt:
             try:
