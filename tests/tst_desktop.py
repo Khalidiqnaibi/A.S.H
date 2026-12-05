@@ -99,7 +99,8 @@ def d1_open():
     check("with its process", d.apps["blender"] == ("blender", "blender.exe"))
     d.ex_.fail = True
     check("a failure is said", d.hear("open outlook") == "I couldn't open outlook.")
-    check("off: nothing", drig(enabled=False).hear("open outlook") is None)
+    check("off: an app line is said to be off", "switched off" in (drig(enabled=False).hear("open outlook") or ""))
+    check("off: other lines are left alone", drig(enabled=False).hear("what is the capital of France") is None)
 
 
 def d2_switch():

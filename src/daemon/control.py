@@ -562,6 +562,14 @@ class Control:
     def hear(self, text: str, now: Optional[float] = None, title: str = "", blocked: bool = False, privacy_paused: bool = False) -> Optional[str]:
         """What to say back for a computer-control line, or None if it is not one."""
         if not self.cfg.enabled:
+            # Off: a line that IS a control command ("close chrome", "press enter") is said to be off. It used to go on to the language model, which answered
+            # "Close Chrome for you, User." / "Press enter to continue." -- sounding as if it had acted (live test, real model).
+            try:
+                act = parse((text or "").strip(), title)
+            except Exception:
+                act = None
+            if act is not None and act.kind != "devices":
+                return "Computer control is switched off, so I have not done that -- turn it on in the settings and say it again."
             return None
         now = self.clock() if now is None else now
         t = (text or "").strip()

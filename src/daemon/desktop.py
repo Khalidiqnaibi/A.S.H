@@ -384,6 +384,11 @@ class Desktop:
         """A desktop command: returns what to say back, or None if the
         sentence is not one this handles."""
         if not self.cfg.enabled:
+            # Off: "close chrome" / "open spotify" is said to be off. It went on to the language model, which answered "Close Chrome for you, User." as if it had been done.
+            low = _norm((text or "").strip())
+            m = re.match(r"^(?:please\s+|ash\s+)*(?:open|close|launch|quit|exit|start|run)\s+(?:up\s+)?(?:the\s+)?(?P<app>[a-z0-9 .]{2,30})$", low)
+            if m and m.group("app").strip() in self.apps:
+                return "App control is switched off, so I have not done that."
             return None
         now = self.clock() if now is None else now
         t = (text or "").strip()

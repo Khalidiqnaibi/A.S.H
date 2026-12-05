@@ -117,7 +117,8 @@ def c3_limits():
         r.hear("press space")
     check("a rate limit: the fourth in a minute is refused", "a lot of key presses" in r.hear("press space") and len(rex.log) == 3)
     off, oex = mk(enabled=False)
-    check("switched off: nothing is a control line", off.hear("press space") is None and not oex.log)
+    check("switched off: a control line is said to be off, and nothing is pressed (it used to go to the model, which sounded as if it had acted)", "switched off" in (off.hear("press space") or "") and not oex.log)
+    check("switched off: a line that is not a control line is left alone", off.hear("what is the capital of France") is None)
 
 
 def c4_runtime():

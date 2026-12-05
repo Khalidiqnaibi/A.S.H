@@ -1,0 +1,64 @@
+"""tst_controloff.py -- with computer or app control switched off, a command line is said to be off; it is not handed to the language model.
+Live test (real model, actuators off): 'close chrome' -> 'Close Chrome for you, User.', 'press enter' -> 'Press enter to continue.' -- both sounded as if something had been done.
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_controloff.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+from src.daemon.control import Control, ControlConfig  # noqa: E402
+from src.daemon.desktop import Desktop, DesktopConfig  # noqa: E402
+
+check = tw.check
+
+
+class Ex:
+    def __init__(self):
+        self.did = []
+
+    def open(self, t):
+        self.did.append(("open", t))
+        return True
+
+    def close(self, p):
+        self.did.append(("close", p))
+        return True
+
+    def keys(self, k):
+        self.did.append(("keys", k))
+        return True
+
+    def running(self, *a, **k):
+        return []
+
+
+def main():
+    print("\n=== O1. Desktop (apps) off ===")
+    ex = Ex()
+    d = Desktop(DesktopConfig(enabled=False), executor=ex)
+    for t in ("close chrome", "open spotify", "Please open the notepad", "quit discord"):
+        say = d.hear(t)
+        check(f"{t!r}: said to be off, nothing done", bool(say) and "switched off" in say and not ex.did, f"{say} {ex.did}")
+    for t in ("open the pod bay doors", "what time is it", "start over", "close"):
+        check(f"{t!r}: not an app line, left alone", d.hear(t) is None)
+    d2 = Desktop(DesktopConfig(enabled=True), executor=Ex())
+    check("on: still works", "chrome" in (d2.hear("open chrome") or "").lower())
+
+    print("\n=== O2. Keyboard control off ===")
+    try:
+        c = Control(ControlConfig(enabled=False), executor=Ex())
+    except TypeError:
+        c = Control(ControlConfig(enabled=False))
+    for t in ("press enter", "new tab", "scroll down"):
+        say = c.hear(t)
+        check(f"{t!r}: said to be off", bool(say) and "switched off" in say, str(say))
+    for t in ("what time is it", "hello there", "tell me a joke"):
+        check(f"{t!r}: left alone", c.hear(t) is None)
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()
