@@ -9405,7 +9405,8 @@ class AmbientRuntime:
         if self._knowing_gate(ev, now):
             return
 
-        novelty = 0.5
+        # The brain's own reading of how new the last thing it took in was (set below, after brain.observe): it was computed and never used, every decision got the 0.5 placeholder.
+        novelty = min(1.0, max(0.0, float(getattr(self, "_last_novelty", 0.5) or 0.5)))
         try:
             drives = self.brain.homeostasis.drives
             decision = self.gate.decide(ev, drives, novelty=novelty,
