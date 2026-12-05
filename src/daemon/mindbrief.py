@@ -21,6 +21,17 @@ def _short(parts: Sequence[Tuple[str, str]], limit: int = 3) -> str:
     return "; ".join(out)
 
 
+def documents_note(hits: Sequence[Dict[str, Any]]) -> str:
+    """What the documents ASH read say about this line: the best passages with their title and page, and an instruction to use them and not go beyond them."""
+    from .docask import excerpt
+    parts = []
+    for h in list(hits)[:2]:
+        parts.append(f"“{str(h.get('doc', ''))[:50]}”, page {h.get('page')}: {excerpt(str(h.get('text', '')), str(h.get('query', '')), 280)}")
+    if not parts:
+        return ""
+    return "[From the documents you read: " + " | ".join(parts) + ". Answer from this when it answers the question, say which document and page it is from, and do not add facts that are not in it.]"
+
+
 def build_plain(reading: Any, topics: Sequence[str] = (), parts: Sequence[Tuple[str, str]] = (), gaps: Sequence[str] = ()) -> str:
     """The briefing for a line the model has to answer that is NOT a belief or an opinion (a plain question, a statement): the subject, what is held on it, what is not, and not to invent the rest.
     Used for the acts the evidence says mostly go to the model (routing.model_acts); "" when there is no subject to brief."""

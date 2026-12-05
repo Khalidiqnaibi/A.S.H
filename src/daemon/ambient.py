@@ -3952,6 +3952,9 @@ class AmbientRuntime:
             return False
         from . import memdesk, learnweb
         text = str(getattr(ev, "text", "") or "").strip()
+        from . import docask
+        if docask.is_doc_question(text) and self._passages().count():
+            return False                                         # 'what does the book say about X' is the documents' question, answered with the page (jarvis doc_ask), not the memory desk's
         if not text:
             return False
         at = getattr(self, "_memdesk_note_at", None)
@@ -4126,6 +4129,15 @@ class AmbientRuntime:
     def _asked(self, key: str) -> None:
         self._ask_ok(key)
         self._asker_obj.asked(key)
+
+    def _passages(self):
+        """What the documents ASH read SAY, as passages with their page, searchable (passages.py): the answer to 'what does the book say about X', and a note for the model."""
+        p = getattr(self, "_passages_obj", None)
+        if p is None:
+            from .passages import PassageStore
+            base = getattr(self.cfg, "life_dir", None)
+            p = self._passages_obj = PassageStore(os.path.join(base, "passages.db") if base else None, clock=lambda: self.clock())
+        return p
 
     def _claims(self):
         """What the person has said, kept as claims by topic (claims.py): found by 'what did I tell you about X' and handed to the model in the briefing."""
@@ -4304,9 +4316,15 @@ class AmbientRuntime:
     def _forget_kept(self, cands, now: float) -> str:
         from . import kept
         st, sk = self._learn_store(), self._skills_obj()
+        docs = [str(st.items[c.name].get("doc")) for c in cands if c.name in st.items and st.items[c.name].get("doc")]
         gone, undo = kept.forget(cands, st, sk)
         if not gone:
             return "I don't have that any more."
+        for d in docs:
+            try:
+                self._passages().forget(d)                         # the passages of a forgotten document go with it
+            except Exception:
+                logger.debug("could not forget the passages", exc_info=True)
         self.undo.push("forgetting " + ", ".join(c.name for c in cands[:2]), undo, now)
         pl = getattr(self, "_learn_pending", None)
         if pl and any(c.name in pl[0] for c in cands):
@@ -4395,13 +4413,20 @@ class AmbientRuntime:
             from . import pipeline as _pl
             from .filesearch import _read_text
 
+            from . import bookreader
+
             def work_folder():
-                return learnfolder.learn(path, st, getattr(self, "_folder_reader", _read_text), _pl.summarize)
+                return learnfolder.learn(path, st, getattr(self, "_folder_reader", _read_text), _pl.summarize, passages=self._passages(), pager=getattr(self, "_folder_pager", bookreader.read_pages))
 
             def done_folder(out):
                 if out["learned"]:
                     self._learn_pending = (list(out["learned"]), self.clock())
                     self._learn_undo_push(list(out["learned"]))
+                    try:
+                        from . import mindlink
+                        mindlink.link_documents(self.graph, self._passages(), out.get("docs", []))      # the documents' own terms become concepts in the graph
+                    except Exception:
+                        logger.debug("could not link the documents", exc_info=True)
                 return learnfolder.say(out)
             ack = self.jobs.start("reading " + spec[:30], work_folder, done_folder, ack="Reading it -- I'll tell you what I kept.")
             return say(ack) if ack else True
@@ -4893,6 +4918,10 @@ class AmbientRuntime:
             from . import delegate
             route = self._meaning_route(text)
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
+            if not label:
+                from . import docask
+                if self._passages().count() and docask.is_doc_question(text):
+                    label = "doc_ask"                            # 'what does the book say about <a subject the encoder has not seen>': by its frame, when there are documents to ask
             if label not in meaning_jarvis.LABELS:
                 return False
             _GATE = {"birthdays_soon": r"birthday|born|anniversar|how\s+old|turns?\s+\d|upcoming|coming\s+up|party",
@@ -9259,6 +9288,15 @@ class AmbientRuntime:
                                 self.brain.briefing_note = (str(self.brain.briefing_note or "") + " [Tell the person plainly: " + _fl + "]").strip()
                         except Exception:
                             logger.debug("context failed on a line", exc_info=True)
+                        try:                                          # what the documents ASH read say about this line goes to the model with its title and page
+                            _ps = self._passages()
+                            if _ps.count() and _rd.act in ("question", "opinion", "statement", "hypothesis") and _ps.confident(_t0):
+                                _hits = _ps.search(_t0, 2)
+                                for _h in _hits:
+                                    _h["query"] = _t0
+                                self.brain.briefing_note = (self.brain.briefing_note + " " + mindbrief.documents_note(_hits)).strip()
+                        except Exception:
+                            logger.debug("documents note failed", exc_info=True)
                         if not self.brain.briefing_note and _rd.act in self._model_acts(now):       # M6: an act the evidence says mostly goes to the model is always briefed
                             _p2 = knowabout.gather(self, _rd.focus) if _rd.focus else []
                             self.brain.briefing_note = mindbrief.build_plain(_rd, self._topic_stack, _p2, _rd.gaps)
@@ -9753,10 +9791,16 @@ class AmbientRuntime:
             return None
 
     def _knows_concept(self, c: str) -> bool:
-        """Is `c` held anywhere: what was learned, the notes, the people and terms it was told, the concept graph, the offline knowledge pack?"""
+        """Is `c` held anywhere: what was learned, the notes, the people and terms it was told, the concept graph, the offline knowledge pack, the documents it read?"""
         w = set(re.findall(r"[a-z0-9+#]+", c.lower()))
         if not w:
             return True
+        try:
+            ps = self._passages()
+            if ps.count() and ps.confident(c):
+                return True                                  # a subject the person's own documents cover is not looked up on the web
+        except Exception:
+            pass
         try:
             for k in list(self._learn_store().items):
                 kw = set(re.findall(r"[a-z0-9+#]+", k.lower()))

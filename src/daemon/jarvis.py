@@ -39,6 +39,17 @@ def answer(rt, label: str, text: str, now: float) -> Optional[str]:
     return fn(rt, text, now) if fn else None
 
 
+def _doc_ask(rt, text: str, now: float) -> Optional[str]:
+    """'What does the book say about making a wheel': the passage of what was read that answers it, with the title and the page (docask.py, passages.py); None when nothing was read (the line goes on)."""
+    from . import docask
+    say, more = docask.answer(rt._passages(), text)
+    if say is None:
+        return None
+    if more:
+        rt._learn_more = (more, now)               # 'more' says the next passage (the same follow-up as a long lesson)
+    return say
+
+
 def _video_said(rt, text: str, now: float) -> Optional[str]:
     """'What did he just say': the captions of the last half minute before where the player is (its time display on screen), or before the time said ('at 12:30') -- online, a YouTube page with captions, said where it came from (youtube.py)."""
     from . import youtube, net as net_mod
@@ -540,7 +551,7 @@ def deliver_step(rt, now: float, quiet: bool) -> None:
                 offer(line, "watch")
 
 
-HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"habit_patterns": _habits, "miss_report": _misses, "needs_report": _needs, "code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
+HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"doc_ask": _doc_ask, "habit_patterns": _habits, "miss_report": _misses, "needs_report": _needs, "code_about": _code_answer("code_about"), "code_weak": _code_answer("code_weak"), "code_next": _code_answer("code_next"), "video_said": _video_said, "lecture_start": _lecture_start, "lecture_stop": _lecture_stop, "week_report": _week_report, "to_phone": _to_phone, "birthdays_soon": _birthdays_soon, "gift_idea": _gift_idea, "decide": _decide, "ask_other": _ask_other, "debrief": _debrief, "research_goal": _research, "watch_web": _webwatch,"what_did": _what_did, "rec_now": _rec_now, "rec_learn": _rec_learn, "rec_why": _rec_why, "rec_less": _rec_less}
 
 
 def quiet_now(rt) -> bool:

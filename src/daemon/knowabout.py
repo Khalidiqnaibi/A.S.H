@@ -59,6 +59,14 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
         k, v = hit
         s = " ".join(str(v.get("summary", "")).split())
         parts.append((f"learned, from {v.get('source', 'what I read')}", f"{k}: {s[:200]}"))
+    try:                                                    # what a document SAYS, not only its title page: the passage that answers, with the document and the page (passages.py)
+        ps = rt._passages()
+        if ps.count() and ps.confident(topic):
+            top = ps.search(topic, 1)[0]
+            from .docask import excerpt
+            parts.append((f"learned, from the document “{top['doc'][:50]}”, page {top['page']}", excerpt(top["text"], topic, 300)))
+    except Exception:
+        pass
     try:
         for p in list((getattr(getattr(getattr(rt, "wonder", None), "kb", None), "people", {}) or {}).values()):
             name = str((p or {}).get("name") or "")

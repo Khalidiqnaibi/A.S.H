@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 MAX_FILES = 25
 MAX_BYTES = 2_000_000
+MAX_BYTES_PASSAGES = 300_000_000                 # with a passage store a long book is read page by page (bookreader.py: a page cap and a time budget), so size alone no longer skips it
 READABLE = {".txt", ".md", ".rst", ".csv", ".log", ".json", ".py", ".docx", ".pdf"}
 
 _ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:go\s+(?:and\s+)?)?(?:learn|study|read\s+up|get\s+smart)(?:\s+(?:from|on|about|in))?\s*(?:(?:the|my|this|that)\s*)?"
@@ -148,20 +149,33 @@ def steps(raw: str, limit: int = 8):
     return out
 
 
-def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable[[str], str], getsize: Callable[[str], int] = os.path.getsize) -> Dict[str, Any]:
+def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable[[str], str], getsize: Callable[[str], int] = os.path.getsize,
+          passages=None, pager: Optional[Callable[[str], Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """`passages` (passages.PassageStore) and `pager` (bookreader.read_pages) make it keep what each file SAYS, page by page, not only a 300-character gist: out["docs"] says what was read of each file and out["skipped_files"] names what was not."""
     from . import learnweb
     files = _files(path)
     name = os.path.basename(path.rstrip("\\/")) or path
-    out: Dict[str, Any] = {"learned": [], "skipped": 0, "folder": name, "single": os.path.isfile(path)}
+    out: Dict[str, Any] = {"learned": [], "skipped": 0, "folder": name, "single": os.path.isfile(path), "docs": [], "skipped_files": []}
+    limit = MAX_BYTES_PASSAGES if passages is not None and pager is not None else MAX_BYTES
     for f in files:
+        base = os.path.basename(f)
         if len(out["learned"]) >= MAX_FILES:
             out["skipped"] += 1
+            out["skipped_files"].append((base, "more files than I read in one go"))
             continue
+        doc = None
         try:
-            if getsize(f) > MAX_BYTES:
+            if getsize(f) > limit:
                 out["skipped"] += 1
+                out["skipped_files"].append((base, "too big"))
                 continue
-            text = read(f, 20000)
+            if passages is not None and pager is not None:
+                doc = pager(f)
+                text = "\n".join(t for _p, t in doc.get("pieces", [])[:8])[:20000]
+                if not text.strip():
+                    text = read(f, 20000)
+            else:
+                text = read(f, 20000)
         except Exception:
             text = ""
         desc = description(text)
@@ -169,13 +183,26 @@ def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable
         title, text = readable(text)
         if len(text) < 40:
             out["skipped"] += 1
+            out["skipped_files"].append((base, (doc or {}).get("reason") or "nothing readable in it"))
             continue
         stem = os.path.splitext(os.path.basename(f))[0]
         concept = re.sub(r"^\d+[\s_.-]*", "", stem).replace("_", " ").replace("-", " ").strip()[:60] or stem[:60]        # "01_tool_availability_check" -> "tool availability check"
+        if doc and doc.get("pieces"):
+            full = str(doc.get("title") or "").strip()
+            short = re.split(r"\s*[:|(]\s*", full)[0].strip() or full
+            concept = (short if 3 <= len(short) <= 60 else full[:60]) or concept           # named for what the document IS called, not for its file name turned into a sentence
+            res = passages.add_document(full or concept, f, doc["pieces"], note=str(doc.get("reason") or ""))
+            terms = passages.terms(full or concept, 8)
+            out["docs"].append({"title": full or concept, "concept": concept, "passages": res["passages"], "pages_read": doc.get("pages_read", 0), "pages_total": doc.get("pages_total", 0),
+                                "partial": bool(doc.get("partial")), "reason": str(doc.get("reason") or ""), "terms": terms, "file": base})
         gist = desc[:300] if desc else (" ".join(summarize(text).split())[:300] or text[:300])      # the author's own one-line description beats a guess at the gist (29 Nov: a middle step of the file was kept)
         if title and title.lower() != concept.lower() and title.lower() not in gist.lower()[:80]:
             gist = (title + ": " + gist)[:300]
+        if out["docs"] and out["docs"][-1]["file"] == base and out["docs"][-1]["terms"]:
+            gist = (f"{out['docs'][-1]['title']}: covers " + ", ".join(out["docs"][-1]["terms"][:8]) + ". " + gist)[:300]
         learnweb._save(store, concept, gist, f"your {'file' if os.path.isfile(path) else 'folder'} {name}", None)
+        if out["docs"] and out["docs"][-1]["file"] == base:
+            store.items[concept]["doc"] = out["docs"][-1]["title"]              # which document's passages this lesson stands for (forgetting the lesson forgets them too)
         if how:
             store.items[concept]["steps"] = how
         out["learned"].append(concept)
@@ -185,8 +212,22 @@ def learn(path: str, store, read: Callable[[str, int], str], summarize: Callable
     return out
 
 
+def say_docs(out: Dict[str, Any]) -> str:
+    """What was read of each document, and what was not and why -- so 'I read the book' is checkable."""
+    bits = []
+    for d in out.get("docs", []):
+        part = f"pages {d['pages_read']} of {d['pages_total']}" if d["partial"] and d["pages_total"] else f"{d['pages_read'] or d['pages_total']} pages"
+        eg = d["terms"][0] if d.get("terms") else ""
+        bits.append(f"I read “{d['title'][:70]}” ({part}, {d['passages']} passages{'; ' + d['reason'] if d['reason'] and d['partial'] else ''})" + (f" -- ask me about it, for example “what does it say about {eg}”." if eg else "."))
+    if out.get("skipped_files"):
+        bits.append("Not read: " + "; ".join(f"{n} ({why})" for n, why in out["skipped_files"][:3]) + ".")
+    return " ".join(bits)
+
+
 def say(out: Dict[str, Any]) -> str:
     n = len(out["learned"])
+    if out.get("docs"):
+        return say_docs(out) + " Is that right?"
     if not n:
         return f"I couldn't read anything useful in {out['folder']} -- I read text, markdown, Word and PDF files."
     shown = ", ".join(out["learned"][:5]) + (f" and {n - 5} more" if n > 5 else "")

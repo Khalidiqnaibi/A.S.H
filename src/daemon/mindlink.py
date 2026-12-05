@@ -72,6 +72,36 @@ def link_claim(graph: Any, topic: str, claim: str, lessons: Iterable[str]) -> in
     return n + 1
 
 
+def link_documents(graph: Any, store: Any, docs) -> int:
+    """A learned document reaches the concepts: it becomes a source node, its own terms (frequent in it, rare elsewhere) become concept nodes, joined to it ('covers') and to each other when they sit in the same passage -- the graph
+    that 'how is X connected to Y' and 'what should I learn before X' read."""
+    if graph is None or store is None:
+        return 0
+    n = 0
+    for d in docs or []:
+        title = str(d.get("title") or "").strip()
+        terms = [t for t in (d.get("terms") or []) if t]
+        if not title or not terms:
+            continue
+        src = graph.add_node("source", title)
+        ids = []
+        for t in terms[:10]:
+            c = graph.add_node("concept", _clean(t))
+            ids.append((t, c))
+            graph.add_edge(src, c, "covers", weight=0.7, source="read")
+            n += 1
+        for i, (ta, ca) in enumerate(ids):
+            for tb, cb in ids[i + 1:]:
+                try:
+                    hits = store.search(f"{ta} {tb}", 1, doc=title)
+                except Exception:
+                    hits = []
+                if hits and hits[0]["covers"] >= 1.0:
+                    graph.add_edge(ca, cb, "related_to", weight=0.5, source="read", evidence=f"{title} p.{hits[0]['page']}")
+                    n += 1
+    return n
+
+
 def relink(rt: Any) -> int:
     """Join every lesson to the others and every claim to its subjects. Safe to run again."""
     graph = getattr(rt, "graph", None)
