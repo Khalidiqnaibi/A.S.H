@@ -73,6 +73,27 @@ def main():
     used, said = rt.say("What are the biomarkers that tend to...", source="microphone")
     check("said the same way again: it goes on", used, f"{used} {said}")
 
+    print("\n=== C3b. The rest, said after 'say the rest?', is joined to the cut line ===")
+    from src.senses.base import Modality, SensorEvent
+    rt = tm.rig()
+    rt.say("Ash, learn from Google how to...", source="microphone")
+    ev = SensorEvent(source="microphone", modality=Modality.TEXT, text="fix laptops", addressed=True)
+    rt._join_cut_line(ev)
+    check("'fix laptops' becomes the whole request", ev.text == "Ash, learn from Google how to fix laptops", ev.text)
+    ev = SensorEvent(source="microphone", modality=Modality.TEXT, text="what time is it", addressed=True)
+    rt._join_cut_line(ev)
+    check("the cut line is used up: a later line is left as it was", ev.text == "what time is it", ev.text)
+    rt = tm.rig()
+    rt.say("Ash, learn from Google how to...", source="microphone")
+    ev = SensorEvent(source="microphone", modality=Modality.TEXT, text="Ash, learn from Google how to fix laptops", addressed=True)
+    rt._join_cut_line(ev)
+    check("the whole request said again stands alone", ev.text == "Ash, learn from Google how to fix laptops", ev.text)
+    rt = tm.rig()
+    rt.say("Ash, learn from Google how to...", source="microphone")
+    rt._dangling_at -= 60.0
+    ev = SensorEvent(source="microphone", modality=Modality.TEXT, text="fix laptops", addressed=True)
+    rt._join_cut_line(ev)
+    check("a minute later it is not joined", ev.text == "fix laptops", ev.text)
     print("\n=== C4. One word, the recogniser unsure of it, taken by nothing ===")
     from src.senses.base import Modality, SensorEvent
 

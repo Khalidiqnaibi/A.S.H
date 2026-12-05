@@ -6780,6 +6780,7 @@ class AmbientRuntime:
             return False                                    # said the same cut-off line again: let it through
         self._told_dangling = text.lower()
         self._dangling_at = self.clock()
+        self._dangling_text = text
         last = re.sub(r"[^\w']+$", "", words[-1]).lower()
         say = {"on": "On what? I lost the end of that.", "about": "About what? I lost the end of that.", "of": "Of what? I lost the end of that.",
                "for": "For what? I lost the end of that.", "to": "To what? I lost the end of that.", "with": "With what? I lost the end of that.",
@@ -9390,6 +9391,7 @@ class AmbientRuntime:
                 return
         except Exception:
             logger.exception("Front of the router failed")
+        self._join_cut_line(ev)                  # the rest of a cut-off line, said after 'say the rest?', goes with it
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
         if handled:
@@ -9506,6 +9508,26 @@ class AmbientRuntime:
                 self._moment_inflight = None
             elif (ev.meta or {}).get("offer") == "briefing":
                 self._briefing_inflight = None
+
+    def _join_cut_line(self, ev) -> None:
+        """The rest of a line ASH asked about ("Ash, learn from Google how to..." -> "How to do what?" -> "fix laptops") is joined to the cut part and read as one request. Before this
+        the cut line was dropped and the answer was read alone (5 Dec 23:12-23:13). Only within 25 s, a short reply, and not when the reply starts the same request again."""
+        cut = getattr(self, "_dangling_text", None)
+        if not cut:
+            return
+        self._dangling_text = None
+        if not self._user_source(ev) or self.clock() - float(getattr(self, "_dangling_at", 0.0) or 0.0) > 25.0:
+            return
+        text = str(getattr(ev, "text", "") or "").strip()
+        head = re.sub(r"[.\u2026\s]+$", "", cut).strip()
+        words = text.split()
+        if not (1 <= len(words) <= 8) or "?" in text or not head:
+            return
+        first = lambda t, n: [re.sub(r"[^a-z']", "", w.lower()) for w in t.split()[:n]]                  # noqa: E731
+        if first(text, 3) == first(head, 3) or first(text, 2) == first(re.sub(r"^(?:hey\s+)?ash[,\s]+", "", head, flags=re.I), 2):
+            return                                              # said the whole request again: it stands alone
+        ev.text = head + " " + text[:1].lower() + text[1:]
+        ev.meta = {**dict(getattr(ev, "meta", None) or {}), "joined_cut": cut}
 
     _THEN = re.compile(r"\s*,?\s*(?:and\s+)?\bthen\b[,\s]+|\s+and\s+then\s+", re.I)
 
