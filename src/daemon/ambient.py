@@ -3653,6 +3653,11 @@ class AmbientRuntime:
             return None
         if used < pct:
             return None
+        # 5 Dec 22:52: "Go ahead." (a continuation, not a question) was kept at 97% memory, then replayed two minutes later to an empty room as
+        # "You asked me earlier: 'Go ahead.'" and answered with the machine's CPU figures. Only a real question or request is worth keeping.
+        words = re.findall(r"[A-Za-z0-9']+", prompt)
+        if len(words) < 4 and "?" not in prompt:
+            return (f"Memory is at {used:.0f}%, too low to think about that right now, and it was too short for me to keep -- say it again in a little while.")
         q = self.__dict__.setdefault("_deferred", [])
         if len(q) >= 3:
             return (f"Memory is at {used:.0f}% and I'm already holding three questions for it -- ask again in a few minutes. Rules and memory still work: try “what can you do”.")

@@ -60,6 +60,12 @@ def main():
     n = len(rt.calls)
     rt._deferred_step(rt.clock())
     check("a question about what is in front of them is never replayed against a later screen", len(rt.calls) == n and not rt._deferred, str(rt.calls[n:]))
+    print("\n=== D2c. A fragment is not kept ===")
+    rt = tm.rig()
+    rt.cfg.defer_mem_pct = 92.0
+    rt._memory_percent = lambda: 97.0
+    used, said = rt.say("Go ahead.")
+    check("'Go ahead.' is said plainly and not kept", not used and not getattr(rt, "_deferred", []) and said and "too short" in said[-1], f"{used} {said} {getattr(rt, '_deferred', None)}")
     print("\n=== D3. Three at most, and the old ones go ===")
     rt = tm.rig()
     rt.cfg.defer_mem_pct = 92.0
