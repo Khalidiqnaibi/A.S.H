@@ -27,6 +27,9 @@ _A = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:please|can\s+you|could\s+you|so|and|um
 _PC = r"(?:computer|pc|laptop|machine|system|desktop|windows)"
 _Z = r"\s*(?:please|now|today|right\s+now|lately|all\s+of\s+a\s+sudden)?\s*[.!?]*\s*$"
 ASKS = [
+    # 5 Dec 10:45-10:46: "Ash, diagnose my B.C." and "Diagnose my PC." went to the model (which repeated an old paragraph); the PC is heard as "B.C." and "VC" often enough to read them in THIS frame only
+    ("slow", re.compile(_A + r"(?:diagnose|analy[sz]e|scan|inspect|troubleshoot|check\s+up\s+on|look\s+(?:at|into)|(?:what'?s|whats|what\s+is)\s+wrong\s+with|what'?s\s+up\s+with)\s+(?:my|the)\s+"
+                        r"(?:computer|pc|p\.?\s?c\.?|v\.?\s?c\.?|b\.?\s?c\.?|laptop|machine|system|desktop|windows)" + _Z, re.I)),
     ("slow", re.compile(_A + r"(?:why\s+is\s+(?:my|the|this)\s+" + _PC + r"\s+(?:so\s+|being\s+|running\s+|really\s+)*"
                         r"(?:slow|laggy|lagging|sluggish|stuttering|hot|loud|struggling)"
                         r"|why\s+(?:does|is)\s+(?:everything|it)\s+(?:so\s+)?(?:slow|lag(?:gy|ging)?)"

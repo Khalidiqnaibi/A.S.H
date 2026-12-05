@@ -176,8 +176,22 @@ def p7_off_the_loop():
     check("...and so does the first question, answered or told to wait", time.time() - t1 < 0.5 and bool(r), f"{time.time() - t1:.2f}s")
 
 
+def p8_diagnose():
+    print(chr(10) + "=== P8. 'Diagnose my PC' and the PC heard as 'B.C.' / 'VC' (5 Dec 10:45-10:46: both went to the model) ===")
+    import tst_effects as te
+    for t in ["Diagnose my PC.", "Ash, diagnose my B.C.", "diagnose my V.C.", "scan my computer", "whats wrong with my pc", "what is wrong with my laptop", "look at my pc please"]:
+        check(f"{t!r} is a request to look at the machine", PCDoctor.parse(t) == "slow", str(PCDoctor.parse(t)))
+    for t in ["that ignores my VC", "diagnose my bank account", "what's wrong with my brother", "scan this document"]:
+        check(f"{t!r} is not", PCDoctor.parse(t) is None, str(PCDoctor.parse(t)))
+    rt = te.rig(pcdoctor=True, pcdoctor_reader=lambda: snap(mem=93))
+    for t in ["Ash, diagnose my B.C.", "Diagnose my PC."]:
+        n = len(rt.ash.calls)
+        rt.say(t)
+        check(f"{t!r} is answered by the doctor from the real numbers, no model", len(rt.ash.calls) == n and "memory is 93% full" in rt.out[-1], rt.out[-1][:120])
+
+
 if __name__ == "__main__":
-    for fn in (p1_asking, p2_findings, p3_using, p4_fine, p5_closing, p6_runtime, p7_off_the_loop):
+    for fn in (p1_asking, p2_findings, p3_using, p4_fine, p5_closing, p6_runtime, p7_off_the_loop, p8_diagnose):
         fn()
     print("\nALL PASS" if tw.OK else "\nFAILED")
     sys.exit(0 if tw.OK else 1)
