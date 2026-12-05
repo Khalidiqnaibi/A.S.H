@@ -32,6 +32,22 @@ def k1_candidates():
     check("with a parser the noun chunks are used (pronouns and question words dropped)", "push down automaton" in got and "stack" in got and "What" not in got, str(got))
 
 
+def k1b_fragments():
+    print(chr(10) + "=== K1b. 5 Dec 15:24: 'No, what?' was looked up and a lesson 'what' was kept ===")
+    for q in ["No, what?", "Yes, what is that?", "what", "okay what does that mean", "well, how does it work"]:
+        check(f"{q!r} is a fragment, not a subject", k.candidates(q) == [], str(k.candidates(q)))
+    check("a real subject after a filler still is one", k.candidates("no, what is a pushdown automaton") == ["pushdown automaton"], str(k.candidates("no, what is a pushdown automaton")))
+    check("has_content", k.has_content("pushdown automaton") and not k.has_content("what") and not k.has_content("no, what") and not k.has_content("that thing"))
+    import tst_effects as te
+    from types import SimpleNamespace as NS
+    rt = te.rig()
+    eps = [NS(summary="A.S.H asked at 14:18 while on Claude: \"You've spent a while on Samsung Flow. What is it?\" (what you did yourself)"), NS(summary="spent 40 minutes in Samsung Flow on Friday"),
+           NS(summary="You've spent a while on Samsung Flow. Is that to do with Samsung?")]
+    rt.ash.episodic_memory = NS(store=NS(all=lambda: eps))
+    got = rt._learn_history("samsung flow")
+    check("ASH's own question is never kept as something the person did; what they did is", got == ["spent 40 minutes in Samsung Flow on Friday"], str(got))
+
+
 def k2_gate():
     print("\n=== K2. The gate and its budget ===")
     t = [1000.0]
@@ -118,6 +134,7 @@ def k4_async_ack():
 
 if __name__ == "__main__":
     k1_candidates()
+    k1b_fragments()
     k2_gate()
     k3_runtime()
     k4_async_ack()

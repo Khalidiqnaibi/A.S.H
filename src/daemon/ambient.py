@@ -4193,7 +4193,8 @@ class AmbientRuntime:
             for ep in (store.all() if store is not None else []):
                 sm = str(getattr(ep, "summary", ""))
                 # What the user DID (the activity records: "spent 40 minutes in ..."). Not what they typed to ASH, a request, a pasted CV, or ASH's own answers: 29 Nov, a lesson "Linux" held the user's CV.
-                if "spent" in sm and not sm.startswith(("ASH:", "Immortal:", "User:", "Khalid:")) and len(sm) <= 240 and all(w in sm.lower() for w in words):
+                if ("spent" in sm and not sm.startswith(("ASH:", "Immortal:", "User:", "Khalid:")) and len(sm) <= 240 and all(w in sm.lower() for w in words)
+                        and not re.match(r"^\W*(?:A\.?S\.?H|ASH)\b", sm, re.I) and " asked at " not in sm and not sm.rstrip().endswith("?")):      # never ASH's own question as something the person did (5 Dec 15:24)
                     out.append(sm)
         except Exception:
             pass

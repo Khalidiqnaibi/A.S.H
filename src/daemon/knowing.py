@@ -38,8 +38,20 @@ _SPLIT = re.compile(r"\s+(?:and|vs\.?|versus|or|with|from|to)\s+", re.I)
 _MATH = re.compile(r"^[\d\s.,+\-*/x%^()=]*(?:\d[\d\s.,]*)(?:\s*(?:plus|minus|times|divided\s+by|over|multiplied\s+by|percent|squared|cubed|to\s+the\s+power\s+of|x)\s*[\d\s.,]+)*$", re.I)
 
 
+_FILLER = re.compile(r"^(?:no|nope|yes|yeah|yep|ok|okay|well|hmm+|um+|uh+|oh|so|and|but|right|sure|please)\b[,.\s]*", re.I)
+_QWORDS = {"what", "which", "who", "whom", "whose", "how", "why", "when", "where", "this", "that", "there", "here", "then", "than", "some", "any", "just", "like", "not", "yes", "nope", "okay", "yeah", "well",
+           "tell", "show", "does", "mean", "means", "thing", "stuff", "about", "really", "actually"}
+
+
+def has_content(c: str) -> bool:
+    """A concept has a word that is not a question word or a filler: "what" and "no, what" are fragments, not subjects (5 Dec 15:24: they were looked up and a lesson 'what' was kept)."""
+    return any(len(w) >= 3 and w not in _QWORDS and not _PRONOUN.match(w) for w in re.findall(r"[a-z0-9+#.]+", (c or "").lower()))
+
+
 def clean(c: str) -> str:
     c = re.sub(r"\s+", " ", (c or "").strip(" .,?!'\""))
+    for _ in range(3):
+        c = _FILLER.sub("", c).strip()
     c = re.sub(r"^(?:what|who|how|why|when|where|which)(?:\s+(?:does|do|is|are|did|was|were|can|could|would))?\s+", "", c, flags=re.I)      # a noun chunk can carry the question word
     c = re.sub(r"^(?:i|we|you|he|she|they)\s+(?:\w+\s+)?(?=(?:a|an|the|some)\s+|\S)", "", c, flags=re.I) if re.match(r"^(?:i|we|you|he|she|they)\s+\w+\s+\S", c, re.I) else c
     for _ in range(2):
@@ -55,6 +67,8 @@ _OWN_DATA = re.compile(r"\b(?:notifications?|notif|messages?|texts?|emails?|inbo
 def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = None) -> List[str]:
     """The concepts a question is about, most specific first: noun chunks when a parser is given, else what follows the question's frame ('what is X', 'explain X', 'difference between X and Y')."""
     t = (text or "").strip()
+    for _ in range(3):
+        t = _FILLER.sub("", t).strip()                      # "no, what is a pushdown automaton"
     out: List[str] = []
     if noun_chunks is not None:
         try:
@@ -76,7 +90,7 @@ def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = No
         if k not in seen and not any(k in s and k != s for s in seen):
             seen.add(k)
             uniq.append(c)
-    return [c for c in uniq if 1 <= len(c.split()) <= 5 and len(c) >= 3]
+    return [c for c in uniq if 1 <= len(c.split()) <= 5 and len(c) >= 3 and has_content(c)]
 
 
 class Gate:
