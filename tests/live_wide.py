@@ -17,7 +17,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import live_ash as la  # noqa: E402
 
-LEAK = re.compile(r"Traceback|\bNone\b|\{'|\bTypeError\b|\bKeyError\b|0x[0-9a-f]{6,}|<src\.|object at 0x", re.I)
+# Case matters: Python's None is a leak; the word "none" in "none have grown yet" is not (a correct answer about concepts was reported as a leak).
+LEAK = re.compile(r"Traceback|\bNone\b|\{'|\bTypeError\b|\bKeyError\b|0x[0-9a-fA-F]{6,}|<src\.|object at 0x")
+# A backchannel is answered with silence on purpose: "hmm" is not a line that needs a reply.
+SILENT_OK = {"hmm", "hm", "mhm", "mm", "uh huh", "uh-huh", "mm hmm"}
 
 # (area, said, expect regex or None, model may answer)
 CASES = [
@@ -102,7 +105,7 @@ def run(live, areas):
             _quiet(live)                        # a lookup that runs beside the loop answers later: wait until nothing more is said, so it is not taken for the next line's answer
         used = la.used_model(r)
         why = []
-        if not t.strip():
+        if not t.strip() and said.lower().strip(" .?!") not in SILENT_OK:
             why.append("empty reply")
         if LEAK.search(t):
             why.append("leaked an internal value")
