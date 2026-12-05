@@ -59,6 +59,16 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
         k, v = hit
         s = " ".join(str(v.get("summary", "")).split())
         parts.append((f"learned, from {v.get('source', 'what I read')}", f"{k}: {s[:200]}"))
+    try:                                                    # a word the person defined (the question queue: 'CBU is CPU', 'ARM is a type of architecture for CPUs')
+        kb = getattr(getattr(rt, "wonder", None), "kb", None)
+        if kb is not None:
+            with kb._lock:
+                for key, t in list(kb.terms.items()):
+                    kw = [_stem(w) for w in re.findall(r"[a-z0-9+#]+", key.lower())]
+                    if kw and all(w in ws or any(w == x for x in ws) for w in kw):
+                        parts.append(("what you told me, as a term", f"{t.get('term', key)} is {str(t.get('definition', ''))[:160]}"))
+    except Exception:
+        pass
     try:                                                    # what a document SAYS, not only its title page: the passage that answers, with the document and the page (passages.py)
         ps = rt._passages()
         if ps.count() and ps.confident(topic):

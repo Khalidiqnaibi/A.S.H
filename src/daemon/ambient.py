@@ -4130,6 +4130,21 @@ class AmbientRuntime:
         self._ask_ok(key)
         self._asker_obj.asked(key)
 
+    def _told_terms(self, text: str):
+        """The words in a line that the person defined for ASH (the question queue keeps them): [(term, definition)]."""
+        try:
+            kb = self.wonder.kb
+            words = set(re.findall(r"[a-z0-9+#]+", str(text).lower()))
+            out = []
+            with kb._lock:
+                for key, t in list(kb.terms.items()):
+                    kw = re.findall(r"[a-z0-9+#]+", key.lower())
+                    if kw and all(w in words for w in kw):
+                        out.append((str(t.get("term", key)), str(t.get("definition", ""))))
+            return out
+        except Exception:
+            return []
+
     def _passages(self):
         """What the documents ASH read SAY, as passages with their page, searchable (passages.py): the answer to 'what does the book say about X', and a note for the model."""
         p = getattr(self, "_passages_obj", None)
@@ -9292,6 +9307,12 @@ class AmbientRuntime:
                                 self.brain.briefing_note = (str(self.brain.briefing_note or "") + " [Tell the person plainly: " + _fl + "]").strip()
                         except Exception:
                             logger.debug("context failed on a line", exc_info=True)
+                        try:                                          # the words the person defined, in this line: theirs, not a guess (5 Dec 10:44: ARM = 'Advanced Micro Devices')
+                            _tn = mindbrief.terms_note(self._told_terms(_t0))
+                            if _tn:
+                                self.brain.briefing_note = (self.brain.briefing_note + " " + _tn).strip()
+                        except Exception:
+                            logger.debug("terms note failed", exc_info=True)
                         try:                                          # what the documents ASH read say about this line goes to the model with its title and page
                             _ps = self._passages()
                             if _ps.count() and _rd.act in ("question", "opinion", "statement", "hypothesis") and _ps.confident(_t0):

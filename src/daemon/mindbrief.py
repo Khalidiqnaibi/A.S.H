@@ -21,6 +21,19 @@ def _short(parts: Sequence[Tuple[str, str]], limit: int = 3) -> str:
     return "; ".join(out)
 
 
+def terms_note(pairs: Sequence[Tuple[str, str]]) -> str:
+    """What the person TOLD ASH a word means ('ARM = a type of architecture for CPUs'): handed to the model for the line that uses the word, as theirs, so it does not make up 'Advanced Micro Devices' (5 Dec 10:44)."""
+    import re
+    out = []
+    for term, definition in list(pairs)[:4]:
+        d = re.sub(r",?\s*(?:i|you)\s+(?:was|were|am)\s+wrong\b.*$", "", " ".join(str(definition).split()), flags=re.I).strip(" .,")
+        if d:
+            out.append(f"{term} = {d}")
+    if not out:
+        return ""
+    return "[Words the person defined for you: " + "; ".join(out) + ". Use these meanings exactly; do not replace them with your own guess.]"
+
+
 def documents_note(hits: Sequence[Dict[str, Any]]) -> str:
     """What the documents ASH read say about this line: the best passages with their title and page, and an instruction to use them and not go beyond them."""
     from .docask import excerpt
