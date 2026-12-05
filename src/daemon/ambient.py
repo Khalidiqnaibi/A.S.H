@@ -9531,6 +9531,34 @@ class AmbientRuntime:
         ev.text = head + " " + text[:1].lower() + text[1:]
         ev.meta = {**dict(getattr(ev, "meta", None) or {}), "joined_cut": cut}
 
+    _CLOCK_TYPOS = {"teh": "the", "tiem": "time", "tme": "time", "dat": "date", "dtae": "date", "dae": "date", "yera": "year", "yaer": "year", "wat": "what", "waht": "what", "whats": "what's", "wats": "what's",
+                    "tody": "today", "todya": "today", "whta": "what", "is't": "is it"}
+    _CLOCK_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)?|which|tell\s+me)\s+(?:the\s+|is\s+the\s+)?(?:current\s+|today'?s\s+)?(?P<w>year|date|day|time|month)(?:\s+(?:is\s+it|it\s+is|now|today|right\s+now))*\W*$", re.I)
+
+    def _clock_request(self, ev, now: float) -> bool:
+        """"What year is it?" and typos of the date and time questions ("whats teh date"): answered from the clock, by rule. Live run, real model: 'what year is it' went to the model and its reply
+        was replaced with a false 'I haven't actually done that', and 'whats teh date' got 'I don't know that one.'."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if len(text) > 60:
+            return False
+        words = [self._CLOCK_TYPOS.get(w.lower(), w) for w in text.split()]
+        fixed = " ".join(words)
+        m = self._CLOCK_Q.match(fixed)
+        if not m:
+            return False
+        what = m.group("w").lower()
+        if what in ("date", "day", "time", "month") and fixed == text:
+            return False                        # spelled right: the time tool already answers these
+        import datetime as _dt
+        t = _dt.datetime.fromtimestamp(self.clock())
+        say = {"year": f"It's {t.year}.", "month": f"It's {t.strftime('%B %Y')}.", "date": f"It's {t.strftime('%A, %B')} {t.day}, {t.year}.", "day": f"It's {t.strftime('%A')}.",
+               "time": f"It's {t.strftime('%I:%M %p').lstrip('0')}."}[what]
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     _BARE_STOP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:ok(?:ay)?[,\s]+)?(?:please\s+)?stop(?:\s+(?:it|that|this|now|please))*\W*$", re.I)
 
     def _bare_stop_request(self, ev, now: float) -> bool:
@@ -9758,6 +9786,8 @@ class AmbientRuntime:
         if not loose and self._dwell_request(ev, now):
             return True
 
+        if not loose and self._clock_request(ev, now):
+            return True
         if not loose and self._bare_stop_request(ev, now):
             return True
         if self.wonder is not None and not guest and not loose:
