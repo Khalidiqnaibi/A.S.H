@@ -9507,6 +9507,49 @@ class AmbientRuntime:
             elif (ev.meta or {}).get("offer") == "briefing":
                 self._briefing_inflight = None
 
+    _THEN = re.compile(r"\s*,?\s*(?:and\s+)?\bthen\b[,\s]+|\s+and\s+then\s+", re.I)
+
+    def _compound_request(self, ev, now: float) -> bool:
+        """"Switch to Claude, then shut down.": each part is run by the rule that owns it, in order, and the second only after the first is done. Before this the whole
+        line went to the model (80 s), which promised both, did neither, and leaked its prompt (5 Dec 23:43). If the first part is not understood the line goes on as it was;
+        if it asked something back, or the second is not understood, ASH says which part is still not done."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or (getattr(ev, "meta", None) or {}).get("compound"):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not (4 <= len(text.split()) <= 22) or "?" in text or re.search(r"\b(?:until|untill|keep|repeat|times|click|press|type|key|arrow|enter)\b", text, re.I):
+            return False                                    # key and click sequences have their own step runner (ctlbridge), which knows "until you see"
+        from src.senses.mic import MicrophoneSensor
+        body = MicrophoneSensor.strip_address(text)
+        parts = [p.strip(" .,;!") for p in self._THEN.split(body) if p and p.strip(" .,;!")]
+        if len(parts) < 2 or len(parts) > 3 or any(len(p.split()) < 2 and p.lower() not in ("shut down", "stop", "pause") for p in parts):
+            return False
+        verbs = {"switch", "open", "close", "shut", "turn", "play", "pause", "stop", "search", "mute", "unmute", "go", "show", "start", "launch", "minimi", "maximi", "restart", "lock", "sleep",
+                 "skip", "next", "resume", "quit", "exit", "mic", "listen", "look", "volume", "scroll", "press", "click", "type", "read", "take", "bring", "put", "set", "raise", "lower"}
+        first = lambda p: re.sub(r"[^a-z]", "", p.split()[0].lower())                      # noqa: E731
+        if not all(first(p) in verbs or first(p).startswith(("minimi", "maximi")) for p in parts):
+            return False                                    # only a run of commands: 'I parked on level 3 and then went home' is a statement, not two steps
+        import dataclasses
+
+        def part(t):
+            return dataclasses.replace(ev, text=t, meta={**dict(getattr(ev, "meta", None) or {}), "compound": True})
+        before = str(getattr(self, "_last_out", "") or "")
+        if not self._rules(part(parts[0]), now):
+            return False                                    # the first part is nothing a rule owns: the line goes on as it was said
+        said = str(getattr(self, "_last_out", "") or "")
+        if said != before and said.rstrip().endswith("?"):
+            rest = ", then ".join(parts[1:])
+            self._wonder_say(ev, type("R", (), {"say": f"I haven't done “{rest}” yet -- answer that first, then say it again.", "outcome": "desktop"})())
+            return True
+        for i, nxt in enumerate(parts[1:], 1):
+            if not self._rules(part(nxt), now):
+                self._wonder_say(ev, type("R", (), {"say": f"I did “{parts[0]}”, but I didn't understand “{nxt}”.", "outcome": "desktop"})())
+                return True
+            said2 = str(getattr(self, "_last_out", "") or "")
+            if i < len(parts) - 1 and said2.rstrip().endswith("?"):
+                self._wonder_say(ev, type("R", (), {"say": f"I haven't done “{', then '.join(parts[i + 1:])}” yet -- answer that first.", "outcome": "desktop"})())
+                return True
+        return True
+
     def _rules(self, ev, now: float) -> bool:
         """Every rule-handled request, in order: True when one of them took the line.
 
@@ -9525,6 +9568,8 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        if self._compound_request(ev, now):
+            return True
         # A spoken line the recogniser cut off ("Ash, learn from Google how to..."): asked for the rest before ANY rule reads its first words as a whole request.
         # 5 Dec 23:12 the kept-lessons rule took it and said "Everything I've learned looks like what it says."
         if str(getattr(ev, "source", "") or "").lower() == "microphone" and str(getattr(ev, "text", "") or "").strip().endswith(("...", "…")) and self._dangling_request(ev, now):
