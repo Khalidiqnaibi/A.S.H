@@ -6,6 +6,7 @@ Run:  PYTHONIOENCODING=utf-8 python tests/tst_codegraph.py
 """
 
 import os
+import re
 import sys
 import tempfile
 
@@ -85,7 +86,28 @@ def k2_runtime():
         check(f"{said!r} is not an answer about my code", "Reading my own code" not in r and "status note" not in r and "src/daemon" not in r, r[:120])
 
 
+def k4_architecture():
+    print(chr(10) + "=== K4. Architecture, unused parts, a function, a line's journey: read from the source, never the model ===")
+    import tst_modellast as tm
+    from src.daemon import codegraph
+    g = codegraph.build()
+    check("the graph indexes functions by name", "response_sink" in g.get("funcs", {}) and g["funcs"]["response_sink"][0][0] == "ambient")
+    check("an import from a package's __init__ counts as use: ambient is not an orphan", "(package)" in g["modules"]["ambient"]["used_by"] or g["modules"]["ambient"]["used_by"], str(g["modules"]["ambient"]["used_by"]))
+    check("the layers are the real folders", all(d in codegraph.layers(g) for d in ("daemon", "senses", "brain", "concepts", "face")), codegraph.layers(g)[:120])
+    un = codegraph.unused(g)
+    check("the unused report names real modules only", all(w.strip("(,").split(" ")[0] in g["modules"] for w in re.findall(r"\b[a-z_]+ \(\d[\d,]* lines\)", un) for w in [w]), un[:160])
+    check("a function is named with its place", "response_sink is in ambient.py at line" in (codegraph.function_about(g, "what does your response sink do") or ""))
+    check("no function by those words: None", codegraph.function_about(g, "what does your name do") is None)
+    rt = tm.rig()
+    for said, mark in (("describe your architecture", "built in layers"), ("which of your parts are never used", "imported by no other module"),
+                       ("what happens to a line I say to you from start to finish", "rule handlers in order"), ("what does your response sink do", "response_sink is in ambient.py")):
+        used, out = rt.say(said)
+        r = out[-1] if out else ""
+        check(f"{said!r} -> read from the source, no model", not used and mark in r, f"{used} {r[:140]!r}")
+
+
 if __name__ == "__main__":
+    k4_architecture()
     k1_graph()
     k3_features()
     k2_runtime()

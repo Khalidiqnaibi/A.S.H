@@ -56,6 +56,7 @@ def build(root: Optional[str] = None) -> Dict[str, Any]:
     c = _CACHE.get(key)
     if c is not None and c[0] == stamp and c[1] == len(files):
         return c[2]
+    funcs: Dict[str, List[Any]] = {}
     for p in files:
         name = os.path.splitext(os.path.basename(p))[0]
         try:
@@ -74,12 +75,39 @@ def build(root: Optional[str] = None) -> Dict[str, Any]:
                     uses.update([n.module.split(".")[-1]] + [a.name for a in n.names])
             elif isinstance(n, ast.Import):
                 uses.update(a.name.split(".")[-1] for a in n.names if a.name.startswith("src."))
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                funcs.setdefault(n.name, []).append((name, n.lineno, _first_line(ast.get_docstring(n) or "")))
         mods[name] = {"path": os.path.relpath(p, root).replace(os.sep, "/"), "doc": _first_line(ast.get_docstring(tree) or ""), "lines": text.count("\n") + 1,
                       "uses": uses, "used_by": set(), "tests": [], "funcs": sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree))}
     for name, m in mods.items():
         m["uses"] = {u for u in m["uses"] if u in mods and u != name}
         for u in m["uses"]:
             mods[u]["used_by"].add(name)
+    # Imports from a package's __init__.py and from the start-up scripts at the root (ashd.py, app.py ...) count as being used: `from .ambient import AmbientRuntime` is in daemon/__init__.py.
+    extra = []
+    for dp, _dn, fn in os.walk(src):
+        if "__pycache__" not in dp and "__init__.py" in fn:
+            extra.append((os.path.join(dp, "__init__.py"), "(package)"))
+    for f in os.listdir(root):
+        if f.endswith(".py"):
+            extra.append((os.path.join(root, f), f))
+    for ep, who in extra:
+        try:
+            tree = ast.parse(open(ep, encoding="utf-8").read())
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for n in ast.walk(tree):
+            names_ = []
+            if isinstance(n, ast.ImportFrom) and n.module:
+                names_ = [n.module.split(".")[-1]] + [a_.name for a_ in n.names]
+            elif isinstance(n, ast.ImportFrom) and n.level:
+                names_ = [a_.name for a_ in n.names]
+            elif isinstance(n, ast.Import):
+                names_ = [a_.name.split(".")[-1] for a_ in n.names]
+            for u in names_:
+                if u in mods:
+                    mods[u]["used_by"].add(who)
     tdir = os.path.join(root, "tests")
     if os.path.isdir(tdir):
         names = sorted(mods, key=len, reverse=True)
@@ -98,7 +126,7 @@ def build(root: Optional[str] = None) -> Dict[str, Any]:
         handlers = dict(COVERAGE)
     except Exception:
         pass
-    g = {"root": root, "modules": mods, "handlers": handlers, "ok": True}
+    g = {"root": root, "modules": mods, "handlers": handlers, "funcs": funcs, "ok": True}
     _CACHE[key] = (stamp, len(files), g)
     return g
 
@@ -191,6 +219,14 @@ def _find(g: Dict[str, Any], text: str) -> List[str]:
 def is_code_question(text: str) -> bool:
     """'What does youtube.py do', 'what does your predictive model do', 'what is the chooser module for': the frame of a question about one of ASH's own parts -- the fallback when the encoder has not seen the module's name."""
     t = (text or "").strip().lower()
+    if is_architecture_question(t):
+        return True
+    if re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is)\s+(?:your|the)\s+[a-z0-9_ ]{3,40}?\s+(?:do|work|works|for|mean)\W*$", t):
+        try:
+            if function_about(build(), t) is not None:
+                return True                                   # "what does your response sink do": a function of mine, by the words for it
+        except Exception:
+            pass
     return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?!you\s+(?:think|feel|reckon|find)\b)(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
         bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*what\s+does\s+[a-z0-9_]+\.py\s+do\W*$", t))
 
@@ -201,6 +237,94 @@ def _stem(w: str) -> str:
             w = w[: -len(suf)]
             break
     return w[:-1] if len(w) > 4 and w.endswith("e") else w
+
+
+_LAYERS = {
+    "senses": "what I perceive: the microphone and who it is for, the screen, the active window, the camera, idle, the system",
+    "daemon": "the loop that listens, decides and speaks: the rules, the honesty checks, the follow-up and learning features",
+    "brain": "thinking: the fast rule path, the slow language-model path, and the record of how my answers did",
+    "concepts": "concepts that grow from what has been said and are named and read back",
+    "memory": "what is kept: episodes, people, entities, core notes",
+    "face": "the face and its animations",
+    "ui": "the console window and what it shows",
+    "vision": "reading pictures: the camera frame and the screenshots",
+    "py": "small helpers",
+}
+_ENTRY = {"service", "ashd", "app", "ashctl", "main", "server", "player"}          # started from outside, so nothing imports them
+
+
+def layers(g: Dict[str, Any]) -> str:
+    """"Describe your architecture / what are your main parts": the real folders under src, with how many modules and lines each, and what each is for."""
+    if not g.get("ok"):
+        return "My source isn't on this machine, so I can't describe how I am built."
+    by: Dict[str, List[str]] = {}
+    for n, m in g["modules"].items():
+        parts = m["path"].split("/")
+        by.setdefault(parts[1] if len(parts) > 2 else "src", []).append(n)
+    rows = []
+    for d, ns in sorted(by.items(), key=lambda kv: -sum(g["modules"][n]["lines"] for n in kv[1])):
+        lines = sum(g["modules"][n]["lines"] for n in ns)
+        rows.append(f"{d} ({len(ns)} modules, {lines:,} lines): {_LAYERS.get(d, 'part of me')}")
+    return "I'm built in layers under src. " + "; ".join(rows) + ". Ask about one by name and I'll say how it works."
+
+
+def unused(g: Dict[str, Any]) -> str:
+    """"Which of your parts are never used?": modules that no other module imports (apart from the ones started from outside), read from the imports."""
+    if not g.get("ok"):
+        return "My source isn't on this machine, so I can't check which parts of me are used."
+    mods = g["modules"]
+    orphan = sorted((n for n, m in mods.items() if not m["used_by"] and n not in _ENTRY and not m["path"].startswith("src/js")), key=lambda n: -mods[n]["lines"])
+    if not orphan:
+        return "Every module of mine is imported by another one."
+    shown = ", ".join(f"{n} ({mods[n]['lines']:,} lines)" for n in orphan[:6])
+    return (f"{len(orphan)} of my {len(mods)} modules are imported by no other module: {shown}"
+            + (f" and {len(orphan) - 6} more" if len(orphan) > 6 else "")
+            + ". Each is either wired in another way (wrapped at start-up, found by name) or not used at all; ask about one and I'll say which tests name it.")
+
+
+def journey(g: Dict[str, Any]) -> str:
+    """"What happens to a line I say, from start to finish": the real order, with the real count of rules from ambient._rules."""
+    n_rules = len(g.get("handlers") or {})
+    mods = g.get("modules") or {}
+    steps = []
+    if "mic" in mods or "address" in mods:
+        steps.append("the microphone records it and the recogniser writes the words; address.py scores whether it is for me")
+    steps.append("the loop (ambient) turns it into an event and reads it (comprehend)")
+    steps.append(f"it is tried against my {n_rules} rule handlers in order; the first that owns it answers" if n_rules else "it is tried against my rule handlers in order; the first that owns it answers")
+    steps.append("a line no rule owns is matched by meaning against example sentences, and only then goes to the language model")
+    steps.append("every reply passes response_sink: honesty checks, the grounding and echo checks, then it is shown and spoken, and logged with what was changed")
+    return "A line goes: " + "; then ".join(steps) + "."
+
+
+_STOP = {"what", "does", "do", "is", "the", "your", "my", "a", "an", "how", "work", "works", "for", "of", "function", "method", "handler", "step", "stage", "part", "tell", "me", "about", "explain", "describe", "i", "you"}
+
+
+def function_about(g: Dict[str, Any], text: str) -> Optional[str]:
+    """"What does your response sink do?" -> the function response_sink: where it lives and what its own docstring says. None when the words name no function of mine."""
+    funcs = g.get("funcs") or {}
+    toks = [t for t in re.sub(r"[^a-z0-9_ ]", " ", (text or "").lower()).split() if t not in _STOP]
+    for width in (3, 2, 1):
+        for i in range(len(toks) - width + 1):
+            base = "_".join(toks[i:i + width])
+            if len(base) < 5:
+                continue
+            for cand in (base, "_" + base, base + "_request", "_" + base + "_request", "_" + base + "_step"):
+                if cand in funcs:
+                    mod, line, doc = funcs[cand][0]
+                    more = f" ({len(funcs[cand])} functions share that name)" if len(funcs[cand]) > 1 else ""
+                    return f"{cand} is in {mod}.py at line {line}{more}: " + (doc + "." if doc else "it has no description of itself.")
+    return None
+
+
+_ARCH = re.compile(r"\b(?:architecture|your\s+(?:main\s+)?(?:parts|layers|structure|components)|how\s+are\s+you\s+(?:built|made|put\s+together|structured)|what\s+are\s+you\s+made\s+of|what\s+is\s+your\s+structure)\b", re.I)
+_UNUSED = re.compile(r"\b(?:never\s+used|not\s+used|unused|dead\s+code|nothing\s+uses|orphan(?:ed)?|which\s+(?:of\s+your\s+)?(?:parts|modules)\s+(?:don'?t|do\s+not|aren'?t|are\s+not)\s+(?:work|used|connected|wired))\b", re.I)
+_JOURNEY = re.compile(r"\b(?:start\s+to\s+finish|from\s+(?:the\s+)?start|journey|life\s+of\s+a\s+line|what\s+happens\s+(?:to|when)\s+(?:a\s+|the\s+)?(?:line|sentence|thing|question|request|word)|how\s+do\s+you\s+(?:process|handle)\s+(?:a\s+|what\s+)?(?:line|sentence|i\s+say))", re.I)
+
+
+def is_architecture_question(text: str) -> bool:
+    t = text or ""
+    return bool(_ARCH.search(t) or _UNUSED.search(t) or _JOURNEY.search(t)) and bool(re.search(r"\b(?:you|your|yourself)\b", t, re.I))
+
 
 
 def describe(g: Dict[str, Any], text: str, taught: Optional[Dict[str, str]] = None) -> str:
@@ -224,6 +348,15 @@ def describe(g: Dict[str, Any], text: str, taught: Optional[Dict[str, str]] = No
         ms = _modules_of(g, feat)
         names = ", ".join(f"{n} ({mods[n]['lines']:,} lines)" for n in ms[:5])
         return f"My {feat}: {FLOWS[feat]}." + (f" The code is in {names}." if names else "")
+    if _UNUSED.search(text or ""):
+        return unused(g)
+    if _JOURNEY.search(text or ""):
+        return journey(g)
+    if _ARCH.search(text or "") and not any(n not in {"code", "architecture"} and n in mods for n in found):
+        return layers(g)
+    fn = function_about(g, text) if (not found or all(n in generic for n in found)) else None
+    if fn:
+        return fn
     if not found:
         big = sorted(mods.items(), key=lambda kv: -kv[1]["lines"])[:4]
         return (f"I'm {len(mods)} modules, about {sum(m['lines'] for m in mods.values()):,} lines. The biggest are " + ", ".join(f"{n} ({m['lines']:,} lines)" for n, m in big)
