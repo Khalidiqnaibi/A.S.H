@@ -471,7 +471,16 @@ def h_denials():
         check(f"not a denial of what it does: {t[:50]!r}", fr(t, can_media=True, can_remember=True) is None, str(fr(t, can_media=True, can_remember=True)))
 
 
+def h_prompt_block():
+    print("\n=== H-block. The prompt's own section headers never reach the screen or the voice ===")
+    leak = "I'll make the switch to Claude for you. Give me a moment.\n\n[LATENT DRIVES]\nurgency: 0"
+    check("a trailing [LATENT DRIVES] block is cut, the answer stays", honest.sanitize(leak) == "I'll make the switch to Claude for you. Give me a moment.", repr(honest.sanitize(leak)))
+    check("a block in the middle goes to the blank line", honest.sanitize("Hello.\n[CONTEXT]\nfoo\nbar\n\nSecond.") == "Hello.\n\nSecond.", repr(honest.sanitize("Hello.\n[CONTEXT]\nfoo\nbar\n\nSecond.")))
+    check("ordinary brackets are left alone", honest.sanitize("Use [brackets] and [OK] fine.") == "Use [brackets] and [OK] fine.")
+
+
 if __name__ == "__main__":
+    h_prompt_block()
     for fn in (h1_capabilities, h2_limits, h3_sanitize, h4_runtime, h5_small, h6_cache, h7_cleanup, h8_quiet_modes, h9_invented, h10_disputes, h11_trailing_and_meaning, h12_false_reports, h_denials):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))

@@ -458,6 +458,12 @@ def strip_offers(text: str) -> str:
     return t
 
 
+# The prompt's own section headers (LATENT DRIVES, CONTEXT ...) and the lines under them: 5 Dec 23:44 the model ended a reply with
+# a LATENT DRIVES header and 'urgency: 0' and it was shown and spoken. A capitalised header in square brackets starts a block that
+# runs to the next blank line.
+_PROMPT_BLOCK = re.compile(r'(?:^|\n)[ \t]*\[[A-Z][A-Z0-9 _/&-]{2,40}\][^\n]*(?:\n(?![ \t]*\n)[^\n]*)*')
+
+
 def sanitize(reply: str, known: Any = "") -> str:
     """The reply without what the model should never have said. `known` is
     everything ASH was actually given (the user's words, what memory
@@ -465,6 +471,7 @@ def sanitize(reply: str, known: Any = "") -> str:
     t = reply or ""
     t = _MDLINK.sub(r"\1", t)             # [Name](mailto:x) -> Name: a made-up address in a link is still made up
     t = _FACTS.sub("", t)
+    t = _PROMPT_BLOCK.sub("", t)
     t = _TRAIL_JSON.sub("", t)
     t = "\n".join(line for line in t.split("\n") if not _FAKE_CALL.match(line))
     t = _INLINE_CALL.sub("", t)
