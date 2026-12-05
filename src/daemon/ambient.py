@@ -11155,7 +11155,9 @@ class AmbientRuntime:
         cmd = voicectl.parse(text)
         if cmd is not None and cmd.name == "privacy_off" and not getattr(self.privacy, "paused", False) and re.match(
                 r"^\s*(?:please\s+)?(?:resume|un-?pause)\b", text, re.I):
-            cmd = None          # privacy was not on: "resume" / "unpause" is the music (media rules come later in the chain)
+            # privacy was not on: "resume" / "unpause" is the music (media rules come later in the chain) -- but "resume listening" is the microphone's pair of "pause listening"
+            # (live run, real model: it went to the model, "I'm ready to resume listening.", with nothing switched on)
+            cmd = voicectl.parse("start listening") if re.search(r"\blistening\b", text, re.I) else None
         many = voicectl.parse_many(text)
         if many and (cmd is None or len(many) > 1):
             # several devices in one line, or a short wording the single rules do not know ("cam off")
