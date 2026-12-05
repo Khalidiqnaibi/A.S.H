@@ -322,6 +322,9 @@ class Front:
         prev = getattr(rt, "_prev_line_before", None)
         if prev and now - prev[1] <= 240.0:
             fixed = correction(prev[0], text)
+            playing = bool(getattr(getattr(rt, "play", None), "playing", False))
+            if fixed and (playing or len(fixed.split()) < 3):
+                fixed = None                              # inside a game the line is its answer; and a two-word result ("to bro") is not a line to run (5 Dec 15:24: "I said to bro" rewrote "Tool." and went to the model)
             if fixed:
                 try:
                     from .claims import sentences

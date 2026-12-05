@@ -299,6 +299,11 @@ TRIVIA: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 
+# A number said aloud is heard as a word that sounds like it ("two" as "to", "too", "tool"; 5 Dec 15:24: "Tool." and "I said to bro" were "two"). Applied only when the right answer IS a number.
+HOMOPHONES = {"1": {"won", "wan"}, "one": {"won", "wan"}, "2": {"to", "too", "tu", "tool", "tooth"}, "two": {"to", "too", "tu", "tool", "tooth"}, "4": {"for", "fore", "floor"}, "four": {"for", "fore", "floor"},
+              "8": {"ate", "eight"}, "eight": {"ate"}, "10": {"tin"}, "ten": {"tin"}}
+
+
 class Trivia(Game):
     name = "trivia"
 
@@ -312,7 +317,10 @@ class Trivia(Game):
 
     def hear(self, text: str) -> Tuple[str, bool]:
         t = " ".join(_words(text)) + " " + " ".join(re.findall(r"\d+", text or ""))
-        if any(re.search(r"(?:^|\s)" + re.escape(a) + r"(?:\s|$)", t) for a in self.answers):
+        alts = set(self.answers)
+        for a in self.answers:
+            alts |= HOMOPHONES.get(a, set())
+        if any(re.search(r"(?:^|\s)" + re.escape(a) + r"(?:\s|$)", t) for a in alts):
             return f"Correct! {self.answers[0].capitalize()}.", True
         if _GIVE_UP.search(text or ""):
             return f"It's {self.answers[0]}.", True

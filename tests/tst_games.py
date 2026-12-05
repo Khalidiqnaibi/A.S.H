@@ -122,6 +122,11 @@ def g4_trivia():
     check("giving up", g.hear("no idea") == ("It's jupiter.", True))
     g = G.Trivia(random.Random(0), which=4)                   # pacific
     check("not a part of a longer word", g.hear("pacificism")[0].startswith("Not quite"))
+    g = G.Trivia(random.Random(0), which=G.TRIVIA.index(("What is the smallest prime number?", ("2", "two"))))
+    check("a number heard as a word that sounds like it is still the number (5 Dec 15:24: 'Tool.' and 'I said to bro' were 'two')", g.hear("Tool.") == ("Correct! 2.", True) and G.Trivia(random.Random(0), which=G.TRIVIA.index(("What is the smallest prime number?", ("2", "two")))).hear("I said to bro")[1]
+          and G.Trivia(random.Random(0), which=G.TRIVIA.index(("What is the smallest prime number?", ("2", "two")))).hear("Technically one.")[0].startswith("Not quite"))
+    g = G.Trivia(random.Random(0), which=0)
+    check("homophones count only when the answer is a number", g.hear("to")[0].startswith("Not quite"))
     d = date(2026, 3, 10)
     check("the same question all day, another tomorrow",
           G.daily_index(d) == G.daily_index(d) and G.daily_index(d) != G.daily_index(date(2026, 3, 11)))

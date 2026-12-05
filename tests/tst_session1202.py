@@ -95,7 +95,24 @@ def s2_replay():
     check("no reply of the whole replay was an emotion sentence", not any(FEELING.search(o) for o in rt.out), str([o for o in rt.out if FEELING.search(o)]))
 
 
+def s3_game_correction():
+    print(chr(10) + "=== S3. 5 Dec 15:24: 'I said to bro' inside trivia ===")
+    rt = te.rig()
+    say(rt, "Ash, tell me something")
+    say(rt, "Tool.", addressed=False)
+    rt.play = type("P", (), {"playing": True, "hear": lambda self, *a, **k: None, "enabled": False})()
+    n = len(rt.out)
+    say(rt, "I said to bro.", addressed=False)
+    check("inside a game, 'I said X' is not rewritten into a new line ('Taking that as: to bro.')", not any("Taking that as" in o for o in rt.out[n:]), str(rt.out[n:]))
+    rt.play.playing = False
+    n = len(rt.out)
+    say(rt, "Tool.", addressed=False)
+    say(rt, "I said to bro.", addressed=False)
+    check("and a two-word result is never a line to run", not any("Taking that as: to bro" in o for o in rt.out[n:]), str(rt.out[n:]))
+
+
 if __name__ == "__main__":
+    s3_game_correction()
     s1_front_units()
     s2_replay()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
