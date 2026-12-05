@@ -267,8 +267,11 @@ class PCDoctor:
             out.append(Finding("swap", f"it is swapping to disk ({s.swap_percent:.0f}% of the page file in use), which slows "
                                        "everything down", 0.6))
         for mount, free, used in s.disks:
+            total = free / max(0.001, 1.0 - used / 100.0) if used < 100.0 else free
+            if total < 5 * 1024 ** 3:
+                continue                                              # a recovery or system partition of a gigabyte or so (5 Dec: "drive E: has only 69 MB free") is not a problem to report
             if used >= self.disk_low_percent or free <= self.disk_low_bytes:
-                out.append(Finding("disk", f"drive {mount.rstrip(chr(92))} has only {_gb(free)} free", 0.5))
+                out.append(Finding("disk", f"drive {mount.rstrip(chr(92))} is {used:.0f}% full ({_gb(free)} free of {_gb(total)}); Windows slows down when a drive is above about 90% full", 0.5))
         if s.uptime_s >= 7 * 86400:
             out.append(Finding("uptime", f"it hasn't been restarted in {int(s.uptime_s // 86400)} days -- a restart often helps",
                                0.3))
