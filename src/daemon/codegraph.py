@@ -171,7 +171,28 @@ def _find(g: Dict[str, Any], text: str) -> List[str]:
     for alias, mod in (("router", "meaning"), ("memory", "memory_router"), ("encoder", "chooser"), ("mind", "mind")):
         if alias in words and mod in g["modules"] and mod not in out and not out:
             out.append(mod)
+    if not out:                                   # a module name misheard ("productive model" for "predictive model", 5 Dec 15:26): the one name a word of the line is close to
+        from difflib import SequenceMatcher
+        best, score = None, 0.0
+        for w in words:
+            if len(w) < 7 or w in _GENERIC or w in ("module", "modules", "model", "models", "program", "function"):
+                continue
+            for n in g["modules"]:
+                if n in _GENERIC or len(n) < 6:
+                    continue
+                r = SequenceMatcher(None, w, n.lower()).ratio()
+                if r > score:
+                    best, score = n, r
+        if best and score >= 0.78:
+            out.append(best)
     return sorted(set(out), key=lambda n: -g["modules"][n]["lines"])[:2]
+
+
+def is_code_question(text: str) -> bool:
+    """'What does youtube.py do', 'what does your predictive model do', 'what is the chooser module for': the frame of a question about one of ASH's own parts -- the fallback when the encoder has not seen the module's name."""
+    t = (text or "").strip().lower()
+    return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
+        bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*what\s+does\s+[a-z0-9_]+\.py\s+do\W*$", t))
 
 
 def _stem(w: str) -> str:

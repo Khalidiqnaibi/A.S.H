@@ -4919,6 +4919,10 @@ class AmbientRuntime:
             route = self._meaning_route(text)
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
             if not label:
+                from . import codegraph
+                if codegraph.is_code_question(text):
+                    label = "code_about"                         # 'what does youtube.py do' / 'what does your productive model do': a question about one of my own parts, by its frame (the encoder has not seen every module's name)
+            if not label:
                 from . import docask
                 if self._passages().count() and docask.is_doc_question(text):
                     label = "doc_ask"                            # 'what does the book say about <a subject the encoder has not seen>': by its frame, when there are documents to ask
