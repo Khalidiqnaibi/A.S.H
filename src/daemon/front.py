@@ -13,6 +13,7 @@ The front of the router: what the Reading (comprehend.py) lets ASH do BEFORE any
 
 from __future__ import annotations
 
+import os
 import re
 from difflib import SequenceMatcher
 from typing import List, Optional
@@ -112,6 +113,7 @@ _SOUND_ALIKE = [
 ]
 _CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:waiting|pending)(?:\s+for\s+me)?|what\s+are\s+we\s+(?:talking|on)\s+about|what\s+were\s+we\s+(?:on|talking\s+about)|what\s+did\s+you\s+(?:just\s+)?ask\s+me|what\s+question\s+(?:is|are)\s+(?:open|waiting)|are\s+you\s+waiting\s+for\s+(?:me|an\s+answer))\W*$", re.I)
 _KNOW_IT = re.compile(r"^\W*(?:(?:ash|yes|yeah|yep|ok(?:ay)?|i\s+know|so|and)[,\s]+)*(?:i\s+(?:already\s+)?know\s+(?:these|those|that|this|them|it|about\s+(?:it|them|that))|i(?:'ve|\s+have)\s+(?:already\s+)?(?:used|seen|tried)\s+(?:it|them|these|those|that)|i\s+use\s+(?:it|them|these|those)(?:\s+(?:all\s+the\s+time|often|a\s+lot|every\s+day))?|already\s+know(?:\s+(?:that|these|it))?|know\s+(?:these|that|it))\b.*$", re.I)
+_NAME_FIX = re.compile(r"^\W*(?:(?:ash|so|and|no|well|ok(?:ay)?)[,\s]+)*(?:it'?s|its|it\s+is|that'?s|the\s+name\s+is|that\s+is)\s+(?P<right>[A-Za-z0-9 ]{3,30}?)\s+(?:and\s+)?not\s+(?P<wrong>[A-Za-z0-9 ]{2,30}?)\W*$", re.I)
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
 _CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
@@ -270,6 +272,25 @@ class Front:
             rt._tip_shown = None
             rt.__dict__.setdefault("_used_features", {})[ts[1]] = True
             return self._say(ev, f"Okay -- no more tips about {ts[2]}.", "answer")
+        # 1c3. "it's Samsung Flow, not Flux": the name of an app in the notifications is corrected once and kept (toasts.py)
+        mn = _NAME_FIX.match(text)
+        if mn and getattr(rt, "toasts", None) is not None:
+            from . import toasts as _tz
+            wrong = re.sub(r"[^a-z0-9]", "", mn.group("wrong").lower())
+            right = " ".join(mn.group("right").split())
+            seen = {re.sub(r"[^a-z0-9]", "", a.lower()) for _w, a, _f in list(rt.toasts.recent)}
+            hit = [a for _w, a, _f in list(rt.toasts.recent) for _k in [re.sub(r"[^a-z0-9]", "", a.lower())] if wrong and wrong in _k and right.lower().replace(" ", "") != _k]
+            if hit:
+                for a in dict.fromkeys(hit):
+                    _tz.learn_alias(a, right.title() if right.islower() else right)
+                    rt.toasts.recent = type(rt.toasts.recent)([(w, (right.title() if right.islower() else right) if a2 == a else a2, f) for w, a2, f in rt.toasts.recent], maxlen=rt.toasts.recent.maxlen)
+                try:
+                    base = getattr(rt.cfg, "life_dir", None)
+                    if base:
+                        _tz.save_aliases(os.path.join(base, "app_aliases.json"))
+                except Exception:
+                    pass
+                return self._say(ev, f"Okay -- I'll call it {right.title() if right.islower() else right}.", "answer")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue
@@ -286,7 +307,6 @@ class Front:
             return self._say(ev, " ".join(bits), "answer")
         # 1d. ASH's own mind and code
         try:
-            import os
             root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             n = 0
             try:

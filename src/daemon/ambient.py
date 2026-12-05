@@ -820,6 +820,12 @@ class AmbientRuntime:
         from .toasts import Toasts
         from .recall import Limits
         self.toasts = Toasts(enabled=bool(getattr(self.cfg, "notifications", False)), clock=time.time, who=self._relation_of)
+        try:
+            from . import toasts as _toasts_mod
+            if getattr(self.cfg, "life_dir", None):
+                _toasts_mod.load_aliases(os.path.join(self.cfg.life_dir, "app_aliases.json"))      # the names the person corrected ('it's Samsung Flow, not Flux')
+        except Exception:
+            pass
         self.limits = Limits()
         self.watcher: Optional[Watcher] = None
         self._watch_pending: List[str] = []

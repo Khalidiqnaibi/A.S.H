@@ -131,6 +131,18 @@ _AI_CHAT = {"google gemini": "Gemini", "gemini": "Gemini", "chatgpt": "ChatGPT",
             "grok": "Grok", "le chat": "Le Chat", "le chat mistral": "Le Chat", "meta ai": "Meta AI"}
 
 
+def say_name(name: str) -> str:
+    """A window title can be a file slug ('the-book-the-ultimate-guide-to-rebuilding-civilization-1nbsp'): said as words, with the junk left off, and short (5 Dec 11:45)."""
+    n = str(name or "")
+    if " " not in n.strip() and n.count("-") >= 2:
+        n = re.sub(r"[-_]+", " ", n)
+    n = re.sub(r"\b(?:\d+nbsp\w*|nbsp\w*)\b", " ", n, flags=re.I)
+    n = re.sub(r"\s+", " ", n).strip()
+    if len(n) > 48:
+        n = n[:48].rsplit(" ", 1)[0] + "..."
+    return n or str(name or "")
+
+
 def chat_site(name: str) -> str:
     """'Gemini' for the site field of an AI chat's window title ('Google Gemini'), else ''."""
     return _AI_CHAT.get(norm(name), "")
@@ -629,7 +641,7 @@ class ActivityMemory:
     @staticmethod
     def _question(t: Topic) -> str:
         by = {l["type"]: l for l in t.links}
-        name = t.name
+        name = say_name(t.name)
         if "named" in by:
             return f"I keep seeing you in {name}, and I only know the name. What is it?"
         if "entity" in by:
@@ -639,7 +651,7 @@ class ActivityMemory:
             return (f"You keep going back to {name}, and you've talked about "
                     f"{by['conversation']['to']}. Is it the same thing? What is it?")
         if "with" in by:
-            return (f"You keep switching between {name} and {by['with']['to']}. "
+            return (f"You keep switching between {name} and {say_name(by['with']['to'])}. "
                     f"What are you working on?")
         return f"I keep seeing you in {name}. What is it?"
 

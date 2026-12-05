@@ -37,6 +37,34 @@ _SKIP = re.compile(r"windows\.systemtoast|microsoft\.windows\.|windows\.defender
                    r"\bpython|\bash\b|a\.s\.h|focusassist|nvidia|realtek|onedrive|microsoft\.xbox|gamebar|cortana|explorer", re.I)
 
 
+# The Store's package id is not always the app's name: "SamsungFlux" is Samsung Flow (5 Dec 13:13: 'its samsung flow not flux'). Extend it by saying "it's Samsung Flow, not Flux" (front.py -> learn_alias).
+ALIASES = {"samsungflux": "Samsung Flow"}
+
+
+def learn_alias(package: str, name: str) -> None:
+    ALIASES[re.sub(r"[^a-z0-9]", "", str(package).lower())] = " ".join(str(name).split())[:30]
+
+
+def load_aliases(path: str) -> None:
+    try:
+        import json
+        with open(path, "r", encoding="utf-8") as fh:
+            for k, v in (json.load(fh) or {}).items():
+                ALIASES[str(k)] = str(v)
+    except (OSError, ValueError):
+        pass
+
+
+def save_aliases(path: str) -> None:
+    try:
+        import json
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(ALIASES, fh, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
+
+
 def app_name(primary_id: str) -> str:
     """'5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App' -> 'WhatsApp'; '' for Windows itself, ASH's own and the like."""
     low = (primary_id or "").lower()
@@ -47,7 +75,10 @@ def app_name(primary_id: str) -> str:
             return name
     tail = re.split(r"[!_]", primary_id)[0].split(".")[-1]
     tail = re.sub(r"(?:desktop|app|exe)$", "", tail, flags=re.I)
-    return tail[:20] if len(tail) >= 3 else ""
+    if ALIASES.get(tail.lower()):
+        return ALIASES[tail.lower()]
+    tail = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", tail)                  # "SamsungFlux" -> "Samsung Flux": a package id is not one word
+    return tail[:24] if len(tail) >= 3 else ""
 
 
 _GENERIC = re.compile(r"^(?:you\s+(?:may\s+)?have\s+(?:\d+\s+)?new\b|new\s+(?:message|notification|email|mail)s?\b|\d+\s+new\b|notification\b|you\s+got\b)", re.I)
