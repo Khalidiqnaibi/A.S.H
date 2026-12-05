@@ -34,7 +34,8 @@ def lines_of(path, t_from=None, t_to=None):
             r = json.loads(raw)
         except ValueError:
             continue
-        if r.get("source") != "console" or not (r.get("text") or "").strip():
+        # typed lines, and spoken ones that were meant for ASH (5 Dec: a whole session was spoken, and replaying only the console found 0 lines)
+        if not (r.get("source") == "console" or (r.get("source") == "microphone" and r.get("addressed"))) or not (r.get("text") or "").strip():
             continue
         t = datetime.datetime.fromtimestamp(r["ts"]).strftime("%H:%M")
         if (t_from and t < t_from) or (t_to and t > t_to):

@@ -8025,6 +8025,35 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _TOLD_YOU = re.compile(
+        r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:remember|recall)\s+(?:about\s+)?(?:what|everything|anything|all|the\s+things?)\s+(?:that\s+)?i\s+(?:have\s+|just\s+)?(?:told|said|mentioned)"
+        r"|what\s+(?:did|have)\s+i\s+(?:just\s+)?(?:told|tell|said|say|mentioned|mention))(?:\s+you)?(?:\s+(?:earlier|before|today|just\s+now|so\s+far|lately))?\s*[?.!]*\s*$", re.I)
+
+    def _told_you_request(self, ev, now: float) -> bool:
+        """"What do you remember about what I told you?" / "what did I tell you?": the last things the person said, read back from what ASH holds, by rule.
+        5 Dec 23:00 it said "You haven't told me anything about what you told you" -- false (the phone motherboard project had been said) and scrambled."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        if not self._TOLD_YOU.match(text):
+            return False
+        norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                      # noqa: E731
+        try:
+            seen, lines = set(), []
+            for s in self._user_sentences():
+                s = re.sub(r"\s*\[mentions:[^\]]*\]", "", s).strip()
+                k = norm(s)
+                if len(k.split()) >= 4 and k != norm(text) and not self._TOLD_YOU.match(s) and k not in seen:
+                    seen.add(k)
+                    lines.append(s[:140])
+        except Exception:
+            logger.exception("Reading back what was said failed")
+            return False
+        say = ("The last things you told me: " + " / ".join(f"“{x}”" for x in lines[-3:])) if lines else "You haven't told me anything yet that I still have."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     def _notes_request(self, ev, now: float) -> bool:
         """"Remember that I parked on level 3" kept; "where did I park?" answered from it -- by rule, never the model.
         Only for a line meant for ASH, never for a guest; an answer waits while a stranger is in view."""
@@ -8138,7 +8167,8 @@ class AmbientRuntime:
         if noted:
             opts.append(Option("notes", 0.75, "it is in what you asked me to keep", lambda s=noted: s))
         try:
-            lines = [s for s in self._user_sentences() if word.search(s.lower())]
+            _asked = re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
+            lines = [s for s in self._user_sentences() if word.search(s.lower()) and re.sub(r"[^a-z0-9 ]", "", s.lower()).strip() != _asked]      # never the question itself as the evidence (5 Dec 23:02)
         except Exception:
             lines = []
         if lines:
@@ -9514,6 +9544,8 @@ class AmbientRuntime:
         if not loose and self._study_request(ev, now):
             return True
         if not loose and self._logic_request(ev, now):
+            return True
+        if self._told_you_request(ev, now):
             return True
         if not loose and self._memdesk_request(ev, now):
             return True
