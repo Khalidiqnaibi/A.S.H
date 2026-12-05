@@ -115,6 +115,7 @@ _CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(
 _KNOW_IT = re.compile(r"^\W*(?:(?:ash|yes|yeah|yep|ok(?:ay)?|i\s+know|so|and)[,\s]+)*(?:i\s+(?:already\s+)?know\s+(?:these|those|that|this|them|it|about\s+(?:it|them|that))|i(?:'ve|\s+have)\s+(?:already\s+)?(?:used|seen|tried)\s+(?:it|them|these|those|that)|i\s+use\s+(?:it|them|these|those)(?:\s+(?:all\s+the\s+time|often|a\s+lot|every\s+day))?|already\s+know(?:\s+(?:that|these|it))?|know\s+(?:these|that|it))\b.*$", re.I)
 _NAME_FIX = re.compile(r"^\W*(?:(?:ash|so|and|no|well|ok(?:ay)?)[,\s]+)*(?:it'?s|its|it\s+is|that'?s|the\s+name\s+is|that\s+is)\s+(?P<right>[A-Za-z0-9 ]{3,30}?)\s+(?:and\s+)?not\s+(?P<wrong>[A-Za-z0-9 ]{2,30}?)\W*$", re.I)
 _NOTHING = re.compile(r"^\W*(?:(?:ash|oh|no|nah|well)[,\s]+)*(?:nothing|never\s*mind|nvm|forget\s+it|skip\s+it|it'?s\s+nothing|no\s+worries)\W*$", re.I)
+_LIKE_WHAT = re.compile(r"^\W*(?:(?:ash|and|so|oh)[,\s]+)*(?:(?:like|such\s+as)\s+)?(?:what|which(?:\s+(?:ones|things))?|for\s+example|e\.?g\.?|what\s+things|what\s+are\s+they)\W*$", re.I)
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
 _CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
@@ -295,6 +296,20 @@ class Front:
         # 1c4. "Nothing." / "never mind" right after ASH asked something ("I only caught part of that -- say the rest?"): that is the answer, not a line for the wish list (5 Dec 15:24)
         if _NOTHING.match(text) and str(getattr(rt, "_last_out", "") or "").rstrip().endswith("?") and now - float(getattr(rt, "_last_out_at", 0.0) or 0.0) <= 30.0:
             return self._say(ev, "Okay.", "answer")
+        # 1c5. "Like what?" after ASH said how many things it saved / noticed ("I saved 2 more for a good moment and noticed 32 things...", 5 Dec 10:41 -> the model: "You like what?")
+        last = str(getattr(rt, "_last_out", "") or "")
+        if _LIKE_WHAT.match(text) and now - float(getattr(rt, "_last_out_at", 0.0) or 0.0) <= 120.0 and re.search(r"\b(?:saved\s+\d+|noticed\s+\d+)\b", last):
+            bits = []
+            try:
+                held = rt.wonder.pending() if getattr(rt, "wonder", None) is not None else []
+            except Exception:
+                held = []
+            if held and "saved" in last:
+                bits.append("The questions I saved: " + "; ".join(str(h.get("question") or h.get("subject") or "") for h in held[:4] if (h.get("question") or h.get("subject"))) + ". Say “ask me” and I'll ask.")
+            if "noticed" in last:
+                bits.append("The things I noticed are what you did on the computer -- the windows and apps you used; “what am I working on” and “what do you know about <an app>” show what I kept.")
+            if bits:
+                return self._say(ev, " ".join(bits), "answer")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue

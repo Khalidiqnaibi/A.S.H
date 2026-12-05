@@ -58,7 +58,24 @@ def a2_runtime():
     check("after a statement (not a question) it is not taken as an answer", "Okay." not in h.said()[k:], str(h.said()[k:]))
 
 
+def a3_like_what():
+    print(chr(10) + "=== A3. 'Like what?' after ASH said how many things it saved (5 Dec 10:41 -> the model: 'You like what?') ===")
+    h = tf.rt_rig()
+    h.say("I told Omar something about work")
+    h.rt._last_out, h.rt._last_out_at = "I saved 1 more for a good moment and noticed 32 things on the computer and kept the ones worth keeping.", h.rt.clock()
+    n = len(h.ash.calls)
+    h.say("Like what?")
+    last = h.said()[-1]
+    check("'Like what?' lists what was saved, no model", len(h.ash.calls) == n and last.startswith("The questions I saved:") and "Who is Omar to you?" in last and "Say “ask me”" in last, last[:200])
+    check("and says what 'noticed' means", "windows and apps you used" in last, last[:300])
+    h.rt._last_out = "The time is ten past three."
+    k = len(h.said())
+    h.say("Like what?")
+    check("after a line that counted nothing it is not taken here", not any(x.startswith("The questions I saved:") for x in h.said()[k:]), str(h.said()[k:]))
+
+
 if __name__ == "__main__":
+    a3_like_what()
     a1_words()
     a2_runtime()
     print(chr(10) + ("ALL PASS" if tw.OK else "FAILURES"))
