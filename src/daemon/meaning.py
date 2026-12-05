@@ -307,6 +307,7 @@ SEEDS: Dict[str, List[str]] = {
     "music_down": ["turn the music down", "make it quieter", "lower the volume a little", "it's too loud, bring it down"],
 }
 NONE: List[str] = [
+    "what do you remember about what I told you", "what did I tell you earlier", "what do you remember about everything I said",      # read back by a rule (_told_you_request); 5 Dec it was routed as logic_follows
     "diagnose my rash", "can you diagnose a cough", "the doctor gave me a diagnosis", "what is the diagnosis for the flu", "diagnose the bug in my parser",
     "what's the capital of France", "tell me about the roman empire", "how do transformers work in machine learning", "I think the game was great last night",
     "my brother is coming over tomorrow", "can you explain recursion to me", "that movie was too long", "I'm tired today", "who won the match yesterday",
