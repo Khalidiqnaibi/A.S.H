@@ -18,6 +18,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 from src.senses.mic import is_loop, trusted_text  # noqa: E402
 from src.daemon.repeat import RepeatGuard  # noqa: E402
+from src.daemon import repeat as repeat_mod  # noqa: E402
 
 check = tw.check
 
@@ -94,7 +95,25 @@ def l3_window():
     check("five minutes later it is an answer to a new question", g2.check(s) == s)
 
 
+def l6_echo():
+    print("\n=== L6. The same long answer to a different line is an echo (5 Dec 10:45-10:46, 15:26) ===")
+    clock = [0.0]
+    g = RepeatGuard(clock=lambda: clock[0])
+    a = "You mentioned something about a VC, but that didn't make sense in our conversation. ARM stands for Advanced Micro Devices."
+    check("the first time it is said as it is", g.check(a, now=0.0, question="That ignores my VC") == a)
+    check("to a line sharing no word with the first, 20 s later: an echo, said plainly", g.check(a, now=20.0, question="Ash, diagnose my B.C.") == repeat_mod.ECHO)
+    check("and again to a third line", g.check(a, now=40.0, question="Diagnose my PC.") == repeat_mod.ECHO)
+    check("but to a real QUESTION it is an answer (22 Nov: the same answer to a different question is fine)", g.check(a, now=45.0, question="why is the camera not working") == a)
+    check("to the SAME question it stays the old 'That's what I just said.'", g.check(a, now=50.0, question="That ignores my VC") == "That's what I just said.")
+    g2 = RepeatGuard(clock=lambda: 0.0)
+    g2.check("I don't know the latest notification yet. I'll check for you.", now=0.0, question="What's the latest notification?")
+    check("a different long answer to an unrelated line is untouched", g2.check("The time is ten past three in the afternoon right now.", now=5.0, question="what time is it") == "The time is ten past three in the afternoon right now.")
+    check("a short answer may be said twice (Okay.)", g2.check("Okay.", now=6.0, question="never mind") == "Okay." and g2.check("Okay.", now=7.0, question="something else entirely") == "Okay.")
+    check("after 90 s it is an answer again, not an echo", g.check(a, now=200.0, question="what does arm stand for") == a)
+
+
 if __name__ == "__main__":
+    l6_echo()
     l1_mic()
     l2_answer()
     l3_window()

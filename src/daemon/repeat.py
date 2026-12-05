@@ -27,6 +27,8 @@ RECENT_S = 90.0               # "That's what I just said." only for a repeat of 
 SAME = 0.8                    # share of words two sentences have in common to count as the same
 KEEP = 40                     # sentences remembered
 NOTHING_NEW = "That's what I just said."
+ECHO_MIN_WORDS = 7                   # a long sentence, said again word for word to a line that shares nothing with the one it answered, is the model stuck on its last answer, not an answer
+ECHO = "I don't have anything new for that one -- I'd only be repeating what I just said."
 
 _SENT = re.compile(r"(?<=[.!?])\s+")
 _STOP = {"the", "a", "an", "and", "or", "to", "of", "is", "it", "i", "you", "in", "on", "for", "that", "this", "my",
@@ -76,6 +78,28 @@ class RepeatGuard:
         if not sents:
             return text
         qw = _words(question)
+        asked = bool(re.match(r"^\W*(?:(?:ash|so|and|but|ok(?:ay)?)[,\s]+)*(?:what|why|how|when|where|who|whom|which|is|are|was|were|do|does|did|can|could|will|would|should)\b", str(question or ""), re.I)) or str(question or "").strip().endswith("?")
+        if qw and not asked:
+            # 5 Dec 10:45-10:46 (three different lines, one paragraph about "Advanced Micro Devices"): the same long sentence inside RECENT_S to a COMMAND or a STATEMENT that shares no content word with the
+            # first line is an echo of the last answer. A real question may well have the same answer as another (22 Nov: tst_session3), and short answers ("Okay.") and the same question again are not touched.
+            def again_here(w: tuple) -> bool:                     # said before in answer to THIS thread: the old rules (That's what I just said.) deal with it
+                return any(now - t <= RECENT_S and rq and (set(rq) & set(qw)) and _same(w, r) for t, r, rq in self._said)
+
+            def echo(sent: str) -> bool:
+                w = _words(sent)
+                return len(w) >= ECHO_MIN_WORDS and not again_here(w) and any(now - t <= RECENT_S and rq and not (set(rq) & set(qw)) and _same(w, r) for t, r, rq in self._said)
+            def said_before(sent: str) -> bool:
+                w = _words(sent)
+                return len(w) >= 3 and not again_here(w) and any(now - t <= RECENT_S and rq and not (set(rq) & set(qw)) and _same(w, r) for t, r, rq in self._said)
+            echoed = [x for x in sents if echo(x)]
+            if echoed:
+                rest = [x for x in sents if x not in echoed]
+                if all(said_before(x) for x in rest):             # the short tail of the same paragraph ("ARM stands for Advanced Micro Devices.") was said before too: all of it is the echo
+                    self.stats["echoed"] = self.stats.get("echoed", 0) + len(sents)
+                    return ECHO
+                self.stats["echoed"] = self.stats.get("echoed", 0) + len(echoed)
+                sents = rest
+                text = " ".join(sents)
         recent = self._recent(now, qw)
         fresh, dropped = [], 0
         seen_here: List[tuple] = []                  # one answer saying the same sentence three times (a small model stuck in a loop)
