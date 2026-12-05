@@ -164,6 +164,37 @@ class Toasts:
         with self._lock:
             return [x for x in self.recent if x[0] >= since]
 
+    _BODY = re.compile(r"\b(?:what\s+did\s+(?:it|that(?:\s+\w+)?|the\s+\w+)\s+say|what\s+was\s+(?:in\s+)?(?:it|the\s+message|the\s+text)|read\s+(?:me\s+)?(?:it|the\s+message))\b", re.I)
+    _LATEST = re.compile(r"\b(?:latest|last|newest|most\s+recent|just\s+(?:now|came|got)|that\s+notification|the\s+notification)\b", re.I)
+
+    def reply(self, text: str, now: Optional[float] = None, hours: float = 24.0) -> str:
+        """Any wording of 'what was the latest notification', 'any messages from Linda', 'who messaged me', 'what was that notification' (5 Dec: asked four times, answered by the web and the model, while the digest listed them):
+        read off what was kept -- the app and who it is from, never the message."""
+        if not self.enabled:
+            return ("Reading Windows notifications is off. Turn on “Read Windows notifications” in the settings if you want it -- I'd "
+                    "only ever say the app and who it's from.")
+        now = self.clock() if now is None else now
+        self.poll()
+        got = self.since_(now - hours * 3600.0)
+        if not got:
+            return "I haven't seen any notifications in the last day."
+        t = str(text or "")
+        tail = " I only see which app and who it's from, never what the message says." if self._BODY.search(t) else ""
+        names = {frm.lower(): frm for _w, _a, frm in got if frm}
+        asked = [orig for low, orig in names.items() if re.search(r"\b" + re.escape(low.split()[0]) + r"\b", t.lower())]
+        stamp = lambda ts: time.strftime("%H:%M", time.localtime(ts))
+        if asked:
+            mine = [x for x in got if x[2] and x[2].lower() == asked[0].lower() or (x[2] and x[2].lower().split()[0] == asked[0].lower().split()[0])]
+            apps = ", ".join(dict.fromkeys(a for _w, a, _f in mine))
+            return f"{len(mine)} from {asked[0]} in the last day ({apps}); the last at {stamp(mine[-1][0])}." + tail
+        from difflib import SequenceMatcher
+        latest = bool(self._LATEST.search(t)) or any(SequenceMatcher(None, w, "latest").ratio() >= 0.8 for w in re.findall(r"[a-z]+", t.lower()))     # "latets" (5 Dec 12:39)
+        if latest and not re.search(r"\b(?:any|all|every)\b", t.lower()):
+            w, app, frm = got[-1]
+            return f"The last one was {self._one(app, frm)}, at {stamp(w)}." + tail
+        senders = list(dict.fromkeys(f for _w, _a, f in reversed(got) if f))[:4]
+        return f"{len(got)} in the last day. " + self.line(got[-6:]) + (f" Most recent from {', '.join(senders)}." if senders else "") + tail
+
     _ASK = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:any\s+(?:new\s+)?notifications|(?:read|check)\s+(?:me\s+)?my\s+notifications|"
                       r"what\s+notifications\s+(?:did\s+i\s+get|do\s+i\s+have|came\s+in)|did\s+i\s+get\s+any\s+notifications|"
                       r"who\s+(?:messaged|texted)\s+me)(?:\s+(?:today|lately|recently|while\s+i\s+was\s+away))?\s*[?.!]*\s*$", re.I)

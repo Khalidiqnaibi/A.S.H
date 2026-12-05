@@ -48,6 +48,10 @@ def clean(c: str) -> str:
     return c.strip()
 
 
+# The person's OWN data and ASH's own parts are never a concept to look up on the web: "latest notification", "my messages", "youtube.py", "your predictive model" (5 Dec: looked up four times, junk kept once).
+_OWN_DATA = re.compile(r"\b(?:notifications?|notif|messages?|texts?|emails?|inbox|my\s+(?:files?|folder|notes|screen|clipboard|battery|disk|drive)|your\s+\w+\s+(?:model|module|code|memory|mind)|(?:the\s+)?(?:ash|a\.s\.h)\b)|\w+\.(?:py|js|json|md|txt|pdf|docx|exe|bat)\b", re.I)
+
+
 def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = None) -> List[str]:
     """The concepts a question is about, most specific first: noun chunks when a parser is given, else what follows the question's frame ('what is X', 'explain X', 'difference between X and Y')."""
     t = (text or "").strip()
@@ -56,7 +60,7 @@ def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = No
         try:
             for c in noun_chunks(t):
                 c = clean(c)
-                if c and not _PRONOUN.match(c) and not _MATH.match(c):
+                if c and not _PRONOUN.match(c) and not _MATH.match(c) and not _OWN_DATA.search(c):
                     out.append(c)
         except Exception:
             out = []
@@ -64,7 +68,7 @@ def candidates(text: str, noun_chunks: Optional[Callable[[str], List[str]]] = No
     if m:
         for part in _SPLIT.split(m.group("x")):
             c = clean(part)
-            if c and not _PRONOUN.match(c) and not _MATH.match(c):
+            if c and not _PRONOUN.match(c) and not _MATH.match(c) and not _OWN_DATA.search(c):
                 out.append(c)
     seen, uniq = set(), []
     for c in sorted(out, key=lambda x: -len(x.split())):
