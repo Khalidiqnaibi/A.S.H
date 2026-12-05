@@ -223,7 +223,7 @@ def is_code_question(text: str) -> bool:
         return True
     if re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is)\s+(?:your|the)\s+[a-z0-9_ ]{3,40}?\s+(?:do|work|works|for|mean)\W*$", t):
         try:
-            if function_about(build(), t) is not None:
+            if function_about(build(), t, min_width=2) is not None:             # two words at least: "how does your memory work" is the self-model's, not a function called memory
                 return True                                   # "what does your response sink do": a function of mine, by the words for it
         except Exception:
             pass
@@ -299,11 +299,13 @@ def journey(g: Dict[str, Any]) -> str:
 _STOP = {"what", "does", "do", "is", "the", "your", "my", "a", "an", "how", "work", "works", "for", "of", "function", "method", "handler", "step", "stage", "part", "tell", "me", "about", "explain", "describe", "i", "you"}
 
 
-def function_about(g: Dict[str, Any], text: str) -> Optional[str]:
+def function_about(g: Dict[str, Any], text: str, min_width: int = 1) -> Optional[str]:
     """"What does your response sink do?" -> the function response_sink: where it lives and what its own docstring says. None when the words name no function of mine."""
     funcs = g.get("funcs") or {}
     toks = [t for t in re.sub(r"[^a-z0-9_ ]", " ", (text or "").lower()).split() if t not in _STOP]
     for width in (3, 2, 1):
+        if width < min_width:
+            continue
         for i in range(len(toks) - width + 1):
             base = "_".join(toks[i:i + width])
             if len(base) < 5:

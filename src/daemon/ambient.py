@@ -4948,7 +4948,8 @@ class AmbientRuntime:
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
             if not label:
                 from . import codegraph
-                if codegraph.is_code_question(text):
+                from . import selfmodel as _sm
+                if codegraph.is_code_question(text) and _sm.parse(text) is None:        # what the self-model already answers ("what architecture are you using") stays its own
                     label = "code_about"                         # 'what does youtube.py do' / 'what does your productive model do': a question about one of my own parts, by its frame (the encoder has not seen every module's name)
             if not label:
                 from . import docask
