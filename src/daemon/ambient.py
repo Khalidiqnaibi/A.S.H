@@ -3942,6 +3942,7 @@ class AmbientRuntime:
         for h, p in mp.pages().items():
             if p.synopsis and p.label and h not in used and h not in ("_manualdesk_request", "_memdesk_request"):
                 self._tip_at = now
+                self._tip_shown = (now, h, str(getattr(p, "section", "") or h))      # what the person's next line may be a reaction to ("i know these and have used them often", 5 Dec 11:00)
                 self.response_sink(f"Did you know? {mp.render(p, short=True)} (say “no tips” to stop these)", {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
                 return
 

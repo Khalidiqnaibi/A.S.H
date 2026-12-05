@@ -111,6 +111,7 @@ _SOUND_ALIKE = [
     (re.compile(r"^(\W*(?:ash[,\s]+)?)blay\b", re.I), "play"),                         # "Blay my video." = play my video (13:17)
 ]
 _CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:waiting|pending)(?:\s+for\s+me)?|what\s+are\s+we\s+(?:talking|on)\s+about|what\s+were\s+we\s+(?:on|talking\s+about)|what\s+did\s+you\s+(?:just\s+)?ask\s+me|what\s+question\s+(?:is|are)\s+(?:open|waiting)|are\s+you\s+waiting\s+for\s+(?:me|an\s+answer))\W*$", re.I)
+_KNOW_IT = re.compile(r"^\W*(?:(?:ash|yes|yeah|yep|ok(?:ay)?|i\s+know|so|and)[,\s]+)*(?:i\s+(?:already\s+)?know\s+(?:these|those|that|this|them|it|about\s+(?:it|them|that))|i(?:'ve|\s+have)\s+(?:already\s+)?(?:used|seen|tried)\s+(?:it|them|these|those|that)|i\s+use\s+(?:it|them|these|those)(?:\s+(?:all\s+the\s+time|often|a\s+lot|every\s+day))?|already\s+know(?:\s+(?:that|these|it))?|know\s+(?:these|that|it))\b.*$", re.I)
 _MIND = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:how\s+(?:do|does|can)\s+(?:you|your)\s+(?:use\s+)?(?:your\s+)?(?:mind|concepts?|concept\s+(?:graph|model|mind)|brain)(?:\s+work)?|"
                    r"how\s+does\s+your\s+(?:mind|concept\s+\w+)\s+(?:work|help)|what\s+(?:is|does)\s+your\s+(?:mind|concept\s+(?:graph|mind|model))(?:\s+(?:do|for))?)\W*$", re.I)
 _CODE = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:know|tell\s+me)\s+about|tell\s+me\s+about|describe|explain)\s+(?:your|ur)\s+(?:own\s+)?(?:code|source(?:\s+code)?|codebase|repo(?:sitory)?|core\s+dash|implementation)(?:,?\s+ash)?\W*$", re.I)
@@ -263,6 +264,12 @@ class Front:
                 return self._say(ev, f"Got it -- {bd[0]}'s birthday is {months[bd[1][0]]} {bd[1][1]}.", "answer")
         except Exception:
             pass
+        # 1c2. a reaction to a tip ("i know these and have used them often"): that feature is known, and the tip does not come back
+        ts = getattr(rt, "_tip_shown", None)
+        if ts and now - float(ts[0]) <= 180.0 and _KNOW_IT.match(text):
+            rt._tip_shown = None
+            rt.__dict__.setdefault("_used_features", {})[ts[1]] = True
+            return self._say(ev, f"Okay -- no more tips about {ts[2]}.", "answer")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue
