@@ -162,6 +162,8 @@ _BACKCHANNEL = re.compile(
 # Remarks about how the listener is doing, said to the listener: "you are working really fast", "you're wrong",
 # "you need a few improvements". With "you" as the subject and no other addressee this is feedback to ASH -- the
 # only thing in the room it can be said to -- and it scored 0.25, under the bar, so it was never answered.
+_CORRECTING = re.compile(r"^\W*(?:no+[,.\s]+|nope[,.\s]+|hey[,.\s]+)?(?:(?:that|this|it)(?:'?s|\s+is)\s+(?:not|never)\s+(?:correct|right|true|accurate|it)|(?:that|this|it)(?:'?s|\s+is)\s+(?:wrong|incorrect|false|not\s+what\s+i\s+(?:said|asked|meant))|(?:that|this)\s+isn'?t\s+(?:correct|right|true)|you(?:'?re|\s+are)\s+(?:wrong|mistaken)|(?:that|this)\s+was\s+(?:wrong|incorrect|not\s+correct))\W*$", re.I)
+
 _FEEDBACK = re.compile(
     r"^\s*(?:(?:so|but|and|well|oh|hey|wow|damn|hmm+|ok(?:ay)?|honestly|actually|man)[,\s]+)*"
     r"(?:oh\s+my\s+(?:god|gosh)[,\s]+)?"
@@ -428,6 +430,13 @@ def score(text: str, now: Optional[float] = None,
     if continuing and conf < LIKELY_AT + 0.02:
         conf = LIKELY_AT + 0.02
         reasons.append("continuing the exchange")
+
+    # Telling ASH its last answer was wrong ("That's not correct.") is for ASH while the exchange is anywhere near warm, however short the line. 5 Dec 23:13 that came
+    # 40 s after a wrong "Kept: fix laptops -- Dell Inspiron..." and scored 0.07 ("mid-conversation"): ignored, so the wrong lesson stayed.
+    if _CORRECTING.match(raw) and open_now > 0.02 and not vocative and not _OTHER_PEOPLE.search(raw) and not _OTHER_ADDRESSEE.search(raw):
+        if conf < LIKELY_AT + 0.02:
+            conf = LIKELY_AT + 0.02
+            reasons.append("correcting the last answer")
 
     # ---- evidence against ------------------------------------------------
     other = _OTHER_ADDRESSEE.search(raw)
