@@ -59,6 +59,8 @@ def main():
     print("\n=== C3. Cut off ===")
     for line, want in (("What are the biomarkers that tend to...", "To what? I lost the end of that."),
                        ("Ash, can I be here on...", "On what? I lost the end of that."),
+                       ("Ash, learn from Google how to...", "How to do what? I lost the end of that."),         # 5 Dec 23:12: the kept-lessons rule answered it
+                       ("Ash, what do you remember about...", "About what? I lost the end of that."),
                        ("Switch to Gemini's…", "I only caught part of that -- say the rest?")):
         rt = tm.rig()
         used, said = rt.say(line, source="microphone")

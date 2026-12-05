@@ -6784,6 +6784,8 @@ class AmbientRuntime:
         say = {"on": "On what? I lost the end of that.", "about": "About what? I lost the end of that.", "of": "Of what? I lost the end of that.",
                "for": "For what? I lost the end of that.", "to": "To what? I lost the end of that.", "with": "With what? I lost the end of that.",
                "from": "From what? I lost the end of that."}.get(last, "I only caught part of that -- say the rest?")
+        if last == "to" and len(words) >= 2 and re.sub(r"[^\w']+", "", words[-2]).lower() == "how":
+            say = "How to do what? I lost the end of that."
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "moment"})())
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
@@ -9523,6 +9525,10 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        # A spoken line the recogniser cut off ("Ash, learn from Google how to..."): asked for the rest before ANY rule reads its first words as a whole request.
+        # 5 Dec 23:12 the kept-lessons rule took it and said "Everything I've learned looks like what it says."
+        if str(getattr(ev, "source", "") or "").lower() == "microphone" and str(getattr(ev, "text", "") or "").strip().endswith(("...", "…")) and self._dangling_request(ev, now):
+            return True
 
         # What ASH has learned: forgotten or asked about by meaning, before any rule that would read a word of it as something else (29 Nov: "forget linux pipes" deleted a skill called "Linux").
         if not loose and self._constraints_request(ev, now):
