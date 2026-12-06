@@ -94,6 +94,12 @@ def main():
     ev = SensorEvent(source="microphone", modality=Modality.TEXT, text="fix laptops", addressed=True)
     rt._join_cut_line(ev)
     check("a minute later it is not joined", ev.text == "fix laptops", ev.text)
+    for new in ("Ash, switch to Claude, then shut down.", "open Claude", "shut down", "turn off the mic"):
+        rt = tm.rig()
+        rt.say("Ash, learn from Google how to...", source="microphone")
+        ev = SensorEvent(source="microphone", modality=Modality.TEXT, text=new, addressed=True)
+        rt._join_cut_line(ev)
+        check(f"a new command {new!r} stands alone, not the end of the cut line", ev.text == new, ev.text)
     print("\n=== C4. One word, the recogniser unsure of it, taken by nothing ===")
     from src.senses.base import Modality, SensorEvent
 

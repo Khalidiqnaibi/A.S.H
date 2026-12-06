@@ -9732,6 +9732,8 @@ class AmbientRuntime:
             elif (ev.meta or {}).get("offer") == "briefing":
                 self._briefing_inflight = None
 
+    _COMMAND_VERBS = frozenset("switch open close shut turn play pause stop search mute unmute go show start launch restart lock skip next resume quit exit remind set cancel forget remember learn find read look take call send delete undo".split())
+
     def _join_cut_line(self, ev) -> None:
         """The rest of a line ASH asked about ("Ash, learn from Google how to..." -> "How to do what?" -> "fix laptops") is joined to the cut part and read as one request. Before this
         the cut line was dropped and the answer was read alone (5 Dec 23:12-23:13). Only within 25 s, a short reply, and not when the reply starts the same request again."""
@@ -9749,6 +9751,9 @@ class AmbientRuntime:
         first = lambda t, n: [re.sub(r"[^a-z']", "", w.lower()) for w in t.split()[:n]]                  # noqa: E731
         if first(text, 3) == first(head, 3) or first(text, 2) == first(re.sub(r"^(?:hey\s+)?ash[,\s]+", "", head, flags=re.I), 2):
             return                                              # said the whole request again: it stands alone
+        lead = first(re.sub(r"^\W*(?:hey\s+)?ash[,\s]+", "", text, flags=re.I), 1)
+        if re.match(r"^\W*(?:hey\s+)?ash\b", text, re.I) or (lead and lead[0] in self._COMMAND_VERBS) or voicectl.parse(text) is not None:
+            return                                              # a new command ("Ash, switch to Claude, then shut down"), not the end of the cut one
         ev.text = head + " " + text[:1].lower() + text[1:]
         ev.meta = {**dict(getattr(ev, "meta", None) or {}), "joined_cut": cut}
 
