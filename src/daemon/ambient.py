@@ -6843,6 +6843,36 @@ class AmbientRuntime:
         except (TypeError, ValueError):
             return False
 
+    def _project_statement(self, ev, text: str, now: float) -> bool:
+        """'I'm working on this diagram for my relational database' -> the project 'relational database' with a note 'working on the diagram'; and right after,
+        'It's for non relational database class actually' -> that project renamed. Said back, so what was kept is never a surprise."""
+        from . import projects
+        from src.senses.mic import MicrophoneSensor
+        body = MicrophoneSensor.strip_address(text) or text
+        w = projects.working_on(body)
+        fix = None if w else projects.corrected_for(body)
+        last = getattr(self, "_project_said", None)
+        if w is None and (fix is None or last is None or now - last[1] > 900.0):
+            return False
+        if getattr(self, "projects", None) is None:
+            base = getattr(self.cfg, "corpus_path", None)
+            self.projects = projects.Projects(os.path.join(os.path.dirname(base), "projects.json") if base else None, clock=lambda: self.clock())
+        pj = self.projects
+        if w is not None:
+            name = w["project"]
+            if pj.find(name) is None:
+                pj.create(name)
+            pj.add(name, "note", f"working on the {w['item']}")
+            self._project_said = (name, now)
+            say = f"Got it: the {w['item']} is for {name}. I've kept it under that project."
+        else:
+            new = pj.rename(last[0], fix) or last[0]
+            self._project_said = (fix, now)
+            say = f"Got it: it's for {fix}, not {last[0]}. I've changed the project's name."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     def _statement_request(self, ev, now: float) -> bool:
         """The user says what they are doing ("I'm just building my custom hardware chip"): acknowledged in a line, and kept as what they
         said -- by rule, with no model (statements.py). The last rule but one, so everything with a use for the line has had it first."""
@@ -6851,6 +6881,8 @@ class AmbientRuntime:
         text = str(getattr(ev, "text", "") or "")
         if self._heard_unsure(ev):
             return False                          # not kept as what they said: the recogniser was not sure that is what they said
+        if self._project_statement(ev, text, now):
+            return True
         st = getattr(self, "_statements", None)
         if st is None:
             from .statements import SEEDS, Statements

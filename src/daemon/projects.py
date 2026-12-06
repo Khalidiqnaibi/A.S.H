@@ -29,6 +29,34 @@ _DONE = re.compile(_LEAD + r"(?:mark|tick|check)\s+(?:off\s+)?[\"“']?(?P<t>.{3
 _LIST = re.compile(_LEAD + r"(?:show|list|what\s+are)\s+(?:me\s+)?(?:all\s+)?(?:my\s+)?projects\W*$", re.I)
 
 
+# What the person is working on, said in passing: 4 Dec 19:17 "I'm working on this diagram for my relational database" and 19:44 "I'm just working on this project for
+# my NoSQL class" kept nothing but the words "diagram" and "project", so later answers had lost what it was for. "<thing> for my <project>" is kept as that project.
+_WORKING = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|well|okay|ok)[,\s]+)*(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:just\s+|still\s+)?(?:working\s+on|making|building|doing|writing|drawing|designing|preparing)"
+                      r"\s+(?:this\s+|that\s+|a\s+|an\s+|the\s+|my\s+|some\s+)?(?P<item>[\w .'-]{2,40}?)\s+for\s+(?:my|our|the|a)\s+(?P<proj>[\w .&'-]{2,40}?)(?:\s+(?:now|today|ash))?\W*$", re.I)
+# "It's for non relational database class actually": what it is for, corrected.
+_FOR_ACTUALLY = re.compile(r"^\W*(?:(?:no|well|oh)[,\s]+)?(?:it'?s|it\s+is|that'?s|this\s+is|its)\s+(?:for|about)\s+(?:my\s+|a\s+|the\s+|our\s+)?(?P<proj>[\w .&'-]{2,40}?)(?:[,\s]+actually|\s+not\s+[\w .'-]{2,40})?\W*$", re.I)
+
+
+_NOT_A_PROJECT = re.compile(r"^(?:you|me|him|her|them|it|us|fun|now|a\s+while|real|mom|mum|dad|mother|father|brother|sister|wife|husband|girlfriend|boyfriend|son|daughter|family|kids?|friends?|boss|teacher|parents?|grandma|grandpa|aunt|uncle|cousin|partner|dog|cat)\b", re.I)
+
+
+def working_on(text: str) -> Optional[Dict[str, str]]:
+    """'I'm working on this diagram for my relational database' -> {"item": "diagram", "project": "relational database"}; None otherwise."""
+    m = _WORKING.match((text or "").strip())
+    if not m:
+        return None
+    item, proj = m.group("item").strip(" ."), m.group("proj").strip(" .")
+    if _NOT_A_PROJECT.search(proj):
+        return None                                # "a cake for my mom" is for a person, not a project
+    return {"item": item, "project": proj}
+
+
+def corrected_for(text: str) -> Optional[str]:
+    """'It's for non relational database class actually' -> 'non relational database class'; None otherwise."""
+    m = _FOR_ACTUALLY.match((text or "").strip())
+    return m.group("proj").strip(" .") if m and not _NOT_A_PROJECT.search(m.group("proj")) else None
+
+
 def parse(text: str) -> Optional[Dict[str, str]]:
     t = (text or "").strip()
     if len(t) > 300:
@@ -91,6 +119,22 @@ class Projects:
         self.items[k] = {"name": name.strip(), "at": round(self.clock(), 1), "todo": [], "note": [], "video": []}
         self.save()
         return True
+
+    def rename(self, name: str, new: str) -> Optional[str]:
+        """The project `name` is now called `new`, with everything in it. The new key, or None when there is no such project."""
+        k = self.find(name)
+        if k is None:
+            return None
+        nk = re.sub(r"\s+", " ", new.strip().lower())
+        p = self.items.pop(k)
+        p["name"] = new.strip()
+        if nk in self.items:                       # merged into one that already has that name
+            for kind in ("todo", "note", "video"):
+                self.items[nk][kind] += p.get(kind, [])
+        else:
+            self.items[nk] = p
+        self.save()
+        return nk
 
     def add(self, name: str, kind: str, text: str, extra: str = "") -> Optional[str]:
         k = self.find(name)
