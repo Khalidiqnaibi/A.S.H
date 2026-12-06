@@ -71,6 +71,16 @@ def d3_runtime():
         for _ in range(3):
             rt._tick()
         check(f"{line!r} is the same card", len(rt.out) > n and "Nothing is waiting" in rt.out[-1], rt.out[-1])
+    import tst_modellast as tm
+    r2 = tm.rig()
+    r2.say("i think postgres is better than mongo for my class project")
+    r2.say("tell me a joke")
+    used, said = r2.say("anyway, back to the class project")
+    check("'back to X': picked up with where it was left, no model (200)", not used and said and said[-1].startswith("Back to class project. Where we left it: your view was")
+          and "postgres is better than mongo" in said[-1], f"{used} {said}")
+    check("and X is on top again", r2._tstack.topics()[0] == "class project", str(r2._tstack.topics()))
+    used, said = r2.say("back to work")
+    check("'back to work' (never talked about) is an ordinary line", not (said and said[-1].startswith("Back to")), str(said))
     card = dialogue.card(rt)
     check("the card has the shape the page reads", set(card) >= {"topics", "reading", "claim", "pending", "last_said", "route", "claims"}, str(sorted(card)))
     st = rt._learn_store()

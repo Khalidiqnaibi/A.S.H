@@ -131,6 +131,8 @@ _SOUND_ALIKE = [
     (re.compile(r"^\W*(?:ash[,\s]+)?boss\W*$", re.I), "pause"),                       # "Boss." = pause (13:27); the old rule needed "boss the video"
     (re.compile(r"^(\W*(?:ash[,\s]+)?)blay\b", re.I), "play"),                         # "Blay my video." = play my video (13:17)
 ]
+_BACK_TO = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:anyway|anyways|ok(?:ay)?|so|right|alright)[,\s]+)*(?:let'?s\s+(?:get|go)\s+)?back\s+to\s+(?:the\s+|my\s+|our\s+)?(?P<t>[\w' -]{2,40}?)"
+                      r"(?:\s+(?:then|now|again|thing|question|topic))?\W*$", re.I)
 _CARD_Q = re.compile(r"^\W*(?:(?:and|so|ok(?:ay)?)[,\s]+)*(?:ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:waiting|pending)(?:\s+for\s+me)?|what\s+are\s+we\s+(?:talking|on)\s+about|what\s+were\s+we\s+(?:on|talking\s+about)|what\s+(?:have|had)\s+we\s+been\s+(?:talking|chatting)\s+about|where\s+were\s+we|what\s+was\s+i\s+(?:saying|talking\s+about)|what\s+did\s+you\s+(?:just\s+)?ask\s+me|what\s+question\s+(?:is|are)\s+(?:open|waiting)|are\s+you\s+waiting\s+for\s+(?:me|an\s+answer))\W*$", re.I)
 _KNOW_IT = re.compile(r"^\W*(?:(?:ash|yes|yeah|yep|ok(?:ay)?|i\s+know|so|and)[,\s]+)*(?:i\s+(?:already\s+)?know\s+(?:these|those|that|this|them|it|about\s+(?:it|them|that))|i(?:'ve|\s+have)\s+(?:already\s+)?(?:used|seen|tried)\s+(?:it|them|these|those|that)|i\s+use\s+(?:it|them|these|those)(?:\s+(?:all\s+the\s+time|often|a\s+lot|every\s+day))?|already\s+know(?:\s+(?:that|these|it))?|know\s+(?:these|that|it))\b.*$", re.I)
 _NAME_FIX = re.compile(r"^\W*(?:(?:ash|so|and|no|well|ok(?:ay)?)[,\s]+)*(?:it'?s|its|it\s+is|that'?s|the\s+name\s+is|that\s+is)\s+(?P<right>[A-Za-z0-9 ]{3,30}?)\s+(?:and\s+)?not\s+(?P<wrong>[A-Za-z0-9 ]{2,30}?)\W*$", re.I)
@@ -168,6 +170,30 @@ class Front:
     def _say(self, ev, line: str, outcome: str = "desktop") -> bool:
         self.rt._wonder_say(ev, type("R", (), {"say": line, "outcome": outcome})())
         return True
+
+    def _back_to(self, topic: str, now: float) -> str:
+        """Where a subject was left, from what ASH holds of this conversation: the belief put forward on it, else the person's last line about it. The subject goes back to
+        the top of the stack so "it" and "that" mean it again. "" when nothing said today is about it (then it is an ordinary line)."""
+        rt = self.rt
+        t = " ".join((topic or "").lower().split())
+        words = [w for w in re.findall(r"[a-z0-9']{3,}", t) if w not in ("the", "and", "our", "that", "this", "thing", "topic")]
+        if not words:
+            return ""
+        st = getattr(rt, "_tstack", None)
+        claim = ""
+        if st is not None:
+            for it in list(getattr(st, "items", []) or []):
+                if any(w in str(it.get("topic", "")) for w in words) and it.get("claim"):
+                    claim = str(it["claim"])
+                    break
+        own = [x for x in list(getattr(rt, "_recent_user", []) or []) if any(w in x.lower() for w in words) and not _BACK_TO.match(x)]
+        if not claim and not own:
+            return ""
+        if st is not None:
+            st.push(t)
+            rt._topic_stack = st.topics()
+        left = f"you said \u201c{(claim or own[-1])[:140]}\u201d" if not claim else f"your view was \u201c{claim[:140]}\u201d"
+        return f"Back to {t}. Where we left it: {left}."
 
     def _resubmit(self, ev, text: str, **meta) -> None:
         from src.senses.base import SensorEvent
@@ -330,6 +356,13 @@ class Front:
                 bits.append("The things I noticed are what you did on the computer -- the windows and apps you used; “what am I working on” and “what do you know about <an app>” show what I kept.")
             if bits:
                 return self._say(ev, " ".join(bits), "answer")
+        # 1c9. "Anyway, back to the schema": the subject picked up again, with where it was left (200 in ideas-2026-12-06-more.md). A bare return only; "back to the
+        # schema, how do I index it" is a question and goes on as one, with the subject promoted so it is read against it.
+        m = _BACK_TO.match(text)
+        if m:
+            said = self._back_to(m.group("t"), now)
+            if said:
+                return self._say(ev, said, "answer")
         # 1d0. "what are we talking about" / "what's waiting": the conversation card, spoken
         if _CARD_Q.match(text):
             from . import dialogue
