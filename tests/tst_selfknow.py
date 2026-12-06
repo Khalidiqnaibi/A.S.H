@@ -54,5 +54,16 @@ def main():
     sys.exit(0 if tw.OK else 1)
 
 
+def s9_bare_see():
+    print(chr(10) + "=== S9. 'What do you see?' with nothing on (4 Dec 12:58, 12:59, 19:05: the model made something up) ===")
+    from src.daemon import selfknow
+    check("'What do you see?' is the senses question", selfknow.asks("What do you see?") == "see", str(selfknow.asks("What do you see?")))
+    f = {"paused": False, "camera": False, "screen": False}
+    a = selfknow.answer("see", f)
+    check("both off: said, with how to make it look", "camera is off" in a and "look around" in a, a)
+    check("'what do you see in this code' is not it", selfknow.asks("what do you see in this code") is None)
+
+
 if __name__ == "__main__":
+    s9_bare_see()
     main()

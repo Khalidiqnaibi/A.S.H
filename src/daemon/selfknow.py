@@ -56,7 +56,7 @@ _TOPICS = [
     ("model", _t(r"(?:what|which)\s+(?:model|llm|brain|ai)\s+(?:are\s+you\s+(?:running|using|on|thinking\s+with)|do\s+you\s+(?:use|run\s+on)|is\s+(?:this|that|answering(?:\s+me)?))|"
                 r"(?:tell\s+me\s+)?(?:what|which)\s+(?:model|llm)\s+you\s+(?:run|use)(?:\s+on)?|"
                 r"what\s+are\s+you\s+(?:running|thinking)\s+(?:on|with)")),
-    ("see", _t(r"(?:what|who)\s+(?:can|are\s+you\s+able\s+to)\s+(?:you\s+)?(?:see|look\s+at)(?:\s+(?:right\s+)?now)?|can\s+you\s+see\s+(?:me|my\s+screen|anything|right\s+now)|are\s+you\s+(?:watching|looking\s+at)\s+(?:me|my\s+screen)")),
+    ("see", _t(r"(?:what|who)\s+(?:can|are\s+you\s+able\s+to|do)\s+(?:you\s+)?(?:see|look\s+at)(?:\s+(?:right\s+)?now)?|can\s+you\s+see\s+(?:me|my\s+screen|anything|right\s+now)|are\s+you\s+(?:watching|looking\s+at)\s+(?:me|my\s+screen)")),
     ("hear", _t(r"can\s+you\s+(?:hear|listen\s+to)\s+(?:me|us|anything)(?:\s+(?:right\s+)?now)?|are\s+you\s+listening(?:\s+to\s+(?:me|us))?(?:\s+(?:right\s+)?now)?|is\s+(?:your|the)\s+(?:mic|microphone)\s+(?:on|working|live)")),
     ("state", _t(r"(?:what|how)\s+(?:are\s+you|is\s+your\s+setup)\s+(?:set\s+up|configured)|what(?:'?s|\s+is|\s+do\s+you\s+have)\s+(?:switched\s+on|turned\s+on|on)(?:\s+right\s+now)?")),
 ]
@@ -84,7 +84,8 @@ def answer(topic: str, f: Dict[str, Any]) -> str:
         parts = []
         parts.append("the camera is on" if f["camera"] else "the camera is off")
         parts.append("I can read your screen when you ask" if f["screen"] else "I have no screen access here")
-        return "Right now " + " and ".join(parts) + "."
+        how = "" if f["camera"] else " Say \u201clook around\u201d and I'll take one picture" + (", or \u201cwhat's on my screen\u201d and I'll read it." if f["screen"] else ".")
+        return "Right now " + " and ".join(parts) + "." + how        # 4 Dec: "What do you see?" with both off went to the model, which made something up
     if topic == "hear":
         if f["paused"] or f["muted"]:
             return "No -- the microphone is off." if f["muted"] else "No -- privacy is on."

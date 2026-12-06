@@ -8729,6 +8729,11 @@ class AmbientRuntime:
                 return getattr(getattr(self.periphery.sensors.get(name), "state", None), "value", "") == "active"
             if self._BARE_LOOK.match(text) or (self._BARE_SEE.match(text) and active("camera") and not active("screenshot")):
                 text = "look around"
+            elif self._BARE_SEE.match(text) and not active("camera") and not active("screenshot"):
+                # 4 Dec 12:58, 12:59 and 19:05: "What do you see?" with the camera and screen capture both off went to the model, which made something up.
+                self._wonder_say(ev, type("R", (), {"say": "My camera and screen capture are both off, so I'm not seeing anything right now. Say \u201clook around\u201d and I'll "
+                                                          "take one picture, or \u201cwhat's on my screen\u201d and I'll read the screen.", "outcome": "desktop"})())
+                return True
             else:
                 return False
         try:
