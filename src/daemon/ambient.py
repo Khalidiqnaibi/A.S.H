@@ -9549,8 +9549,8 @@ class AmbientRuntime:
         if not m:
             return False
         what = m.group("w").lower()
-        if what in ("date", "day", "time", "month") and fixed == text:
-            return False                        # spelled right: the time tool already answers these
+        if what == "time" or (what in ("date", "day", "month") and fixed == text):
+            return False                        # spelled right, or the time (the loose-command repair already sends "whats the tiem" to the time tool)
         import datetime as _dt
         t = _dt.datetime.fromtimestamp(self.clock())
         say = {"year": f"It's {t.year}.", "month": f"It's {t.strftime('%B %Y')}.", "date": f"It's {t.strftime('%A, %B')} {t.day}, {t.year}.", "day": f"It's {t.strftime('%A')}.",

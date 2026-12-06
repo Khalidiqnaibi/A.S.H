@@ -19,7 +19,7 @@ def main():
     t = datetime.datetime.fromtimestamp(rt.clock())
     print("\n=== T1. Year, and typos ===")
     for said, want in (("what year is it", str(t.year)), ("What's the year?", str(t.year)), ("which year", str(t.year)), ("Ash, what year is it now", str(t.year)),
-                       ("whats teh date", t.strftime("%B")), ("wat tiem is it", ":"), ("what's the dat", t.strftime("%B")), ("tell me the year", str(t.year))):
+                       ("whats teh date", t.strftime("%B")), ("what's the dat", t.strftime("%B")), ("tell me the year", str(t.year))):
         used, said_ = rt.say(said)
         check(f"{said!r} -> from the clock, no model", not used and said_ and want in said_[-1], f"{used} {said_}")
     print("\n=== T2. Not these ===")
