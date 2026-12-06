@@ -79,6 +79,16 @@ def main():
     for t in ("what's connected to my computer", "tell me a joke"):
         used, said = rt.say(t)
         check(f"{t!r} is not a keyboard line", not (said and "control isn't set up" in said[-1]), str(said))
+
+    print("\n=== O5. No media control on this machine at all (6 Dec live run: 'pause the music' -> 'Alright, I'll pause the music for you.') ===")
+    rt = tm.rig()
+    rt.media, rt.control = None, None
+    for t in ("play some music", "pause the music", "next song", "turn the volume up"):
+        used, said = rt.say(t)
+        check(f"{t!r}: can't here, no model", not used and said and "Media control isn't set up" in said[-1], f"{used} {said}")
+    for t in ("pause listening", "do you like music", "what is playing"):
+        used, said = rt.say(t)
+        check(f"{t!r} is not a media key", not (said and "Media control" in said[-1]), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

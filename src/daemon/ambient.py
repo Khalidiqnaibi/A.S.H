@@ -6584,11 +6584,27 @@ class AmbientRuntime:
     def _media_request(self, ev, now: float) -> bool:
         """Music keys and "take a photo": done without the model."""
         m = self.media
-        if m is None or not self._user_source(ev):
+        if not self._user_source(ev):
             return False
         text = str(getattr(ev, "text", "") or "")
         if re.search(r"\b(?:listening|microphone|mic|camera|recording|watching|screen\s+capture)\b", text, re.I):
             return False                            # 'pause listening' / 'resume listening' are about ASH's senses, not a play/pause key (live test: it said 'Nothing seems to be playing' / pressed play)
+        if m is None:
+            # Not set up at all: a music line is still said to be off. 6 Dec live run: "pause the music" -> the model, "Alright, I'll pause the music for you.",
+            # with nothing done; "next song" -> "Sure, let's set a reminder for the next song."
+            from . import media as _media
+            t = text.strip()
+            if getattr(self, "control", None) is not None:
+                try:
+                    from . import control as _ctl
+                    if _ctl.parse(t, self._front_title()) is not None:
+                        return False                # "go back" is the browser's back key when keyboard control is here
+                except Exception:
+                    pass
+            if self._meant_for_ash(ev) and t and len(t) <= 80 and any(rx.match(t) for rx, _k, _s in _media._MUSIC):
+                self._wonder_say(ev, type("R", (), {"say": "Media control isn't set up on this machine, so I haven't done that.", "outcome": "desktop"})())
+                return True
+            return False
         if not self._meant_for_ash(ev):
             # Overheard speech (a video saying "pause", "next one") must never press a key. The one exception is
             # a short bare command while something is playing: that is almost certainly for ASH.
