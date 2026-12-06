@@ -36,6 +36,7 @@ BASELINE = {
     "_look_request",
     "_screen_question",
     "_told_you_request",
+    "_ideas_request",
     "_compound_request",
     "_bare_stop_request",
     "_clock_request",

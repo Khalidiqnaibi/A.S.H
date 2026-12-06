@@ -8238,6 +8238,41 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _IDEAS_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'?s|\s+is|\s+was)\s+(?:the\s+|my\s+)?(?:last|latest|newest|most\s+recent)\s+idea(?:\s+(?:i\s+(?:told|talked\s+to|gave|had|said\s+to)\s+you(?:\s+about)?|i\s+had))?"
+                           r"|what\s+(?:ideas|plans)\s+(?:have\s+i|did\s+i)\s+(?:told|tell|given|give|talked\s+(?:to\s+)?you\s+about|mentioned|shared)(?:\s+you)?|what\s+were\s+my\s+(?:ideas|plans)|list\s+my\s+ideas)\W*$", re.I)
+    _IDEA_LINE = re.compile(r"\b(?:i\s+think\s+(?:we|i)\s+(?:could|should|can|might)|what\s+if\s+(?:we|i)|my\s+idea\s+is|i\s+(?:had|have)\s+an\s+idea|we\s+could\s+(?:build|make|try|use)|"
+                            r"i\s+(?:want|plan|'?m\s+going)\s+to\s+(?:build|make|create)|i'?m\s+(?:trying|planning)\s+to\s+(?:build|make))\b", re.I)
+
+    def _ideas_request(self, ev, now: float) -> bool:
+        """"What's the last idea I talked to you about?" / "what ideas have I told you?": from what ASH holds -- the person's claims and the lines that put an idea forward
+        ("I think we could...", "what if we...", "I'm trying to build..."), newest first. 2 Dec 22:37 it went to the model."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        if not self._IDEAS_Q.match(text):
+            return False
+        ideas: List[str] = []
+        norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                         # noqa: E731
+        for s_ in reversed(list(self._user_sentences())):
+            s_ = re.sub(r"\s*\[mentions:[^\]]*\]", "", s_).strip()
+            if self._IDEA_LINE.search(s_) and norm(s_) not in {norm(i) for i in ideas}:
+                ideas.append(s_[:160])
+        try:
+            for c in self._claims().all():
+                if c.get("kind") in ("hypothesis", "plan", "idea") and norm(c.get("text", "")) not in {norm(i) for i in ideas}:
+                    ideas.append(str(c.get("text", ""))[:160])
+        except Exception:
+            pass
+        last = bool(re.search(r"\b(?:last|latest|newest|most\s+recent)\b", text, re.I))
+        if not ideas:
+            say = "You haven't told me an idea yet that I still have."
+        elif last:
+            say = f"The last idea you told me: \u201c{ideas[0]}\u201d."
+        else:
+            say = "Your ideas, newest first: " + " / ".join(f"\u201c{i}\u201d" for i in ideas[:4]) + "."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        return True
+
     _I_TOLD_YOU_ABOUT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:but|no|well)[,\s]+)?i\s+(?:did\s+|already\s+|have\s+)?(?:told|tell)\s+you\s+(?:something\s+|a\s+lot\s+|stuff\s+)?(?:about|of)\s+(?P<s>[\w .'+-]{2,40}?)\W*$", re.I)
 
     _TOLD_YOU = re.compile(
@@ -10256,6 +10291,8 @@ class AmbientRuntime:
         if not loose and self._logic_request(ev, now):
             return True
         if self._told_you_request(ev, now):
+            return True
+        if self._ideas_request(ev, now):
             return True
         if not loose and self._memdesk_request(ev, now):
             return True
