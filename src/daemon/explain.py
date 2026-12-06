@@ -56,7 +56,9 @@ _MISMATCH = re.compile(
 _SPEAK = re.compile(r"\b(?:say|says|said|saying|speak|speaks|spoke|spoken|voice|out\s+loud|aloud)\b", re.I)
 _WRITE = re.compile(r"\b(?:write|writes|wrote|written|writing|screen|text|typed|display\w*|show\w*|on\s+screen)\b", re.I)
 _DIFFER = re.compile(r"\b(?:different|differ\w*|not\s+the\s+same|doesn'?t\s+match|don'?t\s+match|mismatch\w*|something\s+else|something\s+(?:that\s+)?(?:you\s+)?didn'?t|not\s+what|completely\s+different|"
-                     r"didn'?t\s+(?:write|show|type)|not\s+on\s+the\s+screen|isn'?t\s+on\s+the\s+screen)\b", re.I)
+                     r"didn'?t\s+(?:write|show|type)|not\s+on\s+the\s+screen|isn'?t\s+on\s+the\s+screen|"
+                     # 4 Dec 16:42 / 19:07: "saying something other than what you are writing", "saying things that are not written on your screen"
+                     r"other\s+than|(?:are|is)n'?t\s+(?:written|shown)|(?:are|is)\s+not\s+(?:written|shown)|not\s+written)\b", re.I)
 
 
 def asks_mismatch(text: str) -> bool:

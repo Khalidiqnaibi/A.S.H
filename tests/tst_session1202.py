@@ -44,6 +44,10 @@ def s1_front_units():
     from src.daemon import explain
     check("the written-vs-said complaint, in the four wordings of 13:36-13:38", all(explain.asks_mismatch(t) for t in ("You keep saying stuff that is not on the screen and you write something that is completely different than you say. Why is that?",
           "What are, why are you saying something that you didn't write on the screen?", "why do you say something different than what you write", "you write something different from what you say")) and not explain.asks_mismatch("what did you say"))
+    check("4 Dec: 'other than what you are writing' and 'not written on your screen' are the same complaint",
+          explain.asks_mismatch("Why do you keep saying something other than what you are writing?")
+          and explain.asks_mismatch("Why are you keeping saying things that are not written on your screen? We fixed this already, I think."))
+    check("...and 'what other than this can you do' is not", not explain.asks_mismatch("what other than this can you do"))
     check("a feeling after a command is dropped", front.command_tail("Ash, shut down, this is awful.") == "Ash, shut down." and front.command_tail("Ash, shut down.") is None)
     check("'what did I tell you about my ARM chips and CPU'", front.told_about("What did I tell you about my ARM chips and CPU?") == ["arm chips", "cpu"])
 
