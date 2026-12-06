@@ -11825,6 +11825,9 @@ class AmbientRuntime:
                 cmd0 = voicectl.parse(text)
                 # any ordinary yes, or saying "shut down" again
                 confirmed = yesno.is_yes(text) or getattr(cmd0, "name", "") in ("shutdown", "restart")
+                if not confirmed and yesno.is_no(text):
+                    # 6 Dec live run: the "no" cleared the question and then went on to the model, which answered "I don't know that one."
+                    return self._control_say(ev, "Okay, I'll stay on." if not getattr(self, "_restart_wanted", False) else "Okay, no restart.")
             if confirmed:
                 restart = bool(getattr(self, "_restart_wanted", False))
                 req = getattr(self, "request_restart", None) if restart else getattr(self, "request_shutdown", None)

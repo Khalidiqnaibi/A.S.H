@@ -272,6 +272,10 @@ def v4_shutdown():
     rt.say("yes")
     check("anything else in between: the question is dropped", asked == [1])
     rt.say("shut down")
+    n = len(rt.ash.calls)
+    rt.say("no")
+    check("a no is answered, not handed to the model (6 Dec live run: 'I don't know that one.')", asked == [1] and rt.out[-1] == "Okay, I'll stay on." and len(rt.ash.calls) == n, rt.out[-1])
+    rt.say("shut down")
     rt.t[0] += 25
     n_out = len(rt.out)
     rt._tick()
