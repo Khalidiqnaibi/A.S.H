@@ -8881,6 +8881,22 @@ class AmbientRuntime:
             if self._SCREEN_Q.match(text) or self._SCREEN_AGAIN.match(text):
                 self._wonder_say(ev, type("R", (), {"say": "I have no screen reader on this machine, so I can only tell you the name of the window in front.", "outcome": "desktop"})())
                 return True
+            if self._READ_ALOUD.match(text) and not re.search(r"\bscreen\b", text, re.I):
+                # "Read that for me" with no screen reader went to the model, which cannot see the screen (6 Dec probe; 222 in ideas-2026-12-06-more.md). What was
+                # copied is the nearest thing ASH can read; with nothing copied it says how to give it the text.
+                cb = getattr(self, "clipboard", None)
+                said = ""
+                try:
+                    said = cb.say_contents() if cb is not None else ""
+                except Exception:
+                    logger.debug("clipboard read failed", exc_info=True)
+                if said and not said.startswith("Your clipboard is empty"):
+                    say = "I can't read the screen here, so here's what you copied. " + said
+                else:
+                    say = "I have no screen reader on this machine. Copy the text and say “read my clipboard”, and I'll read it out."
+                self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+                self._last_why = {"kind": "asked", "query": text[:80]}
+                return True
             return False                                   # no screen reader: it goes where it did
         self._last_sense, self._last_sense_t = "screen", self.clock()
         try:

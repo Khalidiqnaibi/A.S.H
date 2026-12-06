@@ -49,7 +49,13 @@ def main():
         check(f"refusal: {want}", not used and said and want in said[-1], f"{used} {said}")
     rt = tm.rig()
     used, said = rt.say("read it to me")
-    check("no screen sensor: it goes where it did (not claimed)", not (said and "Segue" in said[-1]))
+    check("no screen sensor: nothing is made up from a screen", not (said and "Segue" in said[-1]))
+    check("no screen sensor and nothing copied: not the model, and it says how to give it the text", not used and said and "read my clipboard" in said[-1], f"{used} {said}")
+    rt = tm.rig()
+    rt.clipboard = types.SimpleNamespace(say_contents=lambda: "Your clipboard says: Segue means a smooth transition.")
+    used, said = rt.say("read that for me")
+    check("no screen sensor, something copied: what was copied is read, and said to be the clipboard (222)",
+          not used and said and said[-1].startswith("I can't read the screen here, so here's what you copied.") and "Segue" in said[-1], f"{used} {said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
