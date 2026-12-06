@@ -138,11 +138,19 @@ def _count(s: Optional[str]) -> int:
     return _NUM.get(s, 1)
 
 
+_BARE_KEY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<k>(?:up|down|left|right)\s*arrow|page\s*(?:up|down)|backspace)(?:\s+(?:key|please|again))?\W*$", re.I)
+
+
 def parse(text: str, title: str = "") -> Optional[Action]:
     """What a spoken line asks the computer to do, or None. `title` is the window in front (a video page takes 'f' for full screen)."""
     t = (text or "").strip()
     if not t or len(t) > 220:
         return None
+    bare = _BARE_KEY.match(t)
+    if bare:
+        # 3 Dec 11:25: "uparrow" and "up arrow" said alone went to the model ("That arrow just points nowhere..."); "click up arrow" a minute later worked.
+        # A key name that is nothing but a key is a press.
+        t = "press " + re.sub(r"(up|down|left|right)\s*arrow", r"\1 arrow", bare.group("k").lower())
     if _DEVICES.match(t):
         return Action("devices")
     from . import player

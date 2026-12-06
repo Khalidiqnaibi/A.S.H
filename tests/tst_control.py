@@ -119,6 +119,12 @@ def c3_limits():
     off, oex = mk(enabled=False)
     check("switched off: a control line is said to be off, and nothing is pressed (it used to go to the model, which sounded as if it had acted)", "switched off" in (off.hear("press space") or "") and not oex.log)
     check("switched off: a line that is not a control line is left alone", off.hear("what is the capital of France") is None)
+    # 3 Dec 11:25: "uparrow" / "up arrow" alone went to the model; "click up arrow" worked
+    from src.daemon import control as _c
+    for t, k in (("uparrow", ("up",)), ("up arrow", ("up",)), ("down arrow please", ("down",)), ("page down", ("pagedown",))):
+        a = _c.parse(t, "")
+        check(f"a key said alone is a press: {t!r}", a is not None and a.kind == "keys" and a.keys == k, str(getattr(a, "keys", None)))
+    check("'the up arrow is broken' is not a press", _c.parse("the up arrow is broken", "") is None)
 
 
 def c4_runtime():
