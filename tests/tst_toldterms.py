@@ -38,6 +38,11 @@ def t2_runtime():
           and rt._told_terms("is samsung flow running")[0][0] == "Samsung Flow" and rt._told_terms("the arm of the chair") == [("ARM", "a type of architecture for CPUs")], str(rt._told_terms("the arm of the chair")))
     parts = knowabout.gather(rt, "arm")
     check("'what do you know about ARM' includes what you told me, as a term", any(src == "what you told me, as a term" and "a type of architecture for CPUs" in t for src, t in parts), str(parts))
+    rt._user_sentences = lambda: ["from google learn how to make sourdough bread", "from google learn how to make sourdough bread", "explain sourdough to me",
+                                  "I baked sourdough yesterday", "I baked sourdough yesterday"]
+    said = [t for src, t in knowabout.gather(rt, "sourdough") if src == "what you said"]
+    check("what you said on a subject: only things said about it, once each -- never the requests (6 Dec live run quoted 'from google learn how to ...' twice)",
+          said == ["“I baked sourdough yesterday”"], str(said))
     rt.brain.briefing_note = ""
     rt.say("that ignores my VC and what does ARM stand for")
     check("the model's briefing for that line carries the definition", "ARM = a type of architecture for CPUs" in str(getattr(rt.brain, "briefing_note", "")), str(getattr(rt.brain, "briefing_note", ""))[:200])
