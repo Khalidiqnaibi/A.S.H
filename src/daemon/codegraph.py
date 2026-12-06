@@ -227,7 +227,7 @@ def is_code_question(text: str) -> bool:
                 return True                                   # "what does your response sink do": a function of mine, by the words for it
         except Exception:
             pass
-    return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?!you\s+(?:think|feel|reckon|find)\b)(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
+    return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?!you\s+(?:think|feel|reckon|find|see|notice|make)\b)(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
         bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*what\s+does\s+[a-z0-9_]+\.py\s+do\W*$", t))
 
 
