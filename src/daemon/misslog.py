@@ -155,6 +155,23 @@ class MissLog:
         verdict = "good" if rate >= 0.9 else "mostly fine" if rate >= 0.75 else "shaky" if rate >= 0.5 else "bad"
         return f"{verdict.capitalize()}: of the last {n} {what}, {ok} went right and {bad} went badly (you corrected me, repeated yourself, got angry or undid it)."
 
+    # ---- the last decisions, in words
+    _REACT = {"corrected": "you corrected me", "repeated": "you said it again", "angry": "you were annoyed", "undone": "you undid it", "thanked": "you thanked me", "continued": "you carried on"}
+
+    def last_decisions(self, n: int = 5) -> str:
+        """"Show your last 5 decisions": for each of the last lines, the kind of line it was read as, what took it (a rule by name, or the language model), how long it
+        took, and how the person took the answer (232 in ideas-2026-12-06-more.md). Kinds and route names only, as everything here: never the words."""
+        ts = [t for t in self.turns if t.get("route") and t.get("route") != "decisions"][-max(1, min(n, 10)):]
+        if not ts:
+            return "I haven't scored any decisions yet: each one is kept once your next line shows how it landed."
+        parts = []
+        for i, t in enumerate(reversed(ts), 1):
+            r = str(t.get("route"))
+            who = "the language model" if r == "model" else f"my {r.replace('_', ' ')} rule"
+            took = float(t.get("took_s") or 0.0)
+            parts.append(f"{i}) a {t.get('act', '?')} -> {who}" + (f", {took:.0f} s" if took >= 2 else "") + f"; {self._REACT.get(str(t.get('reaction')), 'no reaction')}")
+        return f"My last {len(ts)}, newest first: " + "; ".join(parts) + "."
+
     # ---- where it misses
     def weak_spots(self, min_n: int = 3) -> List[Dict[str, Any]]:
         """Kinds of line and routes ranked by how often the answer went badly (a correction, a repeat, anger, an undo), with how often the forecast was wrong."""

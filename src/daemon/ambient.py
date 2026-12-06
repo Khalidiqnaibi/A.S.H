@@ -10128,6 +10128,24 @@ class AmbientRuntime:
                    ("app|open|switch|window", ("desktop", "switch", "app"), "app commands"), ("keyboard|mouse|click|press|scroll|control", ("control",), "keyboard and mouse commands"),
                    ("math|sum|calcul|maths", ("calc", "math"), "sums"), ("learn|lookup|look", ("learn", "facts", "lookup"), "lookups"), ("screen|see|look", ("screen", "look", "vision"), "screen questions"))
 
+    _DECISIONS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|tell|give|list|read)\s+(?:me\s+)?(?:your|the)\s+last\s+(?:(?P<n>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+)?"
+                            r"(?:decisions|choices|calls|routes)(?:\s+you\s+made)?\W*$|^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:were|are)\s+your\s+last\s+(?:few\s+)?(?:decisions|choices)\W*$", re.I)
+    _NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+    def _decisions_request(self, ev, now: float) -> bool:
+        """"Show your last 5 decisions": from the forecast-and-miss ledger (misslog.py) -- what each line was read as, what took it, how long, how it landed (232)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        m = self._DECISIONS.match(str(getattr(ev, "text", "") or ""))
+        ml = getattr(self, "misslog", None)
+        if not m or ml is None:
+            return False
+        w = (m.groupdict().get("n") or "5").lower()
+        n = int(w) if w.isdigit() else self._NUMW.get(w, 5)
+        self._wonder_say(ev, type("R", (), {"say": ml.last_decisions(n), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
+
     def _how_good_request(self, ev, now: float) -> bool:
         """"How good are you at reminders?": answered from the forecast-and-miss ledger (misslog.py) -- how many were scored and how many went badly; under five is said to be
         unproven. ASH's own measured record, never the model's opinion of itself (P8, P9)."""
@@ -10353,6 +10371,8 @@ class AmbientRuntime:
         if self._humor_request(ev, now):
             return True
         if self._trigger_request(ev, now):
+            return True
+        if self._decisions_request(ev, now):
             return True
         if self._how_good_request(ev, now):
             return True

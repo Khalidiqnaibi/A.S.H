@@ -39,6 +39,18 @@ def main():
         check(f"{line!r}", not used and said and said[-1].startswith(want) if want[0].isupper() else (not used and said and want in said[-1]), f"{used} {said}")
     used, said = rt.say("how good is this pizza")
     check("not about ASH: left alone", not (said and "scored" in said[-1]), str(said))
+
+    print("\n=== H3. 'Show your last 5 decisions' (232) ===")
+    ml = MissLog(None)
+    check("nothing scored: said so", "haven't scored any decisions" in ml.last_decisions(5))
+    ml.turns = [turn("clock", False), {**turn("model", True), "act": "question", "took_s": 31.0}, turn("reminder", False)]
+    s = ml.last_decisions(2)
+    check("newest first, the route in words, the time when slow, the reaction",
+          s.startswith("My last 2, newest first: 1) a command -> my reminder rule; you carried on; 2) a question -> the language model, 31 s; you corrected me"), s)
+    rt = tm.rig()
+    rt.misslog = ml
+    used, said = rt.say("Ash, show me your last three decisions")
+    check("in the runtime: by rule, with the count asked for", not used and said and said[-1].startswith("My last 3, newest first"), f"{used} {said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
