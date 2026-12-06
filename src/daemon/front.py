@@ -57,15 +57,35 @@ def _like(a: str, b: str) -> float:
     return r
 
 
-def correction(prev: str, said: str) -> Optional[str]:
-    """`prev` with the word that sounds most like what was meant replaced by it ("I meant CPU": CBU -> CPU); None when the line is not a correction or nothing in `prev` is close."""
+_TIMEISH = re.compile(r"^(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?|noon|midnight|tonight|tomorrow|today)$", re.I)
+
+
+def _kind(w: str, kind_of=None) -> str:
+    """What sort of thing a word is, for swapping like for like: a time, or what `kind_of` says (an app name, from the apps ASH can open)."""
+    if _TIMEISH.match(w.strip()):
+        return "time"
+    try:
+        return (kind_of(w) or "") if kind_of is not None else ""
+    except Exception:
+        return ""
+
+
+def correction(prev: str, said: str, kind_of=None) -> Optional[str]:
+    """`prev` with the word that sounds most like what was meant replaced by it ("I meant CPU": CBU -> CPU); None when the line is not a correction or nothing in `prev` is close.
+    First like for like: "no, I meant chrome" after "when I open drawio remind me about the deadline" replaces the app, not the word that sounds nearest
+    (6 Dec: it gave "remind chrome about the deadline"). `kind_of(word)` names a word's kind ("app") when ASH knows it."""
     m = _CORR.match(said or "")
     if not m or not (prev or "").strip():
         return None
     new = m.group("new").strip()
     if len(new.split()) > 2 or re.search(r"\b(?:you|your|me|did|do|was|were)\b", new, re.I):
         return None                                           # "I meant you did well" is praise, not a substitution
-    toks = re.findall(r"[A-Za-z0-9'+#-]+", prev)
+    toks = re.findall(r"[A-Za-z0-9'+#:-]+", prev)
+    k = _kind(new, kind_of)
+    if k:
+        same = [w for w in toks if w.lower() != new.lower() and _kind(w, kind_of) == k]
+        if len(same) == 1:
+            return re.sub(r"\b" + re.escape(same[0]) + r"(?![\w:])", new, prev, count=1)
     best, score = None, 0.0
     for w in toks:
         if w.lower() in _SKIP or w.lower() == new.lower():
@@ -340,7 +360,8 @@ class Front:
         # 2. "I meant CPU": the last line, corrected, run again
         prev = getattr(rt, "_prev_line_before", None)
         if prev and now - prev[1] <= 240.0:
-            fixed = correction(prev[0], text)
+            _apps = set(getattr(getattr(rt, "desktop", None), "apps", {}) or {})
+            fixed = correction(prev[0], text, kind_of=lambda w: "app" if w.lower() in _apps else "")
             playing = bool(getattr(getattr(rt, "play", None), "playing", False))
             if fixed and (playing or len(fixed.split()) < 3):
                 fixed = None                              # inside a game the line is its answer; and a two-word result ("to bro") is not a line to run (5 Dec 15:24: "I said to bro" rewrote "Tool." and went to the model)
