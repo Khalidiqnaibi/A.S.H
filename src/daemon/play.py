@@ -57,6 +57,7 @@ _NO = re.compile(r"^\s*(?:no|nope|nah|not now|maybe later|later)\b", re.I)
 _GO = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:yeah|yes|okay|ok|alright|sure|well|so)[,\s]+)?(?:hit\s+me(?:\s+(?:with\s+(?:it|one|that)|up))?|"
                  r"hit\s+it|bring\s+it(?:\s+on)?|let'?s\s+(?:go|do\s+it|play)|go\s+for\s+it|fire\s+away|i'?m\s+(?:in|ready)|"
                  r"ready|give\s+it\s+to\s+me|go\s+on|come\s+on\s+then|ask\s+(?:me|away))\b[\s.!,]*(?:ash)?[\s.!?]*$", re.I)
+_LIST_GAMES = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:games|kinds?\s+of\s+games)\s+(?:do\s+you\s+(?:have|know|play)|can\s+(?:we|you|i)\s+play|are\s+there|have\s+you\s+got)|which\s+games(?:\s+(?:do\s+you\s+have|can\s+we\s+play))?|games\s+li(?:ke|ek|k)\s+what|(?:list|tell\s+me)\s+(?:your|the)\s+games|what\s+can\s+we\s+play|what\s+games)\W*$", re.I)
 GO_WINDOW_S = 1800.0
 # After a game: "that's easy" / "another one" / "too hard" are about the game that just ended, not a new request.
 _EASY = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:oh|ha|haha|pfft|psh|lol)[,\s]+)?(?:(?:that'?s|that\s+was|it'?s|it\s+was|too|so)\s+"
@@ -225,6 +226,11 @@ class Play:
         t = (text or "").strip()
         if not t:
             return None
+        if self.game is None and _LIST_GAMES.match(t):
+            # 3 Dec 12:15 "games liek what", and "what games do you have": the games there are, by rule (it went to the model, or was read as a cut-off line)
+            people = PeopleQuiz.possible(self._people())
+            return {"say": "I can play guess the number, word association, twenty questions, a riddle, or trivia" + (", or a quiz about your people" if people else "")
+                    + ". Say \u201clet's play twenty questions\u201d -- or just \u201clet's play\u201d and I'll pick."}
         if self.game is not None:
             if _STOP.match(t):
                 self.game = None

@@ -242,7 +242,20 @@ def p8_by_meaning():
     check("in the runtime it starts a game with no model call", rt.play.playing and len(rt.ash.calls) == n0, f"{rt.out[-1:]}")
 
 
+def p_list_games():
+    print(chr(10) + "=== Which games (3 Dec 12:15 'games liek what', and 'what games do you have': to the model) ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    for q in ("what games do you have", "games liek what", "which games", "what can we play"):
+        used, said = rt.say(q)
+        check(f"{q!r}: the games, no model", not used and said and "twenty questions" in said[-1] and "riddle" in said[-1], f"{used} {said}")
+    for q in ("what game was that", "who won the game last night"):
+        u, s_ = rt.say(q)
+        check(f"{q!r} is not it", not (s_ and "I can play guess the number" in s_[-1]), str(s_))
+
+
 if __name__ == "__main__":
+    p_list_games()
     for fn in (p1_start, p2_number, p3_quiz, p4_stopping, p5_offers, p6_runtime, p7_late_yes_and_trivia_words, p8_by_meaning):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
