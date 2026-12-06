@@ -8,6 +8,8 @@ web lookup, which got a canned or empty answer. Nothing acts on the machine; not
     PYTHONIOENCODING=utf-8 python tests/replay_day.py state/journal/2026-12-03.jsonl
     PYTHONIOENCODING=utf-8 python tests/replay_day.py <journal> --from 10:20 --to 12:45 --quiet     (the report only)
     PYTHONIOENCODING=utf-8 python tests/replay_day.py --cases state/misslog/cases.json               (regression cases from repeated misses: synthetic lines, kinds and topics only)
+    PYTHONIOENCODING=utf-8 python tests/replay_day.py <journal> --quiet --save routes.json         (keep which rule took each line)
+    PYTHONIOENCODING=utf-8 python tests/replay_day.py <journal> --quiet --diff routes.json         (after a change: every line whose route changed; WORSE = now goes to the model)
 
 The language model's own words are not judged here: tests/live_ash.py and tests/live_mind.py run the real model. This finds, in seconds, the lines no rule understood.
 """
@@ -99,6 +101,23 @@ def main(argv):
         print(chr(10) + "where I would have missed (the ledger, from this replay): " + rt.misslog.report())
     except Exception:
         pass
+    routes = {f"{r['t']} {r['text']}": ("MODEL" if r["model"] else ",".join(r["took"]) or "rule") for r in rows}
+    if "--diff" in argv:
+        # What a change did to real lines: every line whose route is not what it was in the saved run (a rule that stopped taking it, or started to).
+        try:
+            old = json.load(open(argv[argv.index("--diff") + 1], encoding="utf-8"))
+        except (OSError, ValueError, IndexError) as e:
+            print(f"\ncould not read the saved routes: {e}")
+            old = {}
+        changed = [(k, old[k], v) for k, v in routes.items() if k in old and old[k] != v]
+        print(f"\n=== routes changed since the saved run: {len(changed)} of {len(routes)} ===")
+        for k, was, now_ in changed:
+            worse = now_ == "MODEL" and was != "MODEL"
+            print(f"  {'WORSE ' if worse else ''}{k[:90]!r}: {was} -> {now_}")
+    if "--save" in argv:
+        path = argv[argv.index("--save") + 1]
+        json.dump(routes, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+        print(f"\nroutes saved to {path}")
     return 1 if (crashed or leaky) else 0
 
 
