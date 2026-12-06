@@ -36,6 +36,17 @@ def main():
     rt2 = tm.rig()
     used, said = rt2.say("It's for non relational database class actually.")
     check("a correction with nothing said before it is not taken as one", not (said and "changed the project" in said[-1]), f"{used} {said}")
+    print("\n=== P3. The model is told, when it answers next ===")
+    rt = tm.rig()
+    rt.projects = projects.Projects(None, clock=lambda: rt.clock())
+    rt.say("I'm working on this diagram for my relational database.")
+    rt.say("It's for non relational database class actually.")
+    note = rt._project_note(rt.clock())
+    check("the note names the thing and what it is for", "diagram" in note and "non relational database class" in note, note)
+    rt.say("what do you think of the diagram in front of me")
+    check("and it is in what the model is handed for that line", "non relational database class" in str(getattr(rt.brain, "briefing_note", "") or ""),
+          str(getattr(rt.brain, "briefing_note", ""))[:200])
+    check("three hours later it is not", rt._project_note(rt.clock() + 4 * 3600) == "")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

@@ -6843,6 +6843,20 @@ class AmbientRuntime:
         except (TypeError, ValueError):
             return False
 
+    def _project_note(self, now: float) -> str:
+        """For the model, for three hours after the person said what they are working on: '[The person is working on: the diagram, for non relational database class.]'."""
+        last = getattr(self, "_project_said", None)
+        pj = getattr(self, "projects", None)
+        if last is None or pj is None or now - last[1] > 3 * 3600.0:
+            return ""
+        k = pj.find(last[0])
+        if k is None:
+            return ""
+        p = pj.items[k]
+        notes = [n["text"] for n in p.get("note", [])][-2:]
+        what = "; ".join(n.removeprefix("working on ") for n in notes) if notes else ""
+        return f"[The person is working on{(': ' + what + ',') if what else ''} for {p['name']}. Use it when the line is about their work.]"
+
     def _project_statement(self, ev, text: str, now: float) -> bool:
         """'I'm working on this diagram for my relational database' -> the project 'relational database' with a note 'working on the diagram'; and right after,
         'It's for non relational database class actually' -> that project renamed. Said back, so what was kept is never a surprise."""
@@ -9442,6 +9456,9 @@ class AmbientRuntime:
                                 self.brain.briefing_note = (str(self.brain.briefing_note or "") + " [Tell the person plainly: " + _fl + "]").strip()
                         except Exception:
                             logger.debug("context failed on a line", exc_info=True)
+                        _pn = self._project_note(now)
+                        if _pn:                                       # what they said they are working on, and what it is for (4 Dec: 'the diagram' without 'for my NoSQL class')
+                            self.brain.briefing_note = (str(self.brain.briefing_note or "") + " " + _pn).strip()
                         try:                                          # the words the person defined, in this line: theirs, not a guess (5 Dec 10:44: ARM = 'Advanced Micro Devices')
                             _tn = mindbrief.terms_note(self._told_terms(_t0))
                             if _tn:
