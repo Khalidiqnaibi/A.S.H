@@ -119,6 +119,8 @@ def profile(rt: Any) -> str:
     w = worldmodel.World(rt)
     bits: List[str] = []
     user = str(getattr(getattr(rt, "brain", None), "user", "") or "")
+    if user.strip().lower() == "user":
+        user = ""                                     # the placeholder when no name is set (identity.default_user), not their name
     if user:
         bits.append(f"your name is {user}")
     claims = [c for c in w._claim_texts() if c][-5:]

@@ -1073,6 +1073,8 @@ class AmbientRuntime:
         kids = getattr(self, "kids", None)
         if text and kids is not None and kids.active:
             text = kids.filter(text)                 # nothing grown-up said to a child, whoever wrote it
+        if text and str(getattr(getattr(self, "brain", None), "user", "") or "").strip().lower() == "user":
+            text = self._no_placeholder_name(text)
         _raw, _steps = text, []                      # what the model wrote, and each correction made to it: [(what was wrong, say it to the person)]
         if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and voicectl.claimed_action(text)):
@@ -7304,6 +7306,18 @@ class AmbientRuntime:
         self._last_dispute_of = self._last_out                 # what it said just now, to know a second dispute of the same thing
         self._last_why = {"kind": "correction"}
         return True
+
+    _PLACEHOLDER_NAME = (re.compile(r",\s*User(?=\s*[.!?,;:]|\s*$)"), re.compile(r"^User,\s*"), re.compile(r"(?<=[.!?]\s)User,\s*"))
+
+    @classmethod
+    def _no_placeholder_name(cls, text: str) -> str:
+        """With no name set the person is "User" (identity.default_user), a placeholder: never said to them. 6 Dec live run: "Hello, User.",
+        "Good night, User.", "That sounds like a great idea for an app, User!"."""
+        out = re.sub(r",\s*User\s*,\s*", " ", text)                  # "A stack, User, is like ..." -> "A stack is like ..."
+        out = cls._PLACEHOLDER_NAME[0].sub("", out)
+        for rx in cls._PLACEHOLDER_NAME[1:]:
+            out = rx.sub(lambda m: "", out)
+        return re.sub(r"(^|(?<=[.!?]\s))([a-z])", lambda m: m.group(1) + m.group(2).upper(), out) if out != text else out
 
     def _known_text(self) -> str:
         """Everything ASH was actually given: what the user said lately and

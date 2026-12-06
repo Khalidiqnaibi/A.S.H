@@ -362,7 +362,7 @@ def who_am_i(kb, user: str = "") -> str:
     except Exception:
         people, facts = [], {}
     bits = []
-    if user:
+    if user and user.strip().lower() != "user":            # "User" is the placeholder when no name is set (identity.default_user), not their name
         bits.append(f"You're {user}.")
     else:
         bits.append("I don't have your name yet -- tell me and I'll keep it.")
