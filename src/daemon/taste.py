@@ -822,6 +822,11 @@ class Taste:
     def wants(self, text: str) -> Optional[Dict[str, str]]:
         """The question being asked about taste, or None."""
         t = (text or "").strip()
+        # 4 Dec 16:37 "Best on what you know about me, what do you think I like?" (the recogniser's "Based on") went to the model, and "what do you think I like" was
+        # answered as a recommendation ("Two ideas: ..."). Asked of what was said, both are "what do I like".
+        t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:based|best|going|bass)\s+on\s+what\s+you\s+know(?:\s+about\s+me)?[,\s]+", "", t, flags=re.I)
+        t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+you\s+(?:think|reckon|guess)\s+i\s+(like|love|enjoy|hate|dislike)\b", r"what do I \1", t, flags=re.I)
+        t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+you\s+know\s+about\s+my\s+(tastes?|likes|preferences)\W*$", r"what are my \1", t, flags=re.I)
         for rx in self._ASK:
             m = rx.match(t)
             if not m:

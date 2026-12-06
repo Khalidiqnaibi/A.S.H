@@ -491,7 +491,19 @@ def t10_what_you_play():
     check("'what do I like' now names the artist as a like", "like Indila" in t.answer("what do I like?"), t.answer("what do I like?"))
 
 
+def t9_other_wordings():
+    print(chr(10) + "=== T9. 4 Dec 16:37: 'Best on what you know about me, what do you think I like?' (to the model), 'what do you think I like' (a recommendation) ===")
+    t = taste()
+    t.observe("I love jazz music", now=NOW, people=[])
+    for q in ("Best on what you know about me, what do you think I like?", "Based on what you know about me, what do you think I like?", "what do you think I like",
+              "what do you know about my tastes"):
+        check(f"{q!r} is the taste question", t.wants(q) is not None and "jazz" in (t.answer(q) or ""), str(t.answer(q)))
+    for q in ("what do you think I should do", "what do you know about my car"):
+        check(f"{q!r} is not", t.wants(q) is None)
+
+
 if __name__ == "__main__":
+    t9_other_wordings()
     t1_reading()
     t2_keeping()
     t3_asking()

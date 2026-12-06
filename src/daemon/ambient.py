@@ -5017,6 +5017,8 @@ class AmbientRuntime:
             return False
         from . import jarvis, meaning_jarvis
         text = str(getattr(ev, "text", "") or "").strip()
+        if self._taste_asked(text):
+            return False                                     # "what do you think I like": from the taste ledger (_taste_request), not a recommendation
         if not text:
             return False
         line = jarvis.reply(self, text, now)
@@ -8246,6 +8248,8 @@ class AmbientRuntime:
         if nt is None or not self._user_source(ev) or not self._meant_for_ash(ev)                 or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         text = str(getattr(ev, "text", "") or "")
+        if self._taste_asked(text):
+            return False                          # "what do you know about my tastes": the taste ledger's (_taste_request), not the notes'
         try:
             body = nt.wants_note(text)
             if body is not None:
@@ -8557,6 +8561,14 @@ class AmbientRuntime:
             return [n for t, n in c.people if now - t <= c.window_s] if c is not None else []
         except Exception:
             return []
+
+    def _taste_asked(self, text: str) -> bool:
+        """Is this a question about what someone likes, for the taste ledger (checked before the jarvis labels, which read 'what do you think I like' as a recommendation)?"""
+        t = getattr(self, "taste", None)
+        try:
+            return bool(t is not None and t.cfg.enabled and t.wants(text) is not None)
+        except Exception:
+            return False
 
     def _taste_request(self, ev, now: float) -> bool:
         """"What do I like?", "what does Ali hate?", "do I like jazz?": from
