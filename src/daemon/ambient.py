@@ -1140,7 +1140,10 @@ class AmbientRuntime:
                 try:                                                     # every claim traced to what ASH holds (groundcheck.py): about the person, about the machine, against what it holds
                     from . import groundcheck as _gc, worldmodel as _wm
                     _given = str(self._known_text() if callable(self._known_text) else self._known_text or "") + " " + " ".join(c.says for c in __import__("src.daemon.capabilities", fromlist=["CAPS"]).CAPS)
-                    if _gc.is_echo(clean, _given, self._recent_user[-1] if self._recent_user else ""):
+                    # ASH's own lines are not what it was handed: the brain puts this very reply in working memory ("ash: ...") before it reaches here, and
+                    # 6 Dec (live run) every chat reply -- "You sound exhausted ...", "A stack is a data structure ..." -- was found to be a copy of itself.
+                    _handed = "\n".join(ln for ln in _given.splitlines() if not ln.startswith("ash: "))
+                    if _gc.is_echo(clean, _handed, self._recent_user[-1] if self._recent_user else ""):
                         logger.info("The model repeated what it was handed instead of answering: %r", clean[:100])
                         self.stats["echoed"] = self.stats.get("echoed", 0) + 1
                         clean = "I don't have a good answer to that one -- can you put it another way?"
