@@ -6065,6 +6065,10 @@ class AmbientRuntime:
                     and not re.search(r"\b(?:tabs?|windows?|files?|folders?|pages?|links?|doors?|eyes?|mouth|account|box|things?|stuff|something|anything)\b", name)):
                 self._wonder_say(ev, type("R", (), {"say": "I can't open, close or switch apps here -- app control isn't set up on this machine.", "outcome": "desktop"})())
                 return True
+            if getattr(self, "control", None) is None and re.match(r"^(?:please\s+)?(?:close|quit|exit|minimi[sz]e|maximi[sz]e|hide|restore|switch\s+to|bring\s+up)\s+(?:it|that|this|them)(?:\s+(?:one|window|app|please|now))*\W*$", t, re.I):
+                # "Close that", "minimize it": with neither app nor keyboard control here nothing could take them, and the model said it would (capability examples, 6 Dec)
+                self._wonder_say(ev, type("R", (), {"say": "I can't close, minimize or switch windows here -- app and keyboard control aren't set up on this machine.", "outcome": "desktop"})())
+                return True
             return False
         if d is None or not self._user_source(ev):
             return False
@@ -8212,7 +8216,14 @@ class AmbientRuntime:
         """"Find the contract I was editing last week", "what did the lease say about pets?" -- and "open it" after.
         Only a line meant for ASH, never a guest; opened through the desktop executor."""
         fs = self.filesearch
-        if fs is None or not self._user_source(ev) or not self._meant_for_ash(ev)                 or bool((getattr(ev, "meta", None) or {}).get("guest")):
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if fs is None:
+            # File search not set up: "find my lease" went to the model, which made up a search (capability examples, 6 Dec). Said, by rule.
+            from .filesearch import FileSearch as _FS
+            if _FS.parse(str(getattr(ev, "text", "") or "").strip()) is not None:
+                self._wonder_say(ev, type("R", (), {"say": "I can't search your files here -- file search isn't set up on this machine.", "outcome": "desktop"})())
+                return True
             return False
         text = str(getattr(ev, "text", "") or "")
         ex = getattr(self.desktop, "ex", None) if self.desktop is not None else None
