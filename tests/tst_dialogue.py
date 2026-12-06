@@ -65,6 +65,12 @@ def d3_runtime():
     for _ in range(3):
         rt._tick()
     check("with nothing waiting it says so", "Nothing is waiting" in rt.out[-1], rt.out[-1])
+    for line in ("what have we been talking about", "where were we", "what was I saying"):     # 6 Dec probe: these went to the model (201 in ideas-2026-12-06-more.md)
+        n = len(rt.out)
+        rt.say(line)
+        for _ in range(3):
+            rt._tick()
+        check(f"{line!r} is the same card", len(rt.out) > n and "Nothing is waiting" in rt.out[-1], rt.out[-1])
     card = dialogue.card(rt)
     check("the card has the shape the page reads", set(card) >= {"topics", "reading", "claim", "pending", "last_said", "route", "claims"}, str(sorted(card)))
     st = rt._learn_store()
