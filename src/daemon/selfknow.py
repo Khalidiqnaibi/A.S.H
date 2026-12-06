@@ -57,7 +57,7 @@ _TOPICS = [
                 r"(?:tell\s+me\s+)?(?:what|which)\s+(?:model|llm)\s+you\s+(?:run|use)(?:\s+on)?|"
                 r"what\s+are\s+you\s+(?:running|thinking)\s+(?:on|with)")),
     ("see", _t(r"(?:what|who)\s+(?:can|are\s+you\s+able\s+to|do)\s+(?:you\s+)?(?:see|look\s+at)(?:\s+(?:right\s+)?now)?|can\s+you\s+see\s+(?:me|my\s+screen|anything|right\s+now)|are\s+you\s+(?:watching|looking\s+at)\s+(?:me|my\s+screen)")),
-    ("hear", _t(r"can\s+you\s+(?:hear|listen\s+to)\s+(?:me|us|anything)(?:\s+(?:right\s+)?now)?|are\s+you\s+listening(?:\s+to\s+(?:me|us))?(?:\s+(?:right\s+)?now)?|is\s+(?:your|the)\s+(?:mic|microphone)\s+(?:on|working|live)")),
+    ("hear", _t(r"(?:can|did|do)\s+you\s+(?:hear|listen\s+to|get)\s+(?:me|us|anything|that|what\s+i\s+(?:said|just\s+said))(?:\s+(?:right\s+)?now)?|are\s+you\s+listening(?:\s+to\s+(?:me|us))?(?:\s+(?:right\s+)?now)?|is\s+(?:your|the)\s+(?:mic|microphone)\s+(?:on|working|live)")),
     ("state", _t(r"(?:what|how)\s+(?:are\s+you|is\s+your\s+setup)\s+(?:set\s+up|configured)|what(?:'?s|\s+is|\s+do\s+you\s+have)\s+(?:switched\s+on|turned\s+on|on)(?:\s+right\s+now)?")),
 ]
 

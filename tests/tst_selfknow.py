@@ -62,6 +62,12 @@ def s9_bare_see():
     a = selfknow.answer("see", f)
     check("both off: said, with how to make it look", "camera is off" in a and "look around" in a, a)
     check("'what do you see in this code' is not it", selfknow.asks("what do you see in this code") is None)
+    import tst_modellast as tm
+    rt = tm.rig()
+    rt.say("I want to build something with a Raspberry Pi")
+    used, said = rt.say("Did you hear me, Ash?")
+    check("4 Dec 13:12: 'Did you hear me?' says what was heard last, no model", not used and said and "Raspberry Pi" in said[-1], str(said))
+    check("'did you hear about the new phone' is not it", selfknow.asks("did you hear about the new phone") is None)
 
 
 if __name__ == "__main__":

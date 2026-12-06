@@ -3675,7 +3675,13 @@ class AmbientRuntime:
         topic = selfknow.asks(str(getattr(ev, "text", "") or ""))
         if topic is None:
             return False
-        self._wonder_say(ev, type("R", (), {"say": selfknow.answer(topic, selfknow.facts(self)), "outcome": "desktop"})())
+        say = selfknow.answer(topic, selfknow.facts(self))
+        if topic == "hear" and say.startswith("Yes") and re.search(r"\bdid\s+you\s+(?:hear|get)\b", str(getattr(ev, "text", "") or ""), re.I):
+            # "Did you hear me, Ash?" (4 Dec 13:12, to the model): what was heard last, so they know whether it got through and how
+            prev = [x for x in list(getattr(self, "_recent_user", []) or [])[:-1] if not selfknow.asks(x)]
+            if prev:
+                say = f"Yes -- the last thing I heard from you was \u201c{prev[-1][:140]}\u201d."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
 
     def _defer_for_memory(self, prompt: str, ev) -> Optional[str]:
