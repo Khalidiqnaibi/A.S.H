@@ -12004,12 +12004,15 @@ class AmbientRuntime:
         elif name in ("screen_on", "screen_off"):
             say = toggle("screenshot", name == "screen_on", "screen capture")
         elif name == "sleep":
+            already = bool(getattr(self.gate, "muted", False))          # done already: said, not done again (175 in ideas-2026-12-06-more.md)
             self.gate.mute(True)
-            say = "Going quiet -- I won't bring anything up. Say \u201cwake up\u201d when you want me back."
+            say = ("I'm already quiet. Say \u201cwake up\u201d when you want me back." if already
+                   else "Going quiet -- I won't bring anything up. Say \u201cwake up\u201d when you want me back.")
         elif name == "wake":
+            already = not bool(getattr(self.gate, "muted", False)) and getattr(self, "_quiet_until", None) is None
             self.gate.mute(False)
             self._quiet_until = None
-            say = "I'm back."
+            say = "I'm already here." if already else "I'm back."
         elif name == "shutdown":
             self._shutdown_asked = now
             self._shutdown_nudged = False

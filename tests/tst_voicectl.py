@@ -275,6 +275,11 @@ def v4_shutdown():
     n = len(rt.ash.calls)
     rt.say("no")
     check("a no is answered, not handed to the model (6 Dec live run: 'I don't know that one.')", asked == [1] and rt.out[-1] == "Okay, I'll stay on." and len(rt.ash.calls) == n, rt.out[-1])
+    said = []
+    for line in ("go to sleep", "go to sleep", "wake up", "wake up"):
+        rt.say(line)
+        said.append(rt.out[-1])
+    check("already done is said, not done again (175): quiet twice, back once", said[1].startswith("I'm already quiet") and said[2] == "I'm back." and said[3] == "I'm already here.", str(said))
     rt.say("shut down")
     rt.t[0] += 25
     n_out = len(rt.out)
