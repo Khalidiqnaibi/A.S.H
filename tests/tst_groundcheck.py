@@ -32,6 +32,14 @@ def g1_person():
     check("a wife nobody mentioned is left out, and an honest line replaces an empty reply", "pilot" not in r.text and r.text == "I don't have anything on record about that.", r.text)
     ev2 = gc.Evidence(said=[], memory_has=lambda ws: "pilot" in ws)
     check("the record can back it too", "pilot" in gc.check("As you mentioned, your wife is a pilot.", ev2).text)
+    # 4 Dec 20:13: what they had said was dropped, because ASH's own half of the sentence was counted against it
+    ev3 = gc.Evidence(said=["Ash, I'm working on this diagram for my relational database."])
+    t = ("You mentioned earlier you're working on a relational database diagram in Drawio, but without seeing the actual connections or structure, "
+         "I can't really tell if it makes sense. Did you show me how things link together?")
+    r = gc.check(t, ev3)
+    check("a sentence whose part about them is backed is kept, whatever ASH adds after it", "relational database diagram" in r.text and not r.dropped, str(r.dropped))
+    r = gc.check(t, gc.Evidence(said=["what time is it"]))
+    check("...and dropped when they never said it", "relational" not in r.text, r.text)
 
 
 def g2_machine():

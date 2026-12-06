@@ -67,9 +67,21 @@ def _split(text: str) -> List[str]:
     return [p for p in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if p.strip()]
 
 
+def _person_clause(sentence: str) -> str:
+    """Only the part of the sentence that says something about the person: from the 'you ...' to the first clause break. 4 Dec 20:13: "You mentioned earlier you're
+    working on a relational database diagram in Drawio, but without seeing the actual connections ... I can't really tell" was dropped although they had said exactly
+    that -- the words of ASH's own half ("seeing", "connections", "structure") were counted against it."""
+    m = _PERSON.search(sentence)
+    start = m.start() if m else 0
+    rest = sentence[start:]
+    cut = re.search(r",\s*(?:but|and\s+(?:i|it)|so|though|although|which|because)\b|;|\s+but\s+|\s+-{1,2}\s+", rest, re.I)
+    return rest[:cut.start()] if cut else rest
+
+
 def _supported_about_person(sentence: str, ev: Evidence) -> bool:
+    sentence = _person_clause(sentence)
     ws = [w.strip("'") for w in _words(re.sub(r"\byou(?:'ve|'re|'d)?\b|\byour\b", " ", sentence, flags=re.I))]
-    ws = [w for w in ws if w not in ("told", "said", "mentioned", "back", "last", "asked")]
+    ws = [w for w in ws if w not in ("told", "said", "mentioned", "back", "last", "asked", "earlier", "before")]
     if not ws:
         return True
     pool = set()

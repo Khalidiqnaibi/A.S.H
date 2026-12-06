@@ -1010,7 +1010,7 @@ class AmbientRuntime:
         # runs the commands that must not wait -- "privacy mode", "turn off the
         # mic", "stop" -- instead of leaving them queued behind the answer.
         self._said_log: Deque[str] = deque(maxlen=80)      # the user's lines of this session (memory only): 'what did I tell you about my ARM chips' reads them (2 Dec 13:35: 'You haven't told me anything' five minutes after the line)
-        self._recent_user: Deque[str] = deque(maxlen=8)    # what the user said lately
+        self._recent_user: Deque[str] = deque(maxlen=40)   # what the user said lately (8 was too few: a line from 16 minutes before was gone, 4 Dec 20:13)
         self._told: Deque[Tuple[float, str]] = deque(maxlen=60)    # what they TOLD ASH this session (statements, not questions): "what did I tell you today?"
         self._observed_at: Dict[str, float] = {}           # observation text -> when last processed
         self._thinking = 0
