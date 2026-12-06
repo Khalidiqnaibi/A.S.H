@@ -51,6 +51,24 @@ def main():
     rt.misslog = ml
     used, said = rt.say("Ash, show me your last three decisions")
     check("in the runtime: by rule, with the count asked for", not used and said and said[-1].startswith("My last 3, newest first"), f"{used} {said}")
+
+    print("\n=== H4. 'How often are you right when you're sure?' (P35, P36) ===")
+    ml = MissLog(None)
+    check("too few: said so, and how it is measured", ml.calibration_say().startswith("Too few to say: I've made 0 forecasts"))
+    ok_f, bad_f = {"route": "reminder", "reaction": "ok"}, {"route": "model", "reaction": "bad"}
+    ml.turns = ([{**turn("reminder", False), "forecast": ok_f}] * 6 + [{**turn("reminder", True), "forecast": ok_f}] * 3
+                + [{**turn("model", False), "forecast": bad_f}] * 3 + [{**turn("model", True), "forecast": bad_f}])
+    c = ml.calibration()
+    check("counted from the forecasts", c == {"n": 13, "route_right": 13, "ok_expected": 9, "ok_but_bad": 3, "bad_expected": 4, "bad_but_fine": 3}, str(c))
+    s = ml.calibration_say()
+    check("overconfident where expected-fine went badly a third of the time; worried too much where expected trouble was fine",
+          "went badly 3 times -- I'm overconfident there." in s and "it was fine 3 times -- I worry too much there." in s, s)
+    rt = tm.rig()
+    rt.misslog = ml
+    used, said = rt.say("how often are you right when you're sure")
+    check("in the runtime: by rule", not used and said and said[-1].startswith("Of 13 guesses I could check"), f"{used} {said}")
+    used, said = rt.say("how sure are you about that")
+    check("'how sure are you about that' is about one answer: not this", not (said and "guesses I could check" in said[-1]), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

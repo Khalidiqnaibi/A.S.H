@@ -10148,6 +10148,21 @@ class AmbientRuntime:
                             r"(?:decisions|choices|calls|routes)(?:\s+you\s+made)?\W*$|^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:were|are)\s+your\s+last\s+(?:few\s+)?(?:decisions|choices)\W*$", re.I)
     _NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
+    _CALIBRATION = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:accurate|good|right|reliable)\s+are\s+your\s+(?:guesses|predictions|forecasts)|how\s+often\s+are\s+you\s+(?:right|wrong)(?:\s+when\s+you(?:'re|\s+are)\s+sure)?|"
+                              r"how\s+(?:well\s+)?calibrated\s+are\s+you|how\s+well\s+do\s+you\s+(?:predict|know)\s+(?:yourself|how\s+(?:well\s+)?you(?:'ll|\s+will)\s+do)|are\s+you\s+(?:over|under)confident)\W*$", re.I)
+
+    def _calibration_request(self, ev, now: float) -> bool:
+        """"How often are you right when you're sure?": the forecasts made before each answer, scored against what happened (misslog.calibration) -- ASH's measured
+        confidence, never the model's (P35, P36). "How sure are you about that" is about one answer, and is left to the rules for it."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        ml = getattr(self, "misslog", None)
+        if ml is None or not self._CALIBRATION.match(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": ml.calibration_say(), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
+
     def _decisions_request(self, ev, now: float) -> bool:
         """"Show your last 5 decisions": from the forecast-and-miss ledger (misslog.py) -- what each line was read as, what took it, how long, how it landed (232)."""
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -10387,6 +10402,8 @@ class AmbientRuntime:
         if self._humor_request(ev, now):
             return True
         if self._trigger_request(ev, now):
+            return True
+        if self._calibration_request(ev, now):
             return True
         if self._decisions_request(ev, now):
             return True

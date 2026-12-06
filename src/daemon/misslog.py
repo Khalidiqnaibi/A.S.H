@@ -155,6 +155,31 @@ class MissLog:
         verdict = "good" if rate >= 0.9 else "mostly fine" if rate >= 0.75 else "shaky" if rate >= 0.5 else "bad"
         return f"{verdict.capitalize()}: of the last {n} {what}, {ok} went right and {bad} went badly (you corrected me, repeated yourself, got angry or undid it)."
 
+    # ---- calibration: how often the guesses made before acting were right
+    def calibration(self) -> Dict[str, Any]:
+        """Over the turns that had a forecast: how often the route guessed was the route taken, and -- split by what was expected -- how often an answer expected to
+        land well went badly, and one expected to go badly was fine (P35, P36 in ideas-2026-12-06-more.md). The numbers a threshold for asking would be set from."""
+        ts = [t for t in self.turns if t.get("forecast")]
+        ok_exp = [t for t in ts if t["forecast"].get("reaction") == "ok"]
+        bad_exp = [t for t in ts if t["forecast"].get("reaction") == "bad"]
+        return {"n": len(ts), "route_right": sum(1 for t in ts if t["forecast"].get("route") == t.get("route")),
+                "ok_expected": len(ok_exp), "ok_but_bad": sum(1 for t in ok_exp if t.get("bad")),
+                "bad_expected": len(bad_exp), "bad_but_fine": sum(1 for t in bad_exp if not t.get("bad"))}
+
+    def calibration_say(self) -> str:
+        c = self.calibration()
+        if c["n"] < 5:
+            return (f"Too few to say: I've made {c['n']} forecast{'s' if c['n'] != 1 else ''} I could check. Before each answer I guess what will take the line and how you'll take it, "
+                    "then score the guess against your next line.")
+        s = f"Of {c['n']} guesses I could check, I named the right route {c['route_right']} times."
+        if c["ok_expected"]:
+            s += f" When I expected an answer to land well ({c['ok_expected']} times) it went badly {c['ok_but_bad']} time{'s' if c['ok_but_bad'] != 1 else ''}"
+            s += " -- I'm overconfident there." if c["ok_but_bad"] / c["ok_expected"] >= 0.25 else "."
+        if c["bad_expected"]:
+            s += f" When I expected trouble ({c['bad_expected']} times) it was fine {c['bad_but_fine']} time{'s' if c['bad_but_fine'] != 1 else ''}"
+            s += " -- I worry too much there." if c["bad_but_fine"] / c["bad_expected"] >= 0.5 else "."
+        return s
+
     # ---- the last decisions, in words
     _REACT = {"corrected": "you corrected me", "repeated": "you said it again", "angry": "you were annoyed", "undone": "you undid it", "thanked": "you thanked me", "continued": "you carried on"}
 
