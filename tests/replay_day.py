@@ -42,7 +42,9 @@ def lines_of(path, t_from=None, t_to=None):
         t = datetime.datetime.fromtimestamp(r["ts"]).strftime("%H:%M")
         if (t_from and t < t_from) or (t_to and t > t_to):
             continue
-        out.append((t, r["text"].strip()))
+        # replayed as it came: a spoken line as spoken, with how sure the recogniser was, so the microphone's own handling (a cut-off line, an unsure one) runs too
+        m = {k: v for k, v in (r.get("meta") or {}).items() if k in ("asr_conf",)}
+        out.append((t, r["text"].strip(), r.get("source") or "console", m))
     return out
 
 
@@ -54,7 +56,7 @@ def main(argv):
         if len(argv) < 2:
             print(__doc__)
             return 2
-        lines = [("case", c["line"]) for c in json.load(open(argv[1], encoding="utf-8")).get("cases", []) if c.get("line")]
+        lines = [("case", c["line"], "console", {}) for c in json.load(open(argv[1], encoding="utf-8")).get("cases", []) if c.get("line")]
         path, t_from, t_to = argv[1], None, None
     else:
         path = argv[0]
@@ -68,11 +70,11 @@ def main(argv):
     orig = rt._learn_fetch
     rt._learn_fetch = lambda: (lookups.append(1) or orig())
     rows = []
-    for t, text in lines:
+    for t, text, src, meta in lines:
         took.clear()
         n0 = len(lookups)
         try:
-            used, out = rt.say(text, source="console")
+            used, out = rt.say(text, source=src, meta=meta)
         except Exception as e:                                   # a line that crashes the runtime is the worst finding
             rows.append({"t": t, "text": text, "model": False, "took": ["CRASH"], "reply": f"{type(e).__name__}: {e}"[:160], "crash": True, "lookup": False})
             continue

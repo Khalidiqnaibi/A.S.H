@@ -109,11 +109,11 @@ def rig():
     rt.clock = lambda: clock[0]
     rt.face = FaceBridge(Player())
 
-    def say(text, source="console"):
+    def say(text, source="console", meta=None):
         clock[0] += 5
         n = len(calls)
         before = len(out)
-        rt.submit(SensorEvent(source=source, modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6))
+        rt.submit(SensorEvent(source=source, modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6, meta=dict(meta or {})))
         rt._tick()
         return len(calls) > n, out[before:]
     rt.say, rt.calls = say, calls
