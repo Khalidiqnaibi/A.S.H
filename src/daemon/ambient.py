@@ -3058,26 +3058,6 @@ class AmbientRuntime:
         self._last_why = {"kind": "memory"}
         return True
 
-    def _old_name_request(self, ev, now: float) -> bool:
-        """"Who is Immortal?" when Immortal is the old name on most of the memory: the merge is offered (selfcare.merge_offer), before the notes or a
-        lookup answer it with whatever loosely matches."""
-        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
-            return False
-        text = str(getattr(ev, "text", "") or "").strip()
-        if not text or len(text) > 60:
-            return False
-        try:
-            from . import selfcare as sc
-            eps = list(getattr(getattr(getattr(self.ash, "episodic_memory", None), "store", None), "episodes", {}).values())
-            offer = sc.merge_offer(text, eps, str(getattr(self.ash, "user", "") or ""), getattr(self.ash, "user_aliases", None) or ())
-        except Exception:
-            return False
-        if not offer:
-            return False
-        self._wonder_say(ev, type("R", (), {"say": offer, "outcome": "desktop"})())
-        self._last_why = {"kind": "memory"}
-        return True
-
     def _selfcare_request(self, ev, now: float) -> bool:
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
@@ -10448,8 +10428,6 @@ class AmbientRuntime:
         if not loose and self._remember_request(ev, now):
             return True
         if not loose and self._learn_alias(ev, now):
-            return True
-        if not loose and self._old_name_request(ev, now):
             return True
         if not loose and self._old_name_request(ev, now):
             return True
