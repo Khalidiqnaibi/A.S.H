@@ -6036,7 +6036,7 @@ class AmbientRuntime:
             m = _dk._OPEN.match(t) or _dk._SWITCH.match(t) or _dk._CLOSE.match(t)
             name = _dk._norm(m.group("t")) if m else ""
             if (name and len(name.split()) <= 3 and name not in ("it", "that", "this", "them")
-                    and not re.search(r"\b(?:tabs?|windows?|files?|folders?|pages?|links?|doors?|eyes?|mouth|account|box)\b", name)):
+                    and not re.search(r"\b(?:tabs?|windows?|files?|folders?|pages?|links?|doors?|eyes?|mouth|account|box|things?|stuff|something|anything)\b", name)):
                 self._wonder_say(ev, type("R", (), {"say": "I can't open, close or switch apps here -- app control isn't set up on this machine.", "outcome": "desktop"})())
                 return True
             return False
@@ -9906,8 +9906,8 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": "I'm back"}
         return True
 
-    _HUMOR_DOWN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?serious|no\s+(?:more\s+)?jokes|stop\s+(?:joking|being\s+(?:funny|silly|playful))|tone\s+it\s+down|less\s+jokes|fewer\s+jokes|be\s+less\s+(?:funny|playful|silly))(?:\s+please)?\W*$", re.I)
-    _HUMOR_UP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?(?:funny|funnier|playful|silly)|joke\s+more|lighten\s+up|more\s+jokes|you\s+can\s+joke(?:\s+again)?|be\s+less\s+serious)(?:\s+please)?\W*$", re.I)
+    _HUMOR_DOWN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?serious|stop\s+(?:joking|being\s+(?:funny|silly|playful))|tone\s+it\s+down|be\s+less\s+(?:funny|playful|silly))(?:\s+please)?\W*$", re.I)
+    _HUMOR_UP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?(?:funny|funnier|playful|silly)|joke\s+more|lighten\s+up|be\s+less\s+serious)(?:\s+please)?\W*$", re.I)
     _HUMOR_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)\s+your\s+(?:humou?r|joke)\s+(?:level|setting)|how\s+funny\s+are\s+you(?:\s+set)?(?:\s+right\s+now)?)\W*$", re.I)
 
     def _humor_request(self, ev, now: float) -> bool:
@@ -9921,7 +9921,7 @@ class AmbientRuntime:
             self._remarker = _pers.Persona()
         p = self._remarker
         if self._HUMOR_DOWN.match(text):
-            lvl = p.set_humor(0 if re.search(r"\bno\s+(?:more\s+)?jokes|stop\s+joking|serious\b", text, re.I) else p.humor - 1)
+            lvl = p.set_humor(0 if re.search(r"stop\s+joking|serious", text, re.I) else p.humor - 1)        # "no more jokes" / "more jokes" are the joke dial's (dial.py)
         elif self._HUMOR_UP.match(text):
             lvl = p.set_humor(p.humor + 1 if p.humor < 3 else 3)
         elif self._HUMOR_Q.match(text):
