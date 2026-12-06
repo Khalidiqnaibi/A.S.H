@@ -72,6 +72,16 @@ CASES = [
     ("privacy", "pause listening", None, False), ("privacy", "resume listening", None, False), ("privacy", "what do you know about me", None, False), ("privacy", "forget everything you know about me", None, False),
     # ambiguous or odd
     ("odd", "what?", None, True), ("odd", "hmm", None, True), ("odd", "asdf qwer zxcv", None, True), ("odd", "the quick brown fox", None, True), ("odd", "games like what", None, True),
+    # built on 6 Dec: each is a rule now, never the model
+    ("today", "whats the dat", r"\d", False), ("today", "what?", r"(?i)i said", False), ("today", "go ahead", None, False), ("today", "how to", r"(?i)how to do what", False),
+    ("today", "mute the microphone, then shut down", r"(?i)shut", False), ("today", "no", None, False), ("today", "resume listening", None, False),
+    ("today", "when i open spotify remind me to stretch", r"(?i)spotify", False), ("today", "if battery drops below 20 tell me", r"20", False),
+    ("today", "forget the last 5 minutes", r"(?i)forget|minutes", False), ("today", "no", None, False),
+    ("today", "i'm working on a plant tracker for my portfolio", None, False), ("today", "what's the last idea i talked to you about", None, False),
+    ("today", "less jokes please", None, False), ("today", "how did you do today", None, False), ("today", "why do you keep correcting yourself", None, False),
+    ("today", "how does your hearing work", None, False), ("today", "how do your eyes work", None, False), ("today", "what parts of you are unused", None, False),
+    ("today", "switch to ash", None, False), ("today", "i'm back", None, False), ("today", "what games can we play", None, False), ("today", "what do you think i like", None, False),
+    ("today", "press up arrow", None, False), ("today", "open task manager", None, False), ("today", "open cloud", r"(?i)claude", False), ("today", "stop", None, False),
 ]
 
 
