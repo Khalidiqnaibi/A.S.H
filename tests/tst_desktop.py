@@ -101,6 +101,13 @@ def d1_open():
     check("a failure is said", d.hear("open outlook") == "I couldn't open outlook.")
     check("off: an app line is said to be off", "switched off" in (drig(enabled=False).hear("open outlook") or ""))
     check("off: other lines are left alone", drig(enabled=False).hear("what is the capital of France") is None)
+    # 4-5 Dec: "Open Task Manager." went to the model; "Close the cloud." / "Open Cloud" were Claude, heard as "cloud"
+    d = drig()
+    check("Task Manager is an app", (d.hear("Open Task Manager.") or "").endswith("Task Manager.") and "taskmgr" in d.ex_.opened, str(d.ex_.opened))
+    d = drig()
+    d.extra = lambda n: ("Claude", "claude://", "claude.exe") if n.lower() == "claude" else None
+    check("'cloud' is Claude, said with its real name", "Claude" in (d.hear("Open Cloud") or ""), d.hear("Open Cloud"))
+    check("'the cloud storage' is not", d.hear("open the cloud storage") is None)
 
 
 def d2_switch():

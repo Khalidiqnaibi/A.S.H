@@ -57,7 +57,16 @@ APPS: Dict[str, Tuple[str, str]] = {
     "terminal": ("wt", "windowsterminal.exe"), "paint": ("mspaint", "mspaint.exe"),
     "whatsapp": ("whatsapp:", "whatsapp.exe"), "telegram": ("tg:", "telegram.exe"),
     "obsidian": ("obsidian:", "obsidian.exe"), "pycharm": ("pycharm64", "pycharm64.exe"),
+    # Windows' own tools (4 Dec: "Open Task Manager." went to the language model)
+    "task manager": ("taskmgr", "taskmgr.exe"), "settings": ("ms-settings:", "systemsettings.exe"), "control panel": ("control", "control.exe"),
+    "snipping tool": ("ms-screenclip:", "snippingtool.exe|screenclippinghost.exe"), "camera": ("microsoft.windows.camera:", "windowscamera.exe"),
+    "clock": ("ms-clock:", "time.exe"), "calendar": ("outlookcal:", "olk.exe|hxcalendarappimm.exe"),
 }
+
+# What the recogniser hears for an app's name, said the way it is heard: 4-5 Dec "Close the cloud.", "Switch to cloud.", "Open Cloud, then shut down" were all Claude.
+# Only used when the heard name is not itself an app ASH knows.
+SOUNDS_LIKE: Dict[str, str] = {"cloud": "claude", "clod": "claude", "clawed": "claude", "claud": "claude", "the cloud": "claude",
+                               "obra": "opera", "indiscone": "discord", "this cord": "discord", "spot if i": "spotify", "chrome book": "chrome"}
 
 _OPEN = re.compile(r"^\s*(?:please\s+|can you\s+|could you\s+)?(?:open|launch|start|fire up|bring up)\s+"
                    r"(?:up\s+)?(?:the\s+|my\s+)?(?P<t>[\w .+\-]{2,40}?)(?:\s+(?:app|application|program))?"
@@ -381,6 +390,16 @@ class Desktop:
     def _app(self, name: str) -> Optional[Tuple[str, str, str]]:
         n = _norm(name)
         heard = n
+        if n not in self.apps and n in SOUNDS_LIKE:
+            n = SOUNDS_LIKE[n]                         # heard "cloud", meant Claude
+            if n not in self.apps and self.extra is not None:
+                try:
+                    got = self.extra(n)
+                except Exception:
+                    got = None
+                if got is not None:
+                    self.used[_norm(got[0])] = self.used.get(_norm(got[0]), 0) + 1
+                    return got
         if n not in self.apps:
             n = self._fuzzy_app(n) or n
         if n in self.apps:
