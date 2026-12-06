@@ -69,6 +69,16 @@ def main():
     for t in ("open a new tab", "open the pod bay doors", "close it"):
         used, said = rt.say(t)
         check(f"{t!r} is not an app line", not (said and "app control" in said[-1]), str(said))
+
+    print("\n=== O4. No keyboard control on this machine at all (6 Dec live run: 'new tab' to the model, 'scroll down' asked back) ===")
+    rt = tm.rig()
+    rt.control = None
+    for t in ("new tab", "press enter", "scroll down", "Ash, close the tab."):
+        used, said = rt.say(t)
+        check(f"{t!r}: can't here, no model, no question back", not used and said and "control isn't set up" in said[-1], f"{used} {said}")
+    for t in ("what's connected to my computer", "tell me a joke"):
+        used, said = rt.say(t)
+        check(f"{t!r} is not a keyboard line", not (said and "control isn't set up" in said[-1]), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

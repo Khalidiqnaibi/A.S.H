@@ -6535,8 +6535,25 @@ class AmbientRuntime:
         """"Press space", "full screen", "scroll down", "click subscribe", "copy", "new tab", "what's connected" (control.py): the keyboard and mouse
         for whatever is in front. Only a line meant for ASH, never a guest's, never into a blocklisted window; the sharp ones ask first."""
         c = getattr(self, "control", None)
-        if c is None or not self._user_source(ev) or self._is_guest(ev):
+        if not self._user_source(ev) or self._is_guest(ev):
             return False
+        if c is None:
+            # Not set up at all (it comes with the media keys): a line that IS a control command is still said to be off. 6 Dec live run: "new tab" went to
+            # the model ("Open a new tab."), "press enter" was "I don't know that one" and "scroll down" was asked back as "scroll down or scroll up?".
+            if dictating or not self._meant_for_ash(ev):
+                return False
+            try:
+                from . import control as _ctl
+                from src.senses.mic import MicrophoneSensor
+                text = MicrophoneSensor.strip_address(str(getattr(ev, "text", "") or "")) or str(getattr(ev, "text", "") or "")
+                act = _ctl.parse(text.strip(), self._front_title())
+            except Exception:
+                act = None
+            if act is None or act.kind == "devices":
+                return False
+            self._wonder_say(ev, type("R", (), {"say": "Keyboard and mouse control isn't set up on this machine, so I haven't done that.", "outcome": "desktop"})())
+            self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+            return True
         if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False
