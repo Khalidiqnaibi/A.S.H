@@ -672,5 +672,18 @@ cs.runtime = rt2
 out = cs.dispatch("activity")
 check("...and says so when it is off", out.get("ok") is False and "not enabled" in out.get("error", ""))
 
+print("\n=== 4 Dec: a file is not asked about as if it were a word; a name the program gave is not asked about ===")
+import re as _re  # noqa: E402
+from src.daemon import activity as _act  # noqa: E402
+_t = NS(name="NoSQL schema.drawio", links=[{"type": "conversation", "to": "diagram"}])
+_q = _act.ActivityMemory._question(_t)
+check("a file is asked whether it is the thing talked about", "Is it the same thing" not in _q and "the diagram you've been telling me about" in _q, _q)
+_t2 = NS(name="Custom TPU Prototyping", links=[{"type": "conversation", "to": "tpu"}])
+check("a title that is not a file is asked as before", "Is it the same thing" in _act.ActivityMemory._question(_t2))
+for _n in ("Untitled Diagram.drawio", "Document1", "New Tab", "untitled document"):
+    check(f"{_n!r} is a name the program gave", bool(_act._DEFAULT_NAME.match(_n)))
+for _n in ("NoSQL schema.drawio", "Custom TPU Prototyping", "Newton's laws notes"):
+    check(f"{_n!r} is a real name", not _act._DEFAULT_NAME.match(_n))
+
 print("\n" + ("ALL CHECKS PASSED" if OK else "SOME CHECKS FAILED"))
 sys.exit(0 if OK else 1)

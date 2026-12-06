@@ -82,6 +82,9 @@ new tab home page settings preferences loading welcome start menu desktop folder
 editor visual studio code notepad explorer terminal command prompt python console
 """.split())
 
+_FILE_NAME = re.compile(r"\.[A-Za-z0-9]{2,6}$")
+_DEFAULT_NAME = re.compile(r"^(?:untitled|new\s+(?:tab|document|file|project|diagram)|document\s*\d*|book\s*\d+|presentation\s*\d+|drawing\s*\d+)\b", re.I)
+
 # Everyday words that are in titles and in talk alike, so sharing one says nothing: 26 Nov "You keep going back to Custom TPU Prototyping, and
 # you've talked about custom." Only the link to conversation uses this; a topic's own name is untouched.
 _COMMON = frozenset("""
@@ -648,6 +651,10 @@ class ActivityMemory:
             return (f"You've spent a while on {name}. Is that to do with "
                     f"{by['entity']['to']}? What is it?")
         if "conversation" in by:
+            if _FILE_NAME.search(t.name):
+                # 4 Dec 20:05: "You keep going back to Untitled Diagram.drawio, and you've talked about diagram. Is it the same thing?" -- a file and a word are
+                # not the same kind of thing. Asked as what it is: whether that file is the thing they talked about.
+                return f"Is {name} the {by['conversation']['to']} you've been telling me about?"
             return (f"You keep going back to {name}, and you've talked about "
                     f"{by['conversation']['to']}. Is it the same thing? What is it?")
         if "with" in by:
@@ -658,6 +665,8 @@ class ActivityMemory:
     def _maybe_ask(self, t: Topic, now: float):
         if not (self.cfg.ask and self.wonder is not None) or t.asked or not t.links:
             return
+        if _DEFAULT_NAME.match(str(t.name or "").strip()):
+            return                                  # "Untitled Diagram", "Document1", "New Tab": a name the program gave, which says nothing to ask about
         kinds = {l["type"] for l in t.links}
         # Recurrence alone is a reason to ask about a project, not about a page.
         if not (kinds & {"named", "entity", "conversation", "with"}
