@@ -65,9 +65,10 @@ def p2_phrases():
     for t, want in (("keep it short", True), ("keep your answers short from now on", True), ("be brief", True),
                     ("shorter answers please", True), ("talk less", True), ("please keep it brief", True),
                     ("you can talk more", False), ("full answers", False), ("back to normal answers", False),
-                    ("no need to keep it short", False), ("talk more", False), ("give me longer answers", False)):
+                    ("no need to keep it short", False), ("talk more", False), ("give me longer answers", False),
+                    ("keep it simple", True), ("explain like I'm tired", True), ("explain like im five", True), ("make it simpler", True)):    # 6 Dec probe: to the model
         check(f"brief {t!r} -> {want}", wants_brief(t) is want)
-    for t in ("keep it short and simple, what is DNS", "be brief in the email to Sara", "the short version", "",
+    for t in ("keep it short and simple, what is DNS", "be brief in the email to Sara", "the short version", "I am tired", "explain it to me", "",
               None):
         check(f"not a preference: {str(t)[:30]!r}", wants_brief(t) is None)
     s = shorten(LONG)

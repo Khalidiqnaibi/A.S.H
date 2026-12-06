@@ -54,7 +54,8 @@ _SHORT = re.compile(_LEAD + r"(?:(?:give\s+me\s+|what'?s\s+|just\s+)?(?:the\s+)?
                     r"(?:can\s+you\s+)?say\s+(?:that|it)\s+(?:shorter|briefly|in\s+short))" + _END, re.I)
 
 _BRIEF_ON = re.compile(_LEAD + r"(?:(?:please\s+)?(?:keep|make)\s+(?:it|them|your\s+answers|things|answers)\s+"
-                       r"(?:short|brief)(?:er)?|be\s+brief(?:er)?|(?:give\s+me\s+)?short(?:er)?\s+answers|"
+                       r"(?:short|brief|simple)(?:r|er)?|be\s+brief(?:er)?|(?:give\s+me\s+)?(?:short(?:er)?|simple(?:r)?)\s+answers|keep\s+it\s+simple|"
+                       r"explain\s+(?:it\s+|things\s+)?(?:like|as\s+if)\s+i'?m\s+(?:tired|five|5|a\s+kid|exhausted|sleepy)|i'?m\s+(?:too\s+)?tired\s+for\s+long\s+answers|"
                        r"(?:talk|say)\s+less|less\s+talking)"
                        r"(?:\s+(?:from\s+now\s+on|please|for\s+now))*" + _END, re.I)
 _BRIEF_OFF = re.compile(_LEAD + r"(?:you\s+can\s+(?:talk|say)\s+more|(?:give\s+me\s+)?(?:longer|full|normal)\s+answers|"
