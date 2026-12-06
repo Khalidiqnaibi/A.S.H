@@ -680,11 +680,14 @@ class ActivityMemory:
         if self.kb is not None and self.kb.term_known(t.name):
             t.asked = True                # already told: nothing to wonder
             return
+        data = {"term": t.name, "how": "activity", "links": [l["type"] for l in t.links]}
+        conv = next((l for l in t.links if l["type"] == "conversation"), None)
+        if conv is not None and _FILE_NAME.search(t.name):
+            data["guess"] = f"the {conv['to']} you've been working on"     # the file question is a yes/no: a yes keeps this, not the word "yes"
         try:
             w = self.wonder.raise_wonder(
                 "activity", t.name, self._question(t), key=f"activity:{norm(t.name)}",
-                data={"term": t.name, "how": "activity",
-                      "links": [l["type"] for l in t.links]}, now=now)
+                data=data, now=now)
         except Exception:
             logger.exception("Could not raise a wonder about an activity topic")
             return
