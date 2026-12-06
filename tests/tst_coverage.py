@@ -45,6 +45,7 @@ BASELINE = {
     "_im_back_request",
     "_selfreport_request",
     "_trigger_request",
+    "_forget_span_request",
     "_should_have_been_request",
     "_know_about_request",
     "_about_my_code_request",

@@ -9764,6 +9764,37 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": "I'm back"}
         return True
 
+    def _forget_span_request(self, ev, now: float) -> bool:
+        """"Forget the last 10 minutes": what would go is counted and said, and asked about; a yes removes it from every store (forgetspan.py). Not undoable, so asked."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import forgetspan, yesno
+        text = str(getattr(ev, "text", "") or "")
+        pend = getattr(self, "_span_pending", None)
+        if pend is not None and now - pend[1] <= 60.0 and self._meant_for_ash(ev) and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._span_pending = None
+            if yesno.is_no(text):
+                say = "Okay, I've kept everything."
+            else:
+                gone = forgetspan.wipe(self, pend[0])
+                say = ("Done. I've forgotten " + forgetspan.say_counts(gone) + ".") if gone else "There was nothing from then to forget."
+            self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+            return True
+        if not self._meant_for_ash(ev):
+            return False
+        secs = forgetspan.parse(text)
+        if secs is None:
+            return False
+        since = self.clock() - secs
+        c = forgetspan.count(self, since)
+        if not c:
+            say = "I have nothing from then to forget."
+        else:
+            self._span_pending = (since, now)
+            say = f"From then I have {forgetspan.say_counts(c)}. Forget all of it? It can't be undone. Say yes or no."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "followup"})())
+        return True
+
     def _triggers(self):
         t = getattr(self, "_trig", None)
         if t is None:
@@ -9992,6 +10023,8 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        if self._forget_span_request(ev, now):     # "forget the last 10 minutes" is a span of time, not a subject called that (6 Dec)
+            return True
         if self._im_back_request(ev, now):
             return True
         if self._trigger_request(ev, now):
