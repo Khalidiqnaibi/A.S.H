@@ -153,7 +153,7 @@ def v2_doing():
           and "boot" not in rt.out[-1] and "idle" not in rt.out[-1], rt.out[-1])
     rt.say("What's your CBU status as?")
     s = rt.out[-1]
-    check("the real status", s.startswith("CPU at ") and "memory at" in s and "using microphone, camera" in s, s)
+    check("the real status", s.startswith("CPU at ") and "memory at" in s and "watching the microphone and the camera" in s and "_" not in s, s)
     check("and still no model", rt.ash_.calls == [])
     rt.face = None
     rt.say("smile")
@@ -165,6 +165,8 @@ def v2_doing():
     check("status counted", rt.stats["voice_commands"] >= 10)
     check("status line when paused and quiet", voicectl.status_line(None, [], True, True)
           == "Privacy mode is on; I'm in quiet mode.")
+    s4 = voicectl.status_line(None, ["active_window", "now_playing", "idle", "system"], False, False)
+    check("4 Dec: the senses in words, not the code's names", "active_window" not in s4 and "now_playing" not in s4 and "the window you're in" in s4, s4)
 
 
 def v2b_timed():

@@ -277,6 +277,20 @@ HONEST = ("I can't do that from a chat answer. Say it as a command -- \u201cpriv
           "\u201cshut down\u201d -- and I'll do it.")
 
 
+# What each sense is called when ASH says it out loud: 4 Dec 19:01 the status line read "using active_window, now_playing, idle, system" -- the code's names, not words.
+SENSE_WORDS = {"active_window": "the window you're in", "now_playing": "what's playing", "idle": "whether you're at the computer", "system": "the machine's load",
+               "microphone": "the microphone", "camera": "the camera", "screenshot": "the screen", "clipboard": "the clipboard", "bluetooth": "Bluetooth",
+               "notifications": "notifications", "browser": "the browser tabs", "calendar": "the calendar"}
+
+
+def sense_words(sensors: List[str]) -> str:
+    """The senses in plain words, joined for speech ("the window you're in, what's playing and the microphone")."""
+    names = [SENSE_WORDS.get(n, n.replace("_", " ")) for n in sensors]
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def status_line(stats: Optional[Dict], sensors: List[str], muted: bool, paused: bool) -> str:
     """The real numbers, said plainly."""
     parts = []
@@ -290,7 +304,7 @@ def status_line(stats: Optional[Dict], sensors: List[str], muted: bool, paused: 
     if paused:
         parts.append("privacy mode is on")
     else:
-        parts.append("using " + (", ".join(sensors) if sensors else "no sensors"))
+        parts.append(("watching " + sense_words(sensors)) if sensors else "no senses are on")
     if muted:
         parts.append("I'm in quiet mode")
     s = "; ".join(parts) + "."
