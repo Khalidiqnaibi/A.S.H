@@ -43,7 +43,7 @@ _RUN = re.compile(_LEAD + r"(?:(?:can|could|will|would)\s+(?:my|this|the)\s+(?:[
                   r"|will\s+(?P<what3>.{2,60}?)\s+(?:even\s+)?run\s+on\s+(?:my|this|the)\s+(?:[\w,' -]{0,40}?\s+)?" + _DEV + r")\s*[?.!]*\s*$", re.I)
 
 
-_BATTERY = re.compile(_LEAD + r"(?:how(?:'s|\s+is)\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery(?:\s+(?:doing|holding\s+up|looking))?|(?:what(?:'s|s|\s+is)\s+)?(?:my|the)\s+battery(?:\s+(?:level|percentage|status|life))?|"
+_BATTERY = re.compile(_LEAD + r"(?:how(?:'s|\s+is)\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery(?:\s+(?:doing|holding\s+up|looking))?|(?:what(?:'s|s|\s+is)\s+)?(?:my|the)\s+battery(?:\s+(?:level|percentage|status|life|at))?|what\s+percent(?:age)?\s+is\s+(?:my|the)\s+battery(?:\s+at)?|is\s+(?:my|the)\s+(?:laptop|pc|computer)\s+(?:charging|plugged\s+in)|"
                       r"how\s+much\s+(?:battery|charge)\s+(?:do\s+i\s+have|is\s+left|have\s+i\s+got|left)|is\s+(?:my|the)\s+(?:laptop'?s?\s+|pc'?s?\s+)?battery\s+(?:charging|low|full|dying)|battery\s+(?:level|percentage|status))\s*[?.!]*\s*$", re.I)
 
 

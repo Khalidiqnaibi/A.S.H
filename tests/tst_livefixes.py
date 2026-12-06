@@ -48,7 +48,7 @@ def l3():
     for t in ["hello", "hi", "hey ash", "hello there"]:
         check(f"{t!r} is a greeting answered by rule", rituals.kind_of(t) == "hello", str(rituals.kind_of(t)))
     check("a longer sentence starting with hello is not", rituals.kind_of("hello world how are you doing today") is None)
-    for t in ["how is my battery", "whats my battery level", "is my battery charging", "how much battery do i have"]:
+    for t in ["how is my battery", "whats my battery level", "is my battery charging", "how much battery do i have", "what is my battery at", "is my laptop charging", "what percent is my battery"]:
         check(f"{t!r} is the battery", machine.parse(t) == ("battery", ""), str(machine.parse(t)))
     check("a battery line says level and charging, or that there is none", "battery" in machine.Machine().battery().lower())
     given = "Yes -- remind me in ten minutes to call mom, set a timer for five minutes, wake me at seven. CPU at 6 percent memory at 72 percent."
