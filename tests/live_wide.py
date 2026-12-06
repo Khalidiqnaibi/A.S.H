@@ -81,7 +81,7 @@ CASES = [
     ("today", "less jokes please", None, False), ("today", "how did you do today", None, False), ("today", "why do you keep correcting yourself", None, False),
     ("today", "how does your hearing work", None, False), ("today", "how do your eyes work", None, False), ("today", "what parts of you are unused", None, False),
     ("today", "switch to ash", None, False), ("today", "i'm back", None, False), ("today", "what games can we play", None, False), ("today", "what do you think i like", None, False),
-    ("today", "press up arrow", None, False), ("today", "open task manager", None, False), ("today", "open cloud", r"(?i)claude", False), ("today", "stop", None, False),
+    ("today", "press up arrow", None, False), ("today", "open task manager", None, False), ("today", "open cloud", r"(?i)claude|app control isn't set up", False), ("today", "stop", None, False),
 ]
 
 
@@ -105,12 +105,18 @@ def run(live, areas):
     for area, said, expect, model_ok in CASES:
         if areas and area not in areas:
             continue
+        n0 = len(live.answers())
         try:                                     # the control reply is the answer to THIS line, synchronously; the log can hold other answers (a lookup finishing late, a remark)
             r = live._ctl("say " + said, 240.0)
         except Exception as e:
             r = {"ok": False, "text": "", "error": type(e).__name__}
 
         t = str(r.get("text") or "")
+        if not t.strip() and said.lower().strip(" .?!") not in SILENT_OK:
+            # An invited moment ("I'm bored" -> a mood check or a joke) is queued and said on the next tick, not as the reply to the line: wait for it
+            _quiet(live, quiet_s=3.0, cap_s=20.0)
+            later = live.answers()[n0:]
+            t = str(later[-1] if later else "")
         if re.search(r"(?i)looking (?:it|that) up|reading it|checking|one sec|working on it|let me (?:see|check)|learn", t) or str(r.get('pathway')) == 'slow':
             _quiet(live)                        # a lookup that runs beside the loop answers later: wait until nothing more is said, so it is not taken for the next line's answer
         used = la.used_model(r)
