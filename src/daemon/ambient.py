@@ -1159,9 +1159,9 @@ class AmbientRuntime:
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() != "slow" and getattr(self, "_ctx", None) is not None:
                 try:                                                 # BMO: ASH's own mood shows in how a plain rule reply is said, never in what it says (personality.py)
                     from . import personality as _pers
-                    if getattr(self, "_persona", None) is None:
-                        self._persona = _pers.Persona()
-                    clean = self._persona.flavor(clean, self._ctx.ash, self._ctx.user, self._ctx.room, str(meta.get("source", "answer")))
+                    if getattr(self, "_remarker", None) is None:          # the mood remarks; not _persona, which is the "be a pirate" voice (they collided)
+                        self._remarker = _pers.Persona()
+                    clean = self._remarker.flavor(clean, self._ctx.ash, self._ctx.user, self._ctx.room, str(meta.get("source", "answer")))
                 except Exception:
                     logger.debug("personality failed", exc_info=True)
             if clean != text:
