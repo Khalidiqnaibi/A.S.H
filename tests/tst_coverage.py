@@ -40,6 +40,7 @@ BASELINE = {
     "_bare_stop_request",
     "_clock_request",
     "_go_ahead_request",
+    "_say_again_request",
     "_show_self_request",
     "_corrections_request",
     "_im_back_request",

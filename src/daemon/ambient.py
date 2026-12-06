@@ -10052,6 +10052,24 @@ class AmbientRuntime:
         self._last_why = {"kind": "self", "about": "corrections"}
         return True
 
+    _SAY_AGAIN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what|wha|huh|sorry|pardon|come\s+again|say\s+(?:that|it)\s+again|what\s+did\s+you\s+(?:just\s+)?say|i\s+didn'?t\s+(?:catch|hear)\s+(?:that|you))\s*[?!.]*\s*$", re.I)
+
+    def _say_again_request(self, ev, now: float) -> bool:
+        """"What?" / "huh?" / "come again?" within a minute of ASH speaking: its last line, said again, by rule. 3 Dec 11:20, 11:22, 12:07: "what?" went to the model,
+        which answered something new instead of repeating what it had said. Long after ASH spoke, it is left to the other rules."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "")
+        if not self._SAY_AGAIN.match(text):
+            return False
+        last = str(getattr(self, "_last_out", "") or "").strip()
+        if not last or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) > 60.0:
+            return False
+        if re.match(r"^(?:Sorry\?|I only caught part)", last):
+            return False                                     # a question back: not a line to repeat
+        self._wonder_say(ev, type("R", (), {"say": last if last.startswith("I said: ") else "I said: " + last, "outcome": "desktop"})())
+        return True
+
     _SHOW_SELF = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:(?:switch|go|change|take\s+me)\s+(?:back\s+)?to\s+(?:ash|a\.?s\.?h\.?|yourself|you|your\s+(?:window|console|screen|face))"
                             r"|(?:show|bring\s+up|open)\s+(?:yourself|your\s+(?:window|console|face))|(?:show|bring)\s+yourself(?:\s+up)?|come\s+(?:back\s+)?(?:up|to\s+the\s+front))(?:[,\s]+ash)?(?:\s+please)?\W*$", re.I)
     CONSOLE_TITLE = "A.S.H"
@@ -10182,6 +10200,8 @@ class AmbientRuntime:
         if self._selfreport_request(ev, now):
             return True
         if self._corrections_request(ev, now):
+            return True
+        if self._say_again_request(ev, now):
             return True
         if self._show_self_request(ev, now):
             return True
