@@ -8632,7 +8632,7 @@ class AmbientRuntime:
         if kind is None:
             return False
         try:
-            say = selfmodel.say(kind, self)
+            say = selfmodel.say(kind, self, str(getattr(ev, "text", "") or ""))
         except Exception:
             logger.exception("Self-model answer failed")
             return False

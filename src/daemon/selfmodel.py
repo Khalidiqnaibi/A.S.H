@@ -36,6 +36,7 @@ _RULES = [
                  r"|(?:tell\s+me\s+(?:about|the)|what\s+are)\s+(?:this|the|your)\s+(?:machine|computer|pc|laptop|hardware|system)(?:'s)?\s*(?:specs?|specifications)?"
                  r"|what(?:'s|\s+is)\s+(?:your|the)\s+(?:hardware|specs?|processor|cpu|gpu|graphics\s+card)"
                  r"|what\s+(?:are\s+)?(?:your|the)\s+specs"),
+    ("whatsnew_today", r"(?:what(?:'?s|\s+has|\s+have|\s+was|\s+got)?\s+(?:been\s+)?(?:new|changed|fixed|built|added)\s+(?:in|about|with|for|to)\s+you\s+(?:today|since\s+yesterday|this\s+week)|what(?:'?s|\s+has|\s+was)?\s+(?:been\s+)?(?:changed|fixed|built|added)\s+(?:today|since\s+yesterday|this\s+week)|what\s+changed\s+in\s+you\s+(?:today|since\s+yesterday|this\s+week))\W*"),
     ("whatsnew", r"what(?:'s|\s+is|\s+was)\s+(?:new|changed)(?:\s+with\s+you)?(?:\s+(?:in\s+(?:the\s+)?(?:new\s+)?(?:update|version|release)|since\s+(?:last|yesterday)|lately|recently))?"
                  r"|what\s+(?:has\s+)?changed(?:\s+(?:in|with)\s+(?:you|the\s+(?:update|version)))?"
                  r"|what(?:'s|\s+is|\s+was)\s+(?:recently\s+)?(?:added|updated)\s+(?:to|in)\s+(?:your\s+)?(?:memory|code|brain|system)?"
@@ -228,6 +229,37 @@ def _git_subjects(n: int = 4) -> List[str]:
     return subs
 
 
+def changed_since(rt, text: str = "", now: Optional[float] = None) -> str:
+    """"What changed in you today / since yesterday / this week?": the commits in that span, counted and named from git (237 in ideas-2026-12-06-more.md),
+    and whether the running process has them (it loads the code at start)."""
+    import datetime as _d
+    now = time.time() if now is None else now
+    day0 = _d.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    low = (text or "").lower()
+    since, span = (day0 - _d.timedelta(days=1), "since yesterday") if "yesterday" in low else (day0 - _d.timedelta(days=6), "this week") if "week" in low else (day0, "today")
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        r = subprocess.run(["git", "-C", root, "log", "--since=" + since.strftime("%Y-%m-%d %H:%M"), "--format=%ct|%s"], capture_output=True, text=True, timeout=5)
+        rows = [ln.split("|", 1) for ln in r.stdout.splitlines() if "|" in ln]
+    except Exception:
+        return "I can't see my own update history from here."
+    rows = [(int(t), sub) for t, sub in rows if t.isdigit()]
+    if not rows:
+        return f"Nothing has changed in my code {span}."
+    code = [(t, sub) for t, sub in rows if not sub.lower().startswith(("documentation", "live test", "tests:", "status note"))]
+    names = [re.split(r"\s+--\s+|:\s", sub, maxsplit=1)[0].rstrip(" .,;") for _t, sub in code[:4]]
+    names = [n if len(n) <= 80 else n[:80].rsplit(" ", 1)[0] + "..." for n in names]
+    s = f"{len(rows)} change{'s' if len(rows) != 1 else ''} {span}" + (f", {len(code)} to how I work" if len(code) != len(rows) else "") + "."
+    if names:
+        s += " The latest: " + "; ".join(names) + "."
+    started = getattr(rt, "started_at", None)
+    if started:
+        newer = sum(1 for t, _s in rows if t > float(started))
+        if newer:
+            s += f" {newer} of them came after I started, so restart me to load {'it' if newer == 1 else 'them'}."
+    return s
+
+
 def facts(rt) -> Dict[str, Any]:
     """Everything the answers use, read now."""
     f: Dict[str, Any] = {}
@@ -265,7 +297,7 @@ def _span(sec: float) -> str:
     return f"{m} minute{'s' if m != 1 else ''}" if m < 90 else f"{m // 60} hours {m % 60} minutes"
 
 
-def say(kind: str, rt) -> str:
+def say(kind: str, rt, text: str = "") -> str:
     f = facts(rt)
     if kind.startswith("how:"):
         return _HOW[kind[4:]][1]
@@ -317,6 +349,8 @@ def say(kind: str, rt) -> str:
         return s
     if kind == "running":
         return running_line(getattr(rt, "started_at", None))
+    if kind == "whatsnew_today":
+        return changed_since(rt, text)
     if kind == "whatsnew":
         subs = _git_subjects(4)
         if not subs:
