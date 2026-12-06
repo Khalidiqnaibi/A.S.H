@@ -76,6 +76,10 @@ _TIME_PHRASES = [re.compile(p, re.I) for p in (
     r"\bat\s+(?:noon|midday|midnight)\b",
     r"\b(?:next week|next month|next weekend)\b",
 )]
+# "What's left for today?" / "what do I have left today?" / "anything else today?": what is still to come before midnight (6 Dec probe: to the model).
+_LEFT_TODAY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)\s+(?:left|still\s+(?:to\s+come|on|coming))(?:\s+(?:for|on|in))?\s+(?:today|tonight|the\s+(?:rest\s+of\s+the\s+)?day)|"
+                         r"what\s+(?:do\s+i\s+have|have\s+i\s+got)\s+(?:left|still\s+to\s+do|coming\s+up)(?:\s+(?:for|on))?\s+(?:today|tonight)|anything\s+(?:else\s+)?(?:left\s+)?(?:for\s+)?(?:today|tonight)|"
+                         r"what(?:'s|\s+is)\s+(?:on|coming\s+up)\s+(?:for\s+)?(?:the\s+rest\s+of\s+(?:the\s+|to)?day|tonight))\W*$", re.I)
 _LIST = re.compile(r"\b(?:what(?:'s| are| is)?|list|any|show|check)\s+(?:of\s+)?(?:my\s+|the\s+)?(?:upcoming\s+)?(?:reminders?|timers?|alarms?)\b"
                    r"|\b(?:do i have|have i got)\s+(?:any\s+|got\s+any\s+)?(?:upcoming\s+)?(?:reminders?|timers?|alarms?)\b"
                    r"|\bwhat\s+(?:reminders?|timers?|alarms?)\s+(?:do i have|have i got|are (?:set|there)|did i set)\b"
@@ -99,7 +103,7 @@ def to_second_person(text: str) -> str:
 def is_request(text: str) -> bool:
     """Is this sentence a reminder, timer, alarm, snooze, cancel or list request? (For code that must refuse them, a guest's.)"""
     s = (text or "").strip()
-    return bool(s and (any(rx.match(s) for rx in (_REMIND, _TIMER, _TIMER_N, _ALARM, _SNOOZE, _CANCEL)) or (_LIST.search(s) and len(s.split()) <= 8)))
+    return bool(s and (any(rx.match(s) for rx in (_REMIND, _TIMER, _TIMER_N, _ALARM, _SNOOZE, _CANCEL, _LEFT_TODAY)) or (_LIST.search(s) and len(s.split()) <= 8)))
 
 
 @dataclass
@@ -248,6 +252,8 @@ class Reminders:
         m = _CANCEL.match(t)
         if m:
             return self.cancel(m.group("k").lower().rstrip("s"), now, m.group("rest"))
+        if _LEFT_TODAY.match(t):
+            return self.left_today(now)
         if _LIST.search(t) and len(t.split()) <= 8:
             return self.listing(now)
         n = _TIMER_N.match(digits(t))
@@ -358,6 +364,24 @@ class Reminders:
             else:
                 parts.append(f"{r.text} at {when}")
         return "You have " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + "."
+
+    def left_today(self, now: float) -> str:
+        """Reminders, timers and alarms still to come before midnight, in order."""
+        day = datetime.fromtimestamp(now).date()
+        rows = sorted((r for r in self.items.values() if r.status == "set" and r.due >= now and datetime.fromtimestamp(r.due).date() == day), key=lambda r: r.due)
+        if not rows:
+            later = [r for r in self.items.values() if r.status == "set" and r.due >= now]
+            return "Nothing more today." + (f" Next: {self._one(min(later, key=lambda r: r.due))}." if later else "")
+        return "Still to come today: " + ", ".join(self._one(r) for r in rows[:6]) + "."
+
+    @staticmethod
+    def _one(r: "Reminder") -> str:
+        when = datetime.fromtimestamp(r.due).strftime("%H:%M")
+        if r.kind == "timer":
+            return f"your {r.label} timer at {when}"
+        if r.kind == "alarm":
+            return f"an alarm at {when}"
+        return f"{r.text} at {when}"
 
     def snooze(self, seconds: Optional[float], now: float) -> Optional[str]:
         with self._lock:

@@ -336,8 +336,23 @@ def r8_stopwatch():
     check("timers still work", "5-minute timer" in r.hear("set a timer for 5 minutes"))
 
 
+def r9_left_today():
+    print(chr(10) + "=== R9. 'What's left for today?' (6 Dec probe: to the model) ===")
+    import datetime as _d
+    t = [_d.datetime(2026, 12, 6, 14, 0).timestamp()]
+    r = Reminders(None, clock=lambda: t[0])
+    check("nothing set: said so", r.hear("what's left for today") == "Nothing more today.")
+    r.hear("remind me to call mom in 10 minutes")
+    r.hear("set a timer for 5 minutes")
+    r.hear("wake me up at 7")
+    check("today's in order, tomorrow's left out", r.hear("what is left for today") == "Still to come today: your 5-minute timer at 14:05, call mom at 14:10.", r.hear("what is left for today"))
+    t[0] += 3600
+    check("after they are past: nothing more today, and what comes next", r.hear("anything else today") == "Nothing more today. Next: an alarm at 07:00.", r.hear("anything else today"))
+    check("'what's left of the cake' is not this", r.hear("what's left of the cake") is None)
+
+
 if __name__ == "__main__":
-    for fn in (r8_stopwatch, r1_setting, r2_firing, r3_controls, r4_persist, r5_runtime, r6_wording, r7_snooze_words):
+    for fn in (r8_stopwatch, r1_setting, r2_firing, r3_controls, r4_persist, r5_runtime, r6_wording, r7_snooze_words, r9_left_today):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)
