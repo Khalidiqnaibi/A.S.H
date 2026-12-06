@@ -6940,10 +6940,11 @@ class AmbientRuntime:
         cut = mic and text.endswith(("...", "\u2026")) and len(words) <= 14
         if not cut and re.search(r"\b(?:i'?m|i\s+am|i'?ve\s+got|i\s+have\s+got|we'?re|it'?s|that'?s|you'?re|i\s+got)\s+(?:on|in|at|with)\s*[.,]?\s*$", text, re.I):
             return False                    # "close the tab I'm on", "what's this clip I've got on": a whole line that ends on a preposition
-        if not (3 <= len(words) <= (14 if cut else 10)) or text.endswith(("?", "!")) or not (cut or self._DANGLING.match(text)):
+        bare_how = bool(re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:and\s+|so\s+)?how\s+(?:to|do\s+i|do\s+you|can\s+i)\W*$", text, re.I))     # 6 Dec live run: a bare "how to" went to the model
+        if not bare_how and (not (3 <= len(words) <= (14 if cut else 10)) or text.endswith(("?", "!")) or not (cut or self._DANGLING.match(text))):
             return False
         low = [re.sub(r"[^\w']+", "", w).lower() for w in words]
-        if not cut and low[-1] not in ("the", "a", "an", "and", "or", "but", "my", "of", "into", "onto", "if", "what", "how", "when", "where", "why", "which", "who", "because", "since", "while", "than", "our", "their") and (set(low) & {"i", "you", "we", "it", "they", "he", "she", "am", "are", "is", "was", "do", "does", "did"}):
+        if not cut and not bare_how and low[-1] not in ("the", "a", "an", "and", "or", "but", "my", "of", "into", "onto", "if", "what", "how", "when", "where", "why", "which", "who", "because", "since", "while", "than", "our", "their") and (set(low) & {"i", "you", "we", "it", "they", "he", "she", "am", "are", "is", "was", "do", "does", "did"}):
             return False                    # "what port am I on" / "who are you talking to": a whole question that happens to end on a preposition
         if getattr(self, "_told_dangling", None) == text.lower():
             return False                                    # said the same cut-off line again: let it through
@@ -6954,7 +6955,7 @@ class AmbientRuntime:
         say = {"on": "On what? I lost the end of that.", "about": "About what? I lost the end of that.", "of": "Of what? I lost the end of that.",
                "for": "For what? I lost the end of that.", "to": "To what? I lost the end of that.", "with": "With what? I lost the end of that.",
                "from": "From what? I lost the end of that."}.get(last, "I only caught part of that -- say the rest?")
-        if last == "to" and len(words) >= 2 and re.sub(r"[^\w']+", "", words[-2]).lower() == "how":
+        if bare_how or (last == "to" and len(words) >= 2 and re.sub(r"[^\w']+", "", words[-2]).lower() == "how"):
             say = "How to do what? I lost the end of that."
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "moment"})())
         self._last_why = {"kind": "asked", "query": text[:80]}

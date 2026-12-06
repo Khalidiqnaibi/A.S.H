@@ -65,6 +65,13 @@ def main():
         rt = tm.rig()
         used, said = rt.say(line, source="microphone")
         check(f"heard {line!r} -> {want!r}", not used and said and said[-1] == want, f"{used} {said}")
+    for line in ("how to", "Ash, how to.", "how do i"):
+        rt = tm.rig()
+        used, said = rt.say(line)
+        check(f"a bare {line!r} asks for the rest, no model (6 Dec live run)", not used and said and said[-1] == "How to do what? I lost the end of that.", f"{used} {said}")
+    rt = tm.rig()
+    used, said = rt.say("how do i get to the station")
+    check("a whole 'how do I' question is not cut", not (said and "lost the end" in said[-1]), f"{used} {said}")
     rt = tm.rig()
     used, said = rt.say("What are the biomarkers that tend to...", source="console")
     check("typed with '...': not taken as cut (people type that)", not (said and said[-1] == "To what? I lost the end of that."), f"{used} {said}")
