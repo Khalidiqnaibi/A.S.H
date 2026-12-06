@@ -94,7 +94,30 @@ def v4_learned_and_front():
     check("so is the program in front, without its .exe", "Discord" in words and "Discord.exe" not in words, str(words))
 
 
+def v5_conversation_and_projects():
+    print("\n=== V5. What the conversation is about now, and the projects (5 Dec: 'ARM CPUs' heard as 'ARM CBUs') ===")
+    import tst_effects as te
+    from src.daemon import topicstack
+    d = tempfile.mkdtemp()
+    rt = te.rig(wonder=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
+    rt.cfg.life_dir = d
+    rt._tstack = topicstack.Stack(clock=lambda: rt.clock())
+    for _ in range(2):                                # said twice: a word heard once could be the mishearing itself
+        rt._tstack.push("arm cpus")
+        rt._tstack.push("phone motherboard")
+    rt._tstack.push("lai")
+    from src.daemon import projects
+    rt.projects = projects.Projects(None, clock=lambda: rt.clock())
+    rt.projects.items["NoSQL diagram"] = {}
+    words = [w.lower() for w in rt.vocab_hint()]
+    check("the words being talked about are listened for", "cpus" in words and "motherboard" in words, str(words))
+    check("so is a project's name", "nosql diagram" in words, str(words))
+    check("and they come early (the recogniser reads about 25)", words.index("cpus") < 12, str(words))
+    check("a word heard only once is not listened for (it may be the mishearing)", "lai" not in words, str(words))
+
+
 if __name__ == "__main__":
+    v5_conversation_and_projects()
     v1_prompt()
     v2_runtime()
     v3_names_from_notes()

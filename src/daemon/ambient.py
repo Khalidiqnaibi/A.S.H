@@ -1279,6 +1279,19 @@ class AmbientRuntime:
         groups: List[List[str]] = []
         user = str(getattr(self.brain, "user", "") or "").strip()
         groups.append([user] if user and user.lower() not in ("user", "the user") else [])
+        # What the conversation is about right now, then the person's projects: 5 Dec "ARM CPUs" was heard as "ARM CBUs" two lines after the CPUs came up,
+        # and "NoSQL" / "Claude" are said again and again. The topic stack fades after ten minutes, so this follows the conversation.
+        now_words: List[str] = []
+        try:
+            ts = getattr(self, "_tstack", None)
+            # only a topic that came up at least twice: a word heard once may be the mishearing itself ("Lai" for Lieth), and listening for it would confirm the mistake
+            for t in [str(i["topic"]) for i in (ts.items if ts is not None else []) if int(i.get("n", 1)) >= 2][:4]:
+                now_words += [w for w in re.findall(r"[A-Za-z][A-Za-z0-9+#.-]{2,}", t) if w.lower() not in self._NOT_WORDS][:2]
+            pj = getattr(self, "projects", None)
+            now_words += [str(n)[:24] for n in list(getattr(pj, "items", {}) or {})[:3]]
+        except Exception:
+            logger.debug("vocabulary from the conversation failed", exc_info=True)
+        groups.append(now_words[:6])
         people: List[str] = []
         terms: List[str] = []
         try:
@@ -1338,13 +1351,18 @@ class AmbientRuntime:
             groups.append(arabic.hints(6))                    # C2b: the Arabic and Latin spellings of what is said mid-sentence (opt-in)
         groups.append(["ASH", "port", "console"])
         out: List[str] = []
-        seen = set()
+        seen: Dict[str, int] = {}
         for g in groups:
             for w in g:
-                k = str(w).strip().lower()
-                if k and k not in seen:
-                    seen.add(k)
-                    out.append(str(w).strip())
+                w = str(w).strip()
+                k = w.lower()
+                if not k:
+                    continue
+                if k not in seen:
+                    seen[k] = len(out)
+                    out.append(w)
+                elif w != w.lower() and out[seen[k]] == out[seen[k]].lower():
+                    out[seen[k]] = w                    # keep the spelling with capitals ("NoSQL", not the topic stack's "nosql") where the word was first listed
         return out
 
     def _user_sentences(self) -> List[str]:
