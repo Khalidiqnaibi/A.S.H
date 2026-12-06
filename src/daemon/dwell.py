@@ -54,6 +54,15 @@ _QUESTIONS = [
     ("away", re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+long\s+was\s+i\s+(?:gone|away|out)|when\s+did\s+i\s+(?:leave|go\s+away|get\s+back|come\s+back)|"
                         r"was\s+i\s+(?:gone|away)\s+long)\W*$", re.I)),
 ]
+# "How long has Chrome been open today?" / "how long was I on Word?" / "when did I open Word?": one app by name (158 in ideas-2026-12-06-more.md). "This", "that" and "it" are the
+# window in front (the "here" question above), never an app called "this".
+def _app(g: str) -> str:
+    return r"(?P<" + g + r">(?!(?:this|that|it|here|there|the\s+(?:window|page|screen))\b)[a-z][\w .+#-]{1,30}?)"
+
+
+_APP_TIME = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?how\s+(?:long|much\s+time)\s+(?:has\s+" + _app("a") + r"\s+been\s+(?:open|up|on|running|in\s+front)|(?:have\s+i|did\s+i|was\s+i|i'?ve)\s+"
+                       r"(?:been\s+|spent\s+|spend\s+)?(?:on|in|using|with)\s+" + _app("b") + r")(?:\s+(?:today|so\s+far(?:\s+today)?))?\W*$", re.I)
+_APP_FIRST = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:when|what\s+time)\s+did\s+i\s+(?:first\s+)?(?:open|start|launch|use|get\s+on|go\s+on|go\s+to)\s+" + _app("a") + r"(?:\s+(?:today|this\s+morning))?\W*$", re.I)
 
 
 @dataclass
@@ -93,6 +102,7 @@ class Dwell:
         self.last_back: Optional[Back] = None
         self.day: Dict[str, Dict[str, float]] = {}  # "YYYY-MM-DD" -> {"app|subject": seconds}
         self.recent: List[Tuple[float, float, str, str]] = []   # (start, end, app, subject), newest last
+        self.first: Dict[str, Dict[str, float]] = {}  # "YYYY-MM-DD" -> {app: when it was first in front that day}
         self._lock = threading.RLock()
         self._saved = 0.0
         self._load()
@@ -110,6 +120,10 @@ class Dwell:
             self.project = "" if hide else str(project or "")[:60]
             self.private = bool(hide)
             self.since = now
+            if self.process:
+                self.first.setdefault(time.strftime("%Y-%m-%d", time.localtime(now)), {}).setdefault(friendly_app(self.process), now)
+                for old in sorted(self.first)[:-7]:
+                    self.first.pop(old, None)
 
     def tick(self, now: Optional[float], idle_s: Optional[float]) -> Optional[Back]:
         """Once per loop tick. Returns a Back the moment someone who was away starts typing again."""
@@ -233,10 +247,32 @@ class Dwell:
         for kind, rx in _QUESTIONS:
             if rx.match(t):
                 return kind
+        for kind, rx in (("app_time", _APP_TIME), ("app_first", _APP_FIRST)):
+            m = rx.match(t)
+            if m:
+                return kind + ":" + " ".join(x for x in m.groupdict().values() if x).strip()
         return None
+
+    @staticmethod
+    def _same_app(asked: str, app: str) -> bool:
+        a, b = asked.lower().strip(), app.lower().strip()
+        a = re.sub(r"^(?:the|my)\s+|\s+(?:app|program|browser|window)$", "", a)
+        return bool(a) and (a == b or a in b.split() or b in a.split() or (len(a) >= 4 and (a in b or b in a)))
 
     def answer(self, kind: str, now: Optional[float] = None) -> str:
         now = self.clock() if now is None else now
+        if kind.startswith(("app_time:", "app_first:")):
+            how, _, asked = kind.partition(":")
+            if how == "app_time":
+                secs = sum(sec for app, _s, sec in self.today(now) if self._same_app(asked, app))
+                if secs < 30.0:
+                    return f"I haven't seen {asked} in front today." if secs <= 0 else f"Only a few seconds of {asked} today."
+                return f"About {_span(secs)} of {asked} in front of you today -- that counts the time it was the window you were on, not the time it was open behind others."
+            day = time.strftime("%Y-%m-%d", time.localtime(now))
+            seen = [at for app, at in (self.first.get(day) or {}).items() if self._same_app(asked, app)]
+            if not seen:
+                return f"I haven't seen {asked} in front today."
+            return f"You first had {asked} in front at {time.strftime('%H:%M', time.localtime(min(seen)))} today."
         if kind == "here":
             if not self.process or not self.since:
                 return "I haven't seen you switch windows yet."
@@ -272,7 +308,7 @@ class Dwell:
         if not self.path:
             return
         try:
-            write_json(self.path, {"v": 1, "day": self.day})
+            write_json(self.path, {"v": 1, "day": self.day, "first": self.first})
         except Exception as e:
             log_io_failure(logger, "the dwell record", e)
 
@@ -284,13 +320,14 @@ class Dwell:
             return
         try:
             self.day = {str(k): {str(a): float(b) for a, b in v.items()} for k, v in d.get("day", {}).items()}
+            self.first = {str(k): {str(a): float(b) for a, b in v.items()} for k, v in (d.get("first") or {}).items()}
         except Exception:
             logger.exception("Dwell record unreadable; starting fresh")
             self.day = {}
 
     def forget(self) -> None:
         with self._lock:
-            self.day, self.recent = {}, []
+            self.day, self.recent, self.first = {}, [], {}
             self.save()
 
     def status(self) -> Dict[str, Any]:

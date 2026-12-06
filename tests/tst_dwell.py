@@ -351,8 +351,31 @@ def d7_reading_moment():
     check("away is not reading: no remark about it", not any("without typing" in s for s in n.said()), str(n.said()))
 
 
+def d8_one_app():
+    print("\n=== D8. One app by name: how long, and when first (158 in ideas-2026-12-06-more.md) ===")
+    path = os.path.join(tempfile.mkdtemp(), "dwell.json")
+    d = mk(path=path)
+    d.window("chrome.exe", "Gmail", now=T0)
+    d.tick(T0 + 1, 1.0)
+    d.t[0] = T0 + 20 * 60
+    d.window("WINWORD.EXE", "essay.docx", now=d.t[0])
+    d.t[0] += 10 * 60
+    d.window("chrome.exe", "YouTube", now=d.t[0])
+    d.t[0] += 5 * 60
+    d.tick(d.t[0], 2.0)
+    for line, want in (("how long has chrome been open today", "About 25 minutes of chrome"), ("how long was I on word", "About 10 minutes of word"),
+                       ("when did i open word", "at 10:20 today"), ("what time did I first open chrome", "at 10:00 today"), ("when did i open photoshop", "haven't seen photoshop")):
+        k = d.parse(line)
+        said = d.answer(k, d.t[0]) if k else ""
+        check(f"{line!r} -> {want!r}", want in said, f"{k} {said}")
+    check("'how long have I been on this' is still the window in front", d.parse("how long have I been on this") == "here")
+    d.save()
+    e = mk(path=path)
+    check("the first times are kept across a restart", "at 10:20 today" in e.answer("app_first:word", d.t[0]), e.answer("app_first:word", d.t[0]))
+
+
 if __name__ == "__main__":
-    for fn in (d1_modes, d2_reading, d3_away_back, d4_day, d5_said, d6_runtime, d7_reading_moment):
+    for fn in (d1_modes, d2_reading, d3_away_back, d4_day, d5_said, d6_runtime, d7_reading_moment, d8_one_app):
         fn()
     print("\nALL PASS" if tw.OK else "\nFAILED")
     sys.exit(0 if tw.OK else 1)
