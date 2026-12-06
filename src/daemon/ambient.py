@@ -1202,6 +1202,8 @@ class AmbientRuntime:
                 except Exception:
                     logger.debug("correction log failed", exc_info=True)
             self._last_correction = {"raw": _raw, "final": text, "steps": [w for w, _t in _steps]}
+            self.__dict__.setdefault("_corrections", []).append({"t": self.clock(), "raw": _raw[:300], "final": text[:300], "steps": [w for w, _t in _steps]})
+            del self._corrections[:-50]
             if _say and meta.get("addressed") and "(Corrected:" not in text:
                 text = text.rstrip() + " (Corrected: I " + _say[0] + ".)"
         if text and meta.get("outcome") != "thinking_cue" and meta.get("source") != "reminder":
@@ -9598,6 +9600,33 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _CORR_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:why\s+(?:do|did|are)\s+you\s+(?:keep\s+)?correct(?:ing)?\s+(?:yourself|your\s+(?:answers?|replies|lines?))"
+                         r"|what\s+did\s+you\s+(?:just\s+)?(?:correct|change|fix)(?:\s+in\s+your\s+(?:answer|reply))?|how\s+(?:often|many\s+times)\s+(?:do|did)\s+you\s+correct\s+yourself"
+                         r"|why\s+(?:do|did)\s+you\s+(?:keep\s+)?(?:changing|change)\s+your\s+(?:answers?|replies))\b[^?]*\??\s*$", re.I)
+
+    def _corrections_request(self, ev, now: float) -> bool:
+        """"Why do you keep correcting yourself?" / "what did you correct?": from the record of what was changed and why, never the model. 4 Dec 20:25 "Why do you keep
+        correcting yourself in voice but not in chat?" went to the model, which said "the face shows what I'm thinking" -- made up."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._CORR_Q.match(str(getattr(ev, "text", "") or "")):
+            return False
+        rows = [r for r in (getattr(self, "_corrections", None) or []) if now - float(r.get("t", 0)) < 86400.0]
+        if not rows:
+            say = "I haven't corrected any of my answers today."
+        else:
+            from collections import Counter
+            why = Counter(w for r in rows for w in r["steps"]).most_common(2)
+            last = rows[-1]
+            say = (f"I check every answer before it is shown and said; when the language model's draft says something I can't back, I change it. "
+                   f"Today that was {len(rows)} answer{'s' if len(rows) != 1 else ''}, most often because it {why[0][0]}"
+                   + (f", then because it {why[1][0]}" if len(why) > 1 else "") + ". "
+                   f"The last one: the model wrote \u201c{last['raw'][:120]}\u201d and I showed and said \u201c{last['final'][:120]}\u201d. "
+                   "The screen and the voice get the same corrected line.")
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "self", "about": "corrections"}
+        return True
+
     _SHOW_SELF = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:(?:switch|go|change|take\s+me)\s+(?:back\s+)?to\s+(?:ash|a\.?s\.?h\.?|yourself|you|your\s+(?:window|console|screen|face))"
                             r"|(?:show|bring\s+up|open)\s+(?:yourself|your\s+(?:window|console|face))|(?:show|bring)\s+yourself(?:\s+up)?|come\s+(?:back\s+)?(?:up|to\s+the\s+front))(?:[,\s]+ash)?(?:\s+please)?\W*$", re.I)
     CONSOLE_TITLE = "A.S.H"
@@ -9717,6 +9746,8 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        if self._corrections_request(ev, now):
+            return True
         if self._show_self_request(ev, now):
             return True
         if self._compound_request(ev, now):

@@ -84,7 +84,21 @@ def c4():
     check("a reply that is the handed text itself is still an echo", gc.is_echo(parrot, given, "what year is it"))
 
 
+def c5():
+    print(chr(10) + "=== C5. 'Why do you keep correcting yourself?' from the record, never the model (4 Dec 20:25 it made one up) ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    used, said = rt.say("why do you keep correcting yourself?")
+    check("nothing corrected: said so", not used and said and "haven't corrected" in said[-1], f"{used} {said}")
+    rt._recent_user.append("I work nights at the hospital")
+    rt.response_sink("If you called me that back in December, you were joking. The sky is blue.", {"addressed": True, "pathway": "slow", "source": "console"})
+    for q in ("Why do you keep correcting yourself in voice but not in chat?", "what did you correct", "why did you correct yourself"):
+        used, said = rt.say(q)
+        check(f"{q!r}: the real count, the reason and the model's own words", not used and said and "Today that was 1 answer" in said[-1] and "December" in said[-1], f"{used} {said[-1:]}")
+
+
 if __name__ == "__main__":
+    c5()
     c1()
     c2()
     c3()
