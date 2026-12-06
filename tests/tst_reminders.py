@@ -321,8 +321,23 @@ def r5_runtime():
           in rt.briefings.compose("evening", clock[0]))
 
 
+def r8_stopwatch():
+    print(chr(10) + "=== R8. A stopwatch (6 Dec: 'start a stopwatch' went to the model) ===")
+    t = [1000.0]
+    r = Reminders(None, clock=lambda: t[0])
+    check("not running: a stop is said so, other lines are not taken", "no stopwatch running" in r.hear("stop the stopwatch") and r.hear("what time is it") is None)
+    check("started", r.hear("start a stopwatch") == "Stopwatch started.")
+    t[0] += 75
+    check("how long so far", r.hear("how long has it been") == "1 minute 15 seconds so far.", r.hear("how long has it been"))
+    t[0] += 10
+    check("a lap", r.hear("lap") == "Lap 1: 1 minute 25 seconds.")
+    t[0] += 3600
+    check("stopped, with the time", r.hear("stop the stopwatch") == "Stopped at 1 hour 1 minute 25 seconds.")
+    check("timers still work", "5-minute timer" in r.hear("set a timer for 5 minutes"))
+
+
 if __name__ == "__main__":
-    for fn in (r1_setting, r2_firing, r3_controls, r4_persist, r5_runtime, r6_wording, r7_snooze_words):
+    for fn in (r8_stopwatch, r1_setting, r2_firing, r3_controls, r4_persist, r5_runtime, r6_wording, r7_snooze_words):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

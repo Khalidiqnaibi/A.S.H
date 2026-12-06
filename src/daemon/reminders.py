@@ -141,6 +141,21 @@ def _normalise_time(rest: str, whole: bool = False) -> str:
     return r.strip()
 
 
+_SW_LEAD = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+|can\s+you\s+)?"
+_SW_START = re.compile(_SW_LEAD + r"(?:start|begin|run|set)\s+(?:a\s+|the\s+)?stop\s*watch(?:\s+(?:now|for\s+me))?\W*$", re.I)
+_SW_STOP = re.compile(_SW_LEAD + r"(?:stop|end|pause)\s+(?:the\s+)?stop\s*watch\W*$", re.I)
+_SW_LAP = re.compile(_SW_LEAD + r"(?:lap|split|mark\s+a\s+lap)\W*$", re.I)
+_SW_HOW = re.compile(_SW_LEAD + r"(?:how\s+long\s+(?:has\s+it\s+been|so\s+far|on\s+the\s+stop\s*watch)|what(?:'s|\s+is)\s+(?:the\s+)?stop\s*watch(?:\s+at)?|stop\s*watch\s+time)\W*$", re.I)
+
+
+def _dur(secs: float) -> str:
+    secs = int(round(secs))
+    h, rem = divmod(secs, 3600)
+    m, s_ = divmod(rem, 60)
+    parts = ([f"{h} hour{'s' if h != 1 else ''}"] if h else []) + ([f"{m} minute{'s' if m != 1 else ''}"] if m else []) + ([f"{s_} second{'s' if s_ != 1 else ''}"] if s_ or not (h or m) else [])
+    return " ".join(parts)
+
+
 class Reminders:
     def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time,
                  enabled: bool = True, snooze_s: float = 300.0, snooze_window_s: float = 180.0):
@@ -189,6 +204,25 @@ class Reminders:
             except Exception:
                 logger.exception("Could not save reminders")
 
+    # -- the stopwatch (6 Dec: "start a stopwatch" went to the language model) ---------------------------------
+    def stopwatch(self, t: str, now: float) -> Optional[str]:
+        """'start a stopwatch' / 'how long has it been' / 'lap' / 'stop the stopwatch': counted from the clock, never guessed. None when the line is not about it."""
+        started = getattr(self, "_sw_start", None)
+        if _SW_START.match(t):
+            self._sw_start, self._sw_laps = now, []
+            return "Stopwatch started." if started is None else "Stopwatch started again from zero."
+        if started is None:
+            return "There's no stopwatch running. Say \u201cstart a stopwatch\u201d." if (_SW_STOP.match(t) or _SW_LAP.match(t)) else None
+        if _SW_LAP.match(t):
+            self._sw_laps.append(now - started)
+            return f"Lap {len(self._sw_laps)}: {_dur(now - started)}."
+        if _SW_STOP.match(t):
+            self._sw_start = None
+            return f"Stopped at {_dur(now - started)}."
+        if _SW_HOW.match(t):
+            return f"{_dur(now - started)} so far."
+        return None
+
     # -- requests --------------------------------------------------------------
     def hear(self, text: str, now: Optional[float] = None) -> Optional[str]:
         """A reminder, timer or alarm request (or snooze, cancel, list):
@@ -199,6 +233,9 @@ class Reminders:
         if not t or len(t) > 160:
             return None
         now = self.clock() if now is None else now
+        sw = self.stopwatch(t, now)
+        if sw is not None:
+            return sw
         m = _SNOOZE.match(t)
         if m:
             return self.snooze(int(m.group("n")) * 60 if m.group("n") else None, now)
