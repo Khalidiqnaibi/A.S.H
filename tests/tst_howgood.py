@@ -1,0 +1,47 @@
+"""tst_howgood.py -- "how good are you at reminders?" is answered from the forecast-and-miss ledger (misslog.py): how many were scored and how many went badly; under
+five is said to be unproven. ASH's measured record, never the model's opinion of itself (ideas-2026-12-06-more.md P8, P9).
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_howgood.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+import tst_modellast as tm  # noqa: E402
+from src.daemon.misslog import MissLog  # noqa: E402
+
+check = tw.check
+
+
+def turn(route, bad, topic=""):
+    return {"act": "command", "topics": [topic] if topic else [], "key": "command|", "route": route, "took_s": 0.1, "reaction": "corrected" if bad else "continued",
+            "slow": False, "miss": {}, "bad": bad, "at": 0.0, "forecast": {}}
+
+
+def main():
+    print("\n=== H1. The ledger ===")
+    ml = MissLog(None)
+    check("nothing scored: said so", "haven't scored any reminders" in ml.how_good("reminders", ["remind"]), ml.how_good("reminders", ["remind"]))
+    ml.turns = [turn("reminder", False), turn("reminder", True)]
+    s = ml.how_good("reminders", ["remind"])
+    check("two scored: unproven, with the counts", s.startswith("Unproven") and "2 reminders" in s and "1 went badly" in s, s)
+    ml.turns = [turn("reminder", False)] * 19 + [turn("reminder", True), turn("media", True)]
+    s = ml.how_good("reminders", ["remind"])
+    check("twenty scored: a verdict from the counts, other routes left out", s.startswith("Good") and "of the last 20" in s and "19 went right" in s, s)
+
+    print("\n=== H2. In the runtime: by rule, never the model ===")
+    rt = tm.rig()
+    rt.misslog = MissLog(None)
+    rt.misslog.turns = [turn("media", False)] * 6 + [turn("media", True)] * 4
+    for line, want in (("how good are you at music", "Shaky"), ("Ash, are you any good with reminders?", "haven't scored"), ("how well do you handle timers", "haven't scored")):
+        used, said = rt.say(line)
+        check(f"{line!r}", not used and said and said[-1].startswith(want) if want[0].isupper() else (not used and said and want in said[-1]), f"{used} {said}")
+    used, said = rt.say("how good is this pizza")
+    check("not about ASH: left alone", not (said and "scored" in said[-1]), str(said))
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()

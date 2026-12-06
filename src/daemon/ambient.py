@@ -10121,6 +10121,29 @@ class AmbientRuntime:
     _SELF_REPORT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:did|have)\s+you\s+(?:do|done|been\s+doing)(?:\s+so\s+far)?\s+today|(?:give\s+me\s+|what'?s\s+)?your\s+(?:daily\s+)?report(?:\s+(?:for\s+)?today)?"
                               r"|how\s+many\s+(?:of\s+my\s+)?(?:questions|lines|things)\s+(?:went|did\s+you\s+send)\s+to\s+the\s+(?:language\s+)?model(?:\s+today)?|how\s+often\s+did\s+you\s+(?:use|need)\s+the\s+(?:language\s+)?model(?:\s+today)?)\W*$", re.I)
 
+    _HOW_GOOD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+good\s+are\s+you\s+(?:at|with)|how\s+well\s+do\s+you\s+(?:do|handle|manage)|are\s+you\s+(?:any\s+)?good\s+(?:at|with)|"
+                           r"how\s+reliable\s+are\s+you\s+(?:at|with))\s+(?:my\s+|the\s+)?(?P<x>[\w\s]{2,30}?)\W*$", re.I)
+    _AREA_STEMS = (("remind|timer|alarm", ("remind", "timer", "alarm"), "reminders and timers"), ("music|song|media|play", ("media", "music"), "music requests"),
+                   ("note|memor|remember", ("note", "remember", "memdesk", "recall"), "notes and memory requests"), ("time|date|clock", ("clock", "time"), "clock questions"),
+                   ("app|open|switch|window", ("desktop", "switch", "app"), "app commands"), ("keyboard|mouse|click|press|scroll|control", ("control",), "keyboard and mouse commands"),
+                   ("math|sum|calcul|maths", ("calc", "math"), "sums"), ("learn|lookup|look", ("learn", "facts", "lookup"), "lookups"), ("screen|see|look", ("screen", "look", "vision"), "screen questions"))
+
+    def _how_good_request(self, ev, now: float) -> bool:
+        """"How good are you at reminders?": answered from the forecast-and-miss ledger (misslog.py) -- how many were scored and how many went badly; under five is said to be
+        unproven. ASH's own measured record, never the model's opinion of itself (P8, P9)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        m = self._HOW_GOOD.match(str(getattr(ev, "text", "") or ""))
+        ml = getattr(self, "misslog", None)
+        if not m or ml is None:
+            return False
+        x = m.group("x").lower().strip()
+        hit = next(((stems, what) for rx, stems, what in self._AREA_STEMS if re.search(r"\b(?:" + rx + r")", x)), None)
+        stems, what = hit if hit else ((re.sub(r"(?:ing|s)$", "", x.split()[-1]),), x)
+        self._wonder_say(ev, type("R", (), {"say": ml.how_good(what, list(stems)), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
+
     def _selfreport_request(self, ev, now: float) -> bool:
         """"How did you do today?": what ASH answered by its own rules, what it had to hand to the language model, and how many answers it corrected -- counted as they went
         out, never guessed. The goal is that the model only writes; this says how close today was."""
@@ -10330,6 +10353,8 @@ class AmbientRuntime:
         if self._humor_request(ev, now):
             return True
         if self._trigger_request(ev, now):
+            return True
+        if self._how_good_request(ev, now):
             return True
         if self._selfreport_request(ev, now):
             return True

@@ -136,6 +136,25 @@ class MissLog:
         self.save()
         return t
 
+    # ---- how good it is at one thing
+    def score_for(self, stems: List[str]) -> Tuple[int, int]:
+        """(scored, went badly) over the turns whose route or topic holds one of `stems` ("remind", "media"): the evidence behind "how good are you at X"."""
+        st = [s.lower() for s in stems if s]
+        ts = [t for t in self.turns if str(t.get("route", "")) != "how_good" and any(s in str(t.get("route", "")).lower() or any(s in str(x) for x in (t.get("topics") or [])) for s in st)]
+        return len(ts), sum(1 for t in ts if t.get("bad"))
+
+    def how_good(self, what: str, stems: List[str], proven: int = 5) -> str:
+        """In words, from the score only: few cases is said to be unproven, never guessed (P8, P9 in ideas-2026-12-06-more.md)."""
+        n, bad = self.score_for(stems)
+        if n == 0:
+            return f"I haven't scored any {what} yet, so I can't say how good I am at it."
+        if n < proven:
+            return f"Unproven so far: I've scored only {n} {what}, and {bad} went badly. Ask me again when I've done more."
+        ok = n - bad
+        rate = ok / n
+        verdict = "good" if rate >= 0.9 else "mostly fine" if rate >= 0.75 else "shaky" if rate >= 0.5 else "bad"
+        return f"{verdict.capitalize()}: of the last {n} {what}, {ok} went right and {bad} went badly (you corrected me, repeated yourself, got angry or undid it)."
+
     # ---- where it misses
     def weak_spots(self, min_n: int = 3) -> List[Dict[str, Any]]:
         """Kinds of line and routes ranked by how often the answer went badly (a correction, a repeat, anger, an undo), with how often the forecast was wrong."""
