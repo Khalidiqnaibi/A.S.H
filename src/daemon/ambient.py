@@ -9821,8 +9821,15 @@ class AmbientRuntime:
     def _expected_phrase(self, ev) -> None:
         """ASH's last line told the person exactly what to say ('Say \u201copen Claude\u201d'); within 40 s a spoken line that sounds like it is taken as it, and as said to
         ASH. 5 Dec 23:45: 'Claude isn't open. Want me to open it? Say "open Claude".' -- 'Organ, Claude.' was heard, scored as not for ASH, and the person had to say it again."""
-        if str(getattr(ev, "source", "") or "").lower() != "microphone" or not self._user_source(ev):
+        if str(getattr(ev, "source", "") or "").lower() != "microphone" or not self._user_source(ev) or self._is_guest(ev):
             return
+        meta = dict(getattr(ev, "meta", None) or {})
+        try:
+            close = float((meta.get("address") or {}).get("confidence", 0.0)) >= 0.3
+        except (TypeError, ValueError, AttributeError):
+            close = False
+        # Overheard speech never becomes a command because it happens to match ("send it", "look around" from a video): only a line the address score
+        # already found close to being for ASH (the 5 Dec 'Organ, Claude.' was 0.48) is taken as said to it.
         last = str(getattr(self, "_last_out", "") or "")
         if not last or self.clock() - float(getattr(self, "_last_out_at", 0.0) or 0.0) > 40.0:
             return
@@ -9836,11 +9843,12 @@ class AmbientRuntime:
         best = max(phrases, key=lambda p: difflib.SequenceMatcher(None, heard, norm(p)).ratio())
         score = difflib.SequenceMatcher(None, heard, norm(best)).ratio()
         if heard and heard != norm(best) and score >= 0.72 and abs(len(heard.split()) - len(norm(best).split())) <= 1:
-            ev.meta = {**dict(getattr(ev, "meta", None) or {}), "heard_as": text, "expected": best}
+            ev.meta = {**meta, "heard_as": text, "expected": best}
             ev.text = best
-            ev.addressed = True
-        elif heard == norm(best):
-            ev.addressed = True                                  # said exactly as asked: for ASH, whatever the address score said
+            if close:
+                ev.addressed = True
+        elif heard == norm(best) and close:
+            ev.addressed = True                                  # said exactly as asked, and already close to being for ASH
 
     def _join_cut_line(self, ev) -> None:
         """The rest of a line ASH asked about ("Ash, learn from Google how to..." -> "How to do what?" -> "fix laptops") is joined to the cut part and read as one request. Before this
@@ -10089,7 +10097,7 @@ class AmbientRuntime:
         self._last_why = {"kind": "self", "about": "corrections"}
         return True
 
-    _SAY_AGAIN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what|wha|huh|sorry|pardon|come\s+again|say\s+(?:that|it)\s+again|what\s+did\s+you\s+(?:just\s+)?say|i\s+didn'?t\s+(?:catch|hear)\s+(?:that|you))\s*[?!.]*\s*$", re.I)
+    _SAY_AGAIN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what|wha|huh|sorry)\s*[?!.]*\s*$", re.I)       # "say that again", "pardon", "come again" are the context's (context.py)
 
     def _say_again_request(self, ev, now: float) -> bool:
         """"What?" / "huh?" / "come again?" within a minute of ASH speaking: its last line, said again, by rule. 3 Dec 11:20, 11:22, 12:07: "what?" went to the model,

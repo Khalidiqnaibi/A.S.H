@@ -14,8 +14,8 @@ from src.senses.base import Modality, SensorEvent  # noqa: E402
 check = tw.check
 
 
-def ev(text, addressed=False):
-    return SensorEvent(source="microphone", modality=Modality.TEXT, text=text, addressed=addressed)
+def ev(text, addressed=False, conf=0.48):
+    return SensorEvent(source="microphone", modality=Modality.TEXT, text=text, addressed=addressed, meta={"address": {"confidence": conf}})
 
 
 def main():
@@ -37,6 +37,10 @@ def main():
     e = ev("Organ, Claude.")
     rt._expected_phrase(e)
     check("two minutes later: left alone", e.text == "Organ, Claude.")
+    far = ev("Organ, Claude.", conf=0.05)
+    rt._last_out_at = rt.clock()
+    rt._expected_phrase(far)
+    check("overheard (scored far from ASH): the words may be fixed, but it is not made a line for ASH", not far.addressed, str(far.addressed))
     typed = SensorEvent(source="console", modality=Modality.TEXT, text="Organ, Claude.", addressed=True)
     rt._last_out_at = rt.clock()
     rt._expected_phrase(typed)
