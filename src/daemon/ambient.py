@@ -8216,6 +8216,8 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _I_TOLD_YOU_ABOUT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:but|no|well)[,\s]+)?i\s+(?:did\s+|already\s+|have\s+)?(?:told|tell)\s+you\s+(?:something\s+|a\s+lot\s+|stuff\s+)?(?:about|of)\s+(?P<s>[\w .'+-]{2,40}?)\W*$", re.I)
+
     _TOLD_YOU = re.compile(
         r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:remember|recall)\s+(?:about\s+)?(?:what|everything|anything|all|the\s+things?)\s+(?:that\s+)?i\s+(?:have\s+|just\s+)?(?:told|said|mentioned)"
         r"|what\s+(?:did|have)\s+i\s+(?:just\s+)?(?:told|tell|said|say|mentioned|mention))(?:\s+you)?(?:\s+(?:earlier|before|today|just\s+now|so\s+far|lately))?\s*[?.!]*\s*$", re.I)
@@ -8226,6 +8228,22 @@ class AmbientRuntime:
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         text = str(getattr(ev, "text", "") or "")
+        m = self._I_TOLD_YOU_ABOUT.match(text)
+        if m:
+            # 5 Dec 23:00: "I told you something about ARM CBUs." answered ASH's "you haven't told me anything" and was ignored. Looked up in what was said,
+            # by the words of the subject (the recogniser's 'CBUs' still shares 'ARM'), and said back -- or said plainly that nothing was found.
+            subj = m.group("s").strip(" .")
+            words = [w for w in re.findall(r"[a-z0-9]{3,}", subj.lower()) if w not in ("something", "about", "the", "some", "that")]
+            norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                      # noqa: E731
+            hits = []
+            for s_ in self._user_sentences():
+                s_ = re.sub(r"\s*\[mentions:[^\]]*\]", "", s_).strip()
+                if norm(s_) != norm(text) and words and any(re.search(r"\b" + re.escape(w[:5]), s_.lower()) for w in words) and s_ not in hits:
+                    hits.append(s_[:140])
+            say = (f"Yes -- about {subj} you said: " + " / ".join(f"\u201c{h}\u201d" for h in hits[-2:]) + ".") if hits else \
+                  f"I'm sorry, I can't find what you told me about {subj} -- tell me again and I'll keep it."
+            self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+            return True
         if not self._TOLD_YOU.match(text):
             return False
         norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                      # noqa: E731

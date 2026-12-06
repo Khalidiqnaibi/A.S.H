@@ -162,7 +162,7 @@ _BACKCHANNEL = re.compile(
 # Remarks about how the listener is doing, said to the listener: "you are working really fast", "you're wrong",
 # "you need a few improvements". With "you" as the subject and no other addressee this is feedback to ASH -- the
 # only thing in the room it can be said to -- and it scored 0.25, under the bar, so it was never answered.
-_CORRECTING = re.compile(r"^\W*(?:no+[,.\s]+|nope[,.\s]+|hey[,.\s]+)?(?:(?:that|this|it)(?:'?s|\s+is)\s+(?:not|never)\s+(?:correct|right|true|accurate|it)|(?:that|this|it)(?:'?s|\s+is)\s+(?:wrong|incorrect|false|not\s+what\s+i\s+(?:said|asked|meant))|(?:that|this)\s+isn'?t\s+(?:correct|right|true)|you(?:'?re|\s+are)\s+(?:wrong|mistaken)|(?:that|this)\s+was\s+(?:wrong|incorrect|not\s+correct))\W*$", re.I)
+_CORRECTING = re.compile(r"^\W*(?:no+[,.\s]+|nope[,.\s]+|hey[,.\s]+|but[,.\s]+|well[,.\s]+)?(?:i\s+(?:did\s+|already\s+|have\s+)?(?:told|tell)\s+you\b.{0,80}|i\s+(?:did\s+|already\s+)?(?:said|mentioned)\s+(?:it|that|something)\b.{0,80}|(?:that|this|it)(?:'?s|\s+is)\s+(?:not|never)\s+(?:correct|right|true|accurate|it)|(?:that|this|it)(?:'?s|\s+is)\s+(?:wrong|incorrect|false|not\s+what\s+i\s+(?:said|asked|meant))|(?:that|this)\s+isn'?t\s+(?:correct|right|true)|you(?:'?re|\s+are)\s+(?:wrong|mistaken)|(?:that|this)\s+was\s+(?:wrong|incorrect|not\s+correct))\W*$", re.I)
 
 _FEEDBACK = re.compile(
     r"^\s*(?:(?:so|but|and|well|oh|hey|wow|damn|hmm+|ok(?:ay)?|honestly|actually|man)[,\s]+)*"

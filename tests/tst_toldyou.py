@@ -43,6 +43,18 @@ def main():
     rt._said_log = ["I'm making a project out of a broken phone motherboard.", "What do you remember about phone motherboard?"]
     used, said = rt.say("What do you remember about phone motherboard?")
     check("what was really said is", said and "project out of a broken phone motherboard" in said[-1] and "What do you remember" not in said[-1], str(said))
+
+    print("\n=== T4. 'I told you something about ARM CBUs.' (5 Dec 23:00: ignored) ===")
+    rt = tm.rig()
+    rt._said_log = ["I'm trying to make a project out of the broken phones motherboard with ARM CPUs."]
+    used, said = rt.say("I told you something about ARM CBUs.")
+    check("found in what was said, though the recogniser heard CBUs", not used and said and "ARM CPUs" in said[-1], f"{used} {said}")
+    used, said = rt.say("I told you about my sister")
+    check("nothing found: said so, and asked to be told again", not used and said and "can't find" in said[-1], f"{said}")
+    from src.senses import address
+    c = address.Conversation()
+    c.note_ash_spoke(1000.0, asked=False)
+    check("and it is heard as said to ASH while the exchange is warm", address.score("I told you something about ARM CBUs.", 1018.0, convo=c).confidence >= address.LIKELY_AT)
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
