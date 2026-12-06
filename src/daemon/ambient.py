@@ -8363,6 +8363,11 @@ class AmbientRuntime:
         r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:do|can)\s+you\s+(?:remember|recall)\s+(?:about\s+)?(?:what|everything|anything|all|the\s+things?)\s+(?:that\s+)?i\s+(?:have\s+|just\s+)?(?:told|said|mentioned)"
         r"|what\s+(?:did|have)\s+i\s+(?:just\s+)?(?:told|tell|said|say|mentioned|mention))(?:\s+you)?(?:\s+(?:earlier|before|today|just\s+now|so\s+far|lately))?\s*[?.!]*\s*$", re.I)
 
+    # A question about what was said is not something said: "what did I ask you before that" was read back as one of "the last things you told me".
+    _ABOUT_SAID = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:did|was|were|have|had)\s+(?:i|the\s+last\s+thing\s+i)\b.*\b(?:say|said|ask|asked|tell|told|mention|mentioned)\b", re.I)
+    _LAST_ASKED = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:was|is)\s+the\s+last\s+(?:thing|question)\s+i\s+(?:asked|said\s+to|told|asked\s+of)\s+you\W*$|"
+                             r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+did\s+i\s+(?:just\s+)?ask\s+you\W*$", re.I)
+
     def _told_you_request(self, ev, now: float) -> bool:
         """"What do you remember about what I told you?" / "what did I tell you?": the last things the person said, read back from what ASH holds, by rule.
         5 Dec 23:00 it said "You haven't told me anything about what you told you" -- false (the phone motherboard project had been said) and scrambled."""
@@ -8385,6 +8390,13 @@ class AmbientRuntime:
                   f"I'm sorry, I can't find what you told me about {subj} -- tell me again and I'll keep it."
             self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
             return True
+        if self._LAST_ASKED.match(text):
+            # "What was the last thing I asked you?" (6 Dec probe: to the model): the last line said to ASH before this one that was not itself about what was said
+            prev = [x for x in list(getattr(self, "_recent_user", []) or [])[:-1] if not self._ABOUT_SAID.match(x) and not self._TOLD_YOU.match(x)]
+            say = f"The last thing you asked me was “{prev[-1][:160]}”." if prev else "You haven't asked me anything yet."
+            self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+            self._last_why = {"kind": "asked", "query": text[:80]}
+            return True
         if not self._TOLD_YOU.match(text):
             return False
         norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                      # noqa: E731
@@ -8393,7 +8405,7 @@ class AmbientRuntime:
             for s in self._user_sentences():
                 s = re.sub(r"\s*\[mentions:[^\]]*\]", "", s).strip()
                 k = norm(s)
-                if len(k.split()) >= 4 and k != norm(text) and not self._TOLD_YOU.match(s) and k not in seen:
+                if len(k.split()) >= 4 and k != norm(text) and not self._TOLD_YOU.match(s) and not self._ABOUT_SAID.match(s) and k not in seen:
                     seen.add(k)
                     lines.append(s[:140])
         except Exception:

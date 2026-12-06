@@ -55,6 +55,16 @@ def main():
     c = address.Conversation()
     c.note_ash_spoke(1000.0, asked=False)
     check("and it is heard as said to ASH while the exchange is warm", address.score("I told you something about ARM CBUs.", 1018.0, convo=c).confidence >= address.LIKELY_AT)
+
+    print("\n=== 'What was the last thing I asked you?' (6 Dec probe: to the model) ===")
+    rt = tm.rig()
+    rt.say("remind me to call mom in 10 minutes")
+    used, said = rt.say("what was the last thing i asked you")
+    check("the last line said to ASH, by rule", not used and said and said[-1] == "The last thing you asked me was “remind me to call mom in 10 minutes”.", f"{used} {said}")
+    used, said = rt.say("what did I just ask you")
+    check("questions about what was said are never what was said", said and "remind me to call mom" in said[-1], str(said))
+    used, said = rt.say("what did i say")
+    check("and they are not read back among the last things told", said and "last thing i asked" not in said[-1] and "just ask you" not in said[-1], str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
