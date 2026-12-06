@@ -36,7 +36,7 @@ _LEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:please|ok(?:ay)?|so|and)
                    r"(?:(?:go\s+(?:and\s+)?)?learn(?:\s+from\s+(?:google|the\s+(?:web|internet)|online))?(?:\s+(?:about|how\s+to|to))?|teach\s+yourself(?:\s+(?:about|how\s+to|to))?|figure\s+out\s+how\s+to|find\s+out\s+how\s+to|"
                    r"google\s+how\s+to|research\s+how\s+to)\s+(?P<p>.{3,160}?)(?:\s+(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)|\s+by\s+(?:googling|searching)(?:\s+it)?)?\W*$", re.I)
 _SPLIT = re.compile(r"\s*(?:,|;|\band\s+then\b|\bthen\b|\band\b|\bwith\b|\busing\b|\bin\b|\bon\b|\bfor\b)\s+", re.I)
-_STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:have\s+you|did\s+you)\s+learn(?:ed|t)?(?:\s+from\s+(?:google|the\s+web|online))?|what\s+are\s+you\s+learning|what'?s\s+(?:in\s+)?(?:your|the)\s+learning\s+queue)\W*$", re.I)
+_STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:have\s+you|did\s+you)\s+learn(?:ed|t)?(?:\s+from\s+(?:google|the\s+web|online))?(?:\s+(?:today|this\s+morning|this\s+afternoon|so\s+far(?:\s+today)?))?|what\s+are\s+you\s+learning|what'?s\s+(?:in\s+)?(?:your|the)\s+learning\s+queue)\W*$", re.I)
 _METHOD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+do\s+you\s+learn(?:\s+(?:things|stuff|something\s+new))?(?:\s+from\s+(?:google|the\s+web|online))?|how\s+(?:do|would)\s+you\s+learn\s+something\s+(?:new|you\s+don'?t\s+know))\W*$", re.I)
 _STOP = {"it", "this", "that", "the", "a", "an", "my", "your", "to", "how", "do", "some", "something", "things", "stuff"}
 
@@ -329,7 +329,18 @@ class Store:
         except Exception:
             pass
 
-    def status(self) -> str:
+    def status(self, since: Optional[float] = None) -> str:
+        """What was learned (newest first), with sources; with `since`, only what was learned after it ("what did you learn today", 189 in ideas-2026-12-06-more.md)."""
+        if since is not None:
+            fresh = [k for k in self.items if float(self.items[k].get("at", 0) or 0) >= since]
+            if not fresh:
+                return ("Nothing new today." + (f" I hold {len(self.items)} lesson{'s' if len(self.items) != 1 else ''} from before -- say “what did you learn” for {'them' if len(self.items) != 1 else 'it'}."
+                                                if self.items else " Say “learn how to ...” and I'll look it up and keep it."))
+            keep, self.items = self.items, {k: self.items[k] for k in fresh}
+            try:
+                return self.status().replace("I've learned ", "Today I learned ", 1)
+            finally:
+                self.items = keep
         bits = []
         if self.items:
             def line(k: str) -> str:
@@ -609,6 +620,25 @@ def drain(store: Store, fetch: Callable[[str], str], teach=None, embed=None) -> 
             done.append(c)
     store.save()
     return done
+
+
+_FORGET_LESSON = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:forget|drop|delete|unlearn|remove)\s+(?:what\s+you\s+(?:learned|learnt|know|found\s+out)\s+(?:about|on)|the\s+lesson\s+(?:about|on))\s+"
+                            r"(?P<t>.{2,60}?)\W*$", re.I)
+
+
+def forget_topic(text: str) -> Optional[str]:
+    """"Forget what you learned about sourdough" -> "sourdough": a lesson dropped by name (189). It repeated the learning status before."""
+    m = _FORGET_LESSON.match((text or "").strip())
+    return m.group("t").strip().lower() if m else None
+
+
+def match_items(store: Store, topic: str) -> List[str]:
+    """The lessons a spoken topic names: exact, else every lesson whose name holds all its words."""
+    t = " ".join((topic or "").lower().split())
+    if t in store.items:
+        return [t]
+    ws = [w for w in t.split() if w not in _STOP]
+    return [k for k in store.items if ws and all(w in k.lower() for w in ws)]
 
 
 def forget(store: Store, names: List[str]) -> int:

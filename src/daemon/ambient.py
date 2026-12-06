@@ -4494,7 +4494,22 @@ class AmbientRuntime:
             return False
         if learnweb.asks_method(text):
             return say("Here's how I learn something new: " + "; ".join(f"{i}) {s}" for i, s in enumerate(learnweb.METHOD, 1)) + ".")
+        ft = learnweb.forget_topic(text)
+        if ft:
+            names = learnweb.match_items(st, ft)
+            if not names:
+                return say(f"I haven't learned anything about {ft}" + (f" -- what I hold is: {', '.join(sorted(st.items)[:5])}." if st.items else "."))
+            n = learnweb.forget(st, names)
+            for c in names:
+                try:
+                    self._skills_obj().forget(c)
+                except Exception:
+                    pass
+            return say(f"Forgot what I learned about {', '.join(names)}." if n else f"I couldn't drop {ft}.")
         if learnweb.asks_status(text, active=bool(st.items or st.queue)):
+            if re.search(r"\b(?:today|this\s+(?:morning|afternoon)|so\s+far\s+today)\b", text, re.I):
+                import datetime as _dtm
+                return say(st.status(since=_dtm.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()))
             return say(st.status())
         topic = learnweb.topic_of(text)
         if topic:

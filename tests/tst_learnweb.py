@@ -187,6 +187,21 @@ def main():
     check("instructions are kept", "fix laptops" in st.items, str(out))
     out = lw.learn("linux pipes", st, lambda c: "A pipeline in Unix connects the output of one command to the input of the next.", lambda c: [])
     check("something to know is still learned from a definition", "linux pipes" in st.items, str(out))
+
+    print("\n=== Today, and forgetting one lesson (189 in ideas-2026-12-06-more.md) ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    st = rt._learn_store()
+    st.items["sourdough"] = {"summary": "Bread made with a starter.", "source": "wikipedia", "at": rt.clock()}
+    st.items["linux pipes"] = {"summary": "Chains processes.", "source": "wikipedia", "at": rt.clock() - 3 * 86400}
+    used, said = rt.say("what did you learn today")
+    check("'what did you learn today' is today's lessons only", not used and said and said[-1].startswith("Today I learned sourdough") and "linux" not in said[-1], f"{used} {said}")
+    used, said = rt.say("forget what you learned about sourdough")
+    check("'forget what you learned about X' drops that lesson", not used and said and said[-1] == "Forgot what I learned about sourdough." and "sourdough" not in st.items, f"{used} {said}")
+    used, said = rt.say("forget what you learned about cheese")
+    check("a lesson it does not hold: said, with what it does hold", said and "haven't learned anything about cheese" in said[-1] and "linux pipes" in said[-1], str(said))
+    used, said = rt.say("what did you learn today")
+    check("nothing today: said, pointing at the older ones", said and said[-1] == "Nothing new today. I hold 1 lesson from before -- say “what did you learn” for it.", str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
