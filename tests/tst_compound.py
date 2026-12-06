@@ -32,6 +32,18 @@ def main():
     rt = tm.rig()
     used, said = rt.say("Ash, mute the microphone, then skip the zorblax.")
     check("it says which part it did not understand", said and any("didn't understand" in x and "zorblax" in x for x in said), str(said))
+    print("\n=== K4. 'switch to X write \"...\"' (2 Dec 21:39: to the model) ===")
+    from src.daemon.ambient import AmbientRuntime
+    m = AmbientRuntime._WRITE_IN.match('switch to claude write "pull the latest, then tell me what youd change"')
+    check("the app and the words, the quote kept whole (its own 'then' is not a step)", m and m.group("app") == "claude" and "then tell me" in m.group("w"), str(m and m.groupdict()))
+    check("'open notepad and type hello world' too", bool(AmbientRuntime._WRITE_IN.match("open notepad and type hello world")))
+    rt = tm.rig()
+    used, said = rt.say('switch to claude write "pull the latest, then tell me what youd change"')
+    check("switching could not be done: the typing is not done on top of it, and nothing is said as done",
+          not used and said and "haven't done the rest" in said[-1] and "type pull the latest" in said[-1], str(said))
+    rt = tm.rig()
+    used, said = rt.say("Ash, mute the microphone, then shut down.")
+    check("a step that does not depend on the first still runs", "Shut ASH down" in said[-1], str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

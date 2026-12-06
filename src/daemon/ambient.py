@@ -10174,6 +10174,12 @@ class AmbientRuntime:
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or (getattr(ev, "meta", None) or {}).get("compound"):
             return False
         text = str(getattr(ev, "text", "") or "").strip()
+        wt = self._WRITE_IN.match(text)
+        if wt:
+            # 2 Dec 21:39: 'switch to claude write "pull the latest, then tell me what youd change"' went to the model (no 'then', and the quote has one in it):
+            # switch to the app, then type the words -- the quote is typed as it is, never split.
+            app, words = wt.group("app").strip(" ,."), wt.group("w").strip().strip('"\u201c\u201d')
+            return self._run_parts(ev, now, [f"switch to {app}", f"type {words}"])
         if not (4 <= len(text.split()) <= 22) or "?" in text or re.search(r"\b(?:until|untill|keep|repeat|times|click|press|type|key|arrow|enter)\b", text, re.I):
             return False                                    # key and click sequences have their own step runner (ctlbridge), which knows "until you see"
         from src.senses.mic import MicrophoneSensor
@@ -10186,6 +10192,12 @@ class AmbientRuntime:
         first = lambda p: re.sub(r"[^a-z]", "", p.split()[0].lower())                      # noqa: E731
         if not all(first(p) in verbs or first(p).startswith(("minimi", "maximi")) for p in parts):
             return False                                    # only a run of commands: 'I parked on level 3 and then went home' is a statement, not two steps
+        return self._run_parts(ev, now, parts)
+
+    _WRITE_IN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:switch\s+to|go\s+to|open)\s+(?:the\s+app\s+)?(?P<app>[\w .+-]{2,30}?)[,\s]+(?:and\s+(?:then\s+)?)?(?:write|type)\s+(?P<w>[\"\u201c].{1,300}[\"\u201d]|.{1,300})\W*$", re.I)
+
+    def _run_parts(self, ev, now: float, parts) -> bool:
+        """Each part run by the rule that owns it, in order (see _compound_request)."""
         import dataclasses
 
         def part(t):
@@ -10194,13 +10206,18 @@ class AmbientRuntime:
         if not self._rules(part(parts[0]), now):
             return False                                    # the first part is nothing a rule owns: the line goes on as it was said
         said = str(getattr(self, "_last_out", "") or "")
+        _failed = re.compile(r"\b(?:can'?t|cannot|couldn'?t|switched\s+off|isn'?t\s+set\s+up|not\s+allowed|isn'?t\s+open|no\s+\w+\s+set\s+up)\b", re.I)
+        if said != before and _failed.search(said) and len(parts) > 1 and re.match(r"^\s*(?:type|write|click|press|paste|scroll|hit)\b", parts[1], re.I):
+            # the first step could not be done and the next one acts in its window: not tried on top of it (typing into the wrong window), nothing said as done
+            self._wonder_say(ev, type("R", (), {"say": f"So I haven't done the rest: \u201c{', then '.join(parts[1:])}\u201d.", "outcome": "desktop"})())
+            return True
         if said != before and said.rstrip().endswith("?"):
             rest = ", then ".join(parts[1:])
             self._wonder_say(ev, type("R", (), {"say": f"I haven't done “{rest}” yet -- answer that first, then say it again.", "outcome": "desktop"})())
             return True
         for i, nxt in enumerate(parts[1:], 1):
             if not self._rules(part(nxt), now):
-                self._wonder_say(ev, type("R", (), {"say": f"I did “{parts[0]}”, but I didn't understand “{nxt}”.", "outcome": "desktop"})())
+                self._wonder_say(ev, type("R", (), {"say": f"I did \u201c{', then '.join(parts[:i])}\u201d, but I didn't understand \u201c{nxt}\u201d.", "outcome": "desktop"})())
                 return True
             said2 = str(getattr(self, "_last_out", "") or "")
             if i < len(parts) - 1 and said2.rstrip().endswith("?"):
