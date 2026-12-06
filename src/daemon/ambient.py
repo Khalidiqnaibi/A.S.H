@@ -8221,7 +8221,7 @@ class AmbientRuntime:
         if fs is None:
             # File search not set up: "find my lease" went to the model, which made up a search (capability examples, 6 Dec). Said, by rule.
             from .filesearch import FileSearch as _FS
-            if _FS.parse(str(getattr(ev, "text", "") or "").strip()) is not None:
+            if getattr(ev, "addressed", False) and _FS.parse(str(getattr(ev, "text", "") or "").strip()) is not None:     # said to ASH, not an answer to its own question (that goes to the rule waiting for it)
                 self._wonder_say(ev, type("R", (), {"say": "I can't search your files here -- file search isn't set up on this machine.", "outcome": "desktop"})())
                 return True
             return False
