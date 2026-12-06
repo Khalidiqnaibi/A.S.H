@@ -2100,11 +2100,16 @@ class AmbientRuntime:
         return ("I ran into some internal errors recently. Nothing you need to do, "
                 "but the logs have the details.", 0.5)
 
+    CONVERSATION_HOLD_S = 90.0                   # no unprompted moment within this long of the person last speaking to ASH
+
     def _moment_step(self, now: float, idle_s: Optional[float], invited: bool = False) -> bool:
         """In a free moment, pick the best thing to do with it and offer it.
         True if something was submitted."""
         m = self.moments
         if m is None or self._moment_inflight is not None or self._wonder_inflight is not None:
+            return False
+        if not invited and now - float(getattr(self, "_last_said_t", 0.0) or 0.0) < self.CONVERSATION_HOLD_S:
+            # 4 Dec 19:40: "You've been on the drawio 25 minutes..." came in the middle of a complaint about ASH's answers. A conversation still going is not a free moment.
             return False
         try:
             env = self._wonder_env(now, idle_s)
