@@ -9641,6 +9641,7 @@ class AmbientRuntime:
         except Exception:
             logger.exception("Front of the router failed")
         self._join_cut_line(ev)                  # the rest of a cut-off line, said after 'say the rest?', goes with it
+        self._expected_phrase(ev)                # ASH just said 'Say “open Claude”' and heard 'Organ, Claude': the phrase it asked for
         self._screen_context(ev)                 # a question about what is on the screen, for the model: the screen is read first and handed to it
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
@@ -9761,6 +9762,30 @@ class AmbientRuntime:
                 self._briefing_inflight = None
 
     _COMMAND_VERBS = frozenset("switch open close shut turn play pause stop search mute unmute go show start launch restart lock skip next resume quit exit remind set cancel forget remember learn find read look take call send delete undo".split())
+
+    def _expected_phrase(self, ev) -> None:
+        """ASH's last line told the person exactly what to say ('Say \u201copen Claude\u201d'); within 40 s a spoken line that sounds like it is taken as it, and as said to
+        ASH. 5 Dec 23:45: 'Claude isn't open. Want me to open it? Say "open Claude".' -- 'Organ, Claude.' was heard, scored as not for ASH, and the person had to say it again."""
+        if str(getattr(ev, "source", "") or "").lower() != "microphone" or not self._user_source(ev):
+            return
+        last = str(getattr(self, "_last_out", "") or "")
+        if not last or self.clock() - float(getattr(self, "_last_out_at", 0.0) or 0.0) > 40.0:
+            return
+        phrases = re.findall(r"[Ss]ay\s+[\u201c\"]([^\u201d\"]{2,40})[\u201d\"]", last)
+        if not phrases:
+            return
+        import difflib
+        text = str(getattr(ev, "text", "") or "")
+        norm = lambda x: re.sub(r"[^a-z0-9 ]", "", x.lower()).strip()                       # noqa: E731
+        heard = norm(re.sub(r"^\W*(?:hey\s+)?ash[,\s]+", "", text, flags=re.I))
+        best = max(phrases, key=lambda p: difflib.SequenceMatcher(None, heard, norm(p)).ratio())
+        score = difflib.SequenceMatcher(None, heard, norm(best)).ratio()
+        if heard and heard != norm(best) and score >= 0.72 and abs(len(heard.split()) - len(norm(best).split())) <= 1:
+            ev.meta = {**dict(getattr(ev, "meta", None) or {}), "heard_as": text, "expected": best}
+            ev.text = best
+            ev.addressed = True
+        elif heard == norm(best):
+            ev.addressed = True                                  # said exactly as asked: for ASH, whatever the address score said
 
     def _join_cut_line(self, ev) -> None:
         """The rest of a line ASH asked about ("Ash, learn from Google how to..." -> "How to do what?" -> "fix laptops") is joined to the cut part and read as one request. Before this
