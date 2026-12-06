@@ -175,6 +175,18 @@ def main():
     src = inspect.getsource(ambient.AmbientRuntime._social_step)
     check("the life-presence step is on the tick (it was shadowed by the camera step of the same name)", "_life_presence_step" in src and "_learn_step" in src)
     check("the two steps are different methods", ambient.AmbientRuntime._life_presence_step is not ambient.AmbientRuntime._presence_step)
+
+    print("\n=== L9. Something to do is learned as steps, not a definition (5 Dec 23:13) ===")
+    d = tempfile.mkdtemp()
+    st = lw.Store(os.path.join(d, "learned.json"), clock=lambda: 1000.0)
+    defn = lambda c: "Inspiron laptops: Dell Inspiron laptops are a discontinued consumer-oriented line of laptop computers."
+    out = lw.learn("fix laptops", st, defn, lambda c: [])
+    check("a product line is not kept as how to fix laptops", "fix laptops" not in st.items and "fix laptops" in out["rejected"], str(out))
+    steps = lambda c: "To fix a laptop that won't start, unplug it, remove the battery, then hold the power button for 30 seconds."
+    out = lw.learn("fix laptops", st, steps, lambda c: [])
+    check("instructions are kept", "fix laptops" in st.items, str(out))
+    out = lw.learn("linux pipes", st, lambda c: "A pipeline in Unix connects the output of one command to the input of the next.", lambda c: [])
+    check("something to know is still learned from a definition", "linux pipes" in st.items, str(out))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

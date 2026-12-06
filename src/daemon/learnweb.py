@@ -176,6 +176,23 @@ def overlap(topic: str, text: str) -> float:
     return sum(1 for w in ws if w[:5] in low) / len(ws)
 
 
+_PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw)\b", re.I)
+_STEPS = re.compile(r"\b(?:steps?|first|then|next|finally|press|click|open|remov|replac|unplug|restart|reinstall|install|check|make\s+sure|try|tighten|disconnect|updat|add|export|select|choos|drag|type|download|run|plug|hold|turn)\w*", re.I)
+
+
+def procedural(concept: str) -> bool:
+    """A concept that is something to DO ("fix laptops", "install python"), not something to know about."""
+    return bool(_PROCEDURAL.match((concept or "").strip()))
+
+
+def reads_like_steps(concept: str, text: str) -> bool:
+    """Does `text` tell how to do `concept`? It uses the action's own verb (fix, fixing) or reads like instructions. 5 Dec 23:13 'learn how to fix laptops' kept
+    'Dell Inspiron laptops are a discontinued consumer-oriented line of laptop computers' -- a definition, sharing only the word 'laptops'."""
+    verb = (concept or "").strip().split()[0].lower() if (concept or "").strip() else ""
+    low = (text or "").lower()
+    return bool((verb and re.search(r"\b" + re.escape(verb[:4]), low)) or len(_STEPS.findall(low)) >= 2)
+
+
 def relevant(topic: str, text: str, embed=None) -> bool:
     """Is `text` about `topic`? Measured on 29 Nov's real lessons: a Netflix advertisement for 'use linux pipes', a McCartney album for 'pipes', and Google's own blurb for 'search a youtube video' were
     all kept. A snippet is kept when the encoder puts it close to the topic (>= 0.5), or reasonably close (>= 0.35) AND it uses most of the topic's words. No encoder (offline, a bare runtime): the words alone."""
@@ -431,9 +448,7 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
     if not got:
         status, page = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + urllib.parse.quote_plus(core), timeout)
         got = snippet_from_wikipedia(page) if status == 200 else ""
-    if not got and procedural:
-        got = _wiki_summary(core, timeout)
-    return got
+    return got                                 # no encyclopedia fallback for something to do: a definition is not how to do it
 
 
 def _wiki_best_title(core: str, timeout: float) -> str:
@@ -539,6 +554,9 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
                 offline = True
             except Exception:
                 offline = not is_online() if fetch is web_fetch else True
+        if got and procedural(c) and not reads_like_steps(c, got):
+            out["rejected"].append(c)          # something to do, answered with something to know (a product line for 'fix laptops'): not a lesson
+            got = ""
         if got and not relevant(c, got, embed):
             out["rejected"].append(c)          # a result that is not about it (an advertisement, an album) is not kept
             got = ""
