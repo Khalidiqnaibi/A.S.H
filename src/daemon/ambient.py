@@ -6880,6 +6880,30 @@ class AmbientRuntime:
         except (TypeError, ValueError):
             return False
 
+    def startup_line(self) -> str:
+        """Said once when ASH starts: what it senses, and which of its hands are switched off -- so 'close chrome' answered 'switched off' is never a surprise
+        (6 Dec live run: app, keyboard and media control were off and nothing said so until a command failed)."""
+        from . import voicectl
+        try:
+            on = [s.name for s in self.periphery.active_sensors()] if getattr(self, "periphery", None) is not None else []
+        except Exception:
+            on = []
+        off = []
+        for attr, words in (("desktop", "opening and closing apps"), ("control", "the keyboard and mouse"), ("media", "music keys")):
+            obj = getattr(self, attr, None)
+            if obj is None or not getattr(getattr(obj, "cfg", None), "enabled", True):
+                off.append(words)
+        line = "I'm up. " + (("I'm watching " + voicectl.sense_words(on) + ".") if on else "No senses are on.")
+        if off:
+            line += " Switched off: " + (", ".join(off[:-1]) + " and " + off[-1] if len(off) > 1 else off[0]) + "."
+        return line
+
+    def say_startup(self) -> None:
+        try:
+            self.response_sink(self.startup_line(), {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+        except Exception:
+            logger.debug("startup line failed", exc_info=True)
+
     def _project_note(self, now: float) -> str:
         """For the model, for three hours after the person said what they are working on: '[The person is working on: the diagram, for non relational database class.]'."""
         last = getattr(self, "_project_said", None)

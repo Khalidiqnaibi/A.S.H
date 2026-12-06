@@ -682,6 +682,7 @@ def main() -> int:
         if privacy.announce_on_start:
             active = [s.name for s in periphery.active_sensors()]
             logger.warning("ASH is now listening/observing via: %s", ", ".join(active) or "nothing")
+            runtime.say_startup()                               # the same, said: what it senses and which of its hands are off
 
         if console and ucfg.get("open_on_start", True):
             how = opener()
