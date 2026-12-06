@@ -10608,6 +10608,8 @@ class AmbientRuntime:
             return False
         if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
             return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
+        if re.search(r"\b(?:click|press|tap|hit|type|scroll|switch\s+to|open|close|launch|until|untill|then\s+(?:click|press|hit))\b", text, re.I) and not text.rstrip().endswith("?"):
+            return False   # 3 Dec 11:27: a key sequence ('click up arrow untill ... is iwr, click enter') had 'arrow untill' and 'iwr' looked up and kept as lessons: a command is never research
         try:                                          # a sum is the calculator's, never something to look up ('whats 15 percent of 80' was 'I don't know 15 percent of 80 yet')
             from tools import lesstools as _lt
             if _lt.looks_like_arithmetic(text):

@@ -106,6 +106,9 @@ def k3_runtime():
     h.say("tell me a joke about nothing in particular today", source="console")
     check("F8: and it is cleared when the next line arrives", "push down automaton" not in str(getattr(rt.brain, "learned_note", "")), str(getattr(rt.brain, "learned_note", ""))[:80])
     check("a line about no concept is not a lookup", asked == [], str(asked))
+    rt._learn_fetch = lambda: fetch
+    h.say("switch to terminal , click up arrow untill the start of the command is iwr , click enter", source="console")
+    check("3 Dec 11:27: a key sequence is never looked up ('arrow untill', 'iwr' were kept as lessons)", asked == [], str(asked))
     rt._learn_fetch = lambda: None
     h.say("What is a stellarator?", source="console")
     check("no fetch (privacy / offline): the line goes on as before, no 'looking it up'", not any("looking it up" in o for o in h.out[-2:]), str(h.out[-2:]))
