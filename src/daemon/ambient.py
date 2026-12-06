@@ -12336,13 +12336,22 @@ class AmbientRuntime:
                 mem.items.remove(c)
             mem.save()
 
+    UNDO_ALL_S = 300.0
+    _UNDO_ALL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:undo|reverse|take\s+back|revert)\s+(?:all\s+(?:of\s+)?(?:that|those|it|this)|everything(?:\s+you\s+(?:just\s+)?did)?|all\s+(?:the\s+)?(?:steps|changes))\W*$", re.I)
+
     def _forget_request(self, ev, now: float) -> bool:
         """"Undo that" reverses what ASH last learned or set up; "forget what I
         said about Omar" removes a subject from what ASH believes."""
         if not self._user_source(ev) or not self._meant_for_ash(ev):
             return False                          # a "scratch that" / "forget about Omar" overheard from a TV undoes nothing
         text = str(getattr(ev, "text", "") or "")
-        if wants_undo(text):
+        if self._UNDO_ALL.match(text):
+            # "Undo all of that": every step of the last few minutes, newest first (176 in ideas-2026-12-06-more.md) -- it went to the model, which undid nothing.
+            since = now - self.UNDO_ALL_S
+            labels = [label for label, _k, age, undone in self.undo.recent(20, now) if not undone and age <= self.UNDO_ALL_S]
+            n = self.undo.undo_since(since)
+            say = (f"Undid {n} thing{'s' if n != 1 else ''}: " + "; ".join(l.rstrip(".") for l in labels[:n]) + ".") if n else "There's nothing from the last few minutes to undo."
+        elif wants_undo(text):
             say = self.undo.undo(now)
         else:
             subject = wants_forget(text)
