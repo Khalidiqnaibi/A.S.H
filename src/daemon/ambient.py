@@ -9136,8 +9136,17 @@ class AmbientRuntime:
                 logger.info("Memory at %.0f%% with the model idle: asking it to unload", used)
                 threading.Thread(target=self._safe_unload, daemon=True, name="ash-pressure-unload").start()
                 self.stats["pressure_unloads"] = self.stats.get("pressure_unloads", 0) + 1
+                hogs = ""
                 try:
-                    self.response_sink(f"Memory is at {used:.0f}%, so I let the language model go. It comes back by itself when a question needs it.",
+                    from . import machine as _mach                        # what is actually holding it, so something can be done about it (4 Dec 19:13 only ASH's side was said)
+                    m = getattr(self, "_machine", None) or _mach.Machine()
+                    self._machine = m
+                    hogs = m.top_users(2)
+                except Exception:
+                    logger.debug("could not name what holds the memory", exc_info=True)
+                try:
+                    self.response_sink(f"Memory is at {used:.0f}%, so I let the language model go. It comes back by itself when a question needs it."
+                                       + (f" Most of the memory is {hogs} -- closing one of those would help." if hogs else ""),
                                        {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
                 except Exception:
                     logger.exception("Could not say the memory notice")

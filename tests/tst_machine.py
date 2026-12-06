@@ -25,7 +25,16 @@ def rig(online=False, req=None, spec=None):
                            online=lambda: online, req=req or (lambda name: None))
 
 
+def m0_top_users():
+    print(chr(10) + "=== M0. What holds the memory, for the 'I let the model go' notice (4 Dec 19:13 only ASH's side was said) ===")
+    t = rig().top_users(2)
+    check("the two biggest programs, not ASH, not the model", t.startswith("Opera") and " and " in t, t)
+    check("ASH's own process and the model are left out", "python" not in t.lower() and "language model" not in t.lower(), t)
+    check("nothing big: nothing named", machine.Machine(procs=lambda: [("svchost.exe", 100, 1)], mem=lambda: (50.0, 1, 2), spec=lambda: {}).top_users(2) == "")
+
+
 def main():
+    m0_top_users()
     print("\n=== M1. What is asked ===")
     for t, want in [("what's using my memory", "memory"), ("what is eating my ram", "memory"), ("why is my computer so slow today", "memory"),
                     ("what's hogging all my memory right now?", "memory"), ("what are my specs", "specs"), ("what gpu do I have", "specs"),

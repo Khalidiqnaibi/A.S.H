@@ -218,6 +218,17 @@ class Machine:
         self.own_pid = os.getpid() if own_pid is None else own_pid
         self._spec: Optional[Dict[str, Any]] = None
 
+    def top_users(self, n: int = 2) -> str:
+        """The programs other than ASH and its model holding the most memory, said: 'Chrome (3.1 GB) and Stremio (1.2 GB)'; '' when none is worth naming."""
+        by: Dict[str, int] = {}
+        for name, rss, pid in self.procs():
+            nm = _name(name)
+            if pid == self.own_pid or "language model" in nm:
+                continue
+            by[nm] = by.get(nm, 0) + rss
+        top = [(k, b) for k, b in sorted(by.items(), key=lambda kv: -kv[1]) if b >= 300 * 1024 ** 2][:n]
+        return " and ".join(f"{k} ({_gb(b)})" for k, b in top)
+
     def memory(self) -> str:
         pct, used, total = self.mem()
         by: Dict[str, int] = {}
