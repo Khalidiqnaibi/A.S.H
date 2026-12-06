@@ -8687,6 +8687,39 @@ class AmbientRuntime:
             return False
         return self._look_at_screen(ev, text)
 
+    _ABOUT_SCREEN = re.compile(r"\b(?:(?:on|at|in)\s+(?:my|the|this)\s+screen|in\s+front\s+of\s+me|(?:this|the|my)\s+(?:diagram|code|page|document|essay|slide|sheet|spreadsheet|file|window|error)\s+(?:here|in\s+front|on\s+(?:my|the)\s+screen|i'?m\s+(?:on|in|looking\s+at|working\s+on))|look\s+at\s+(?:my|the|this)\s+screen|(?:my|the)\s+current\s+(?:screen|window|page|tab)|on\s+this\s+(?:diagram|page|code|document|slide|sheet)|what\s+i'?m\s+(?:looking\s+at|working\s+on)\s+(?:now|right\s+now))\b", re.I)
+
+    def _screen_context(self, ev) -> None:
+        """'What do you think of the diagram in front of me?' / 'Look at my screen and tell me what you think of my code': a writing request about what is on the screen.
+        The model may write the answer, but only after ASH has read the screen and handed it what is there (4 Dec 19:14, 19:37, 19:53: it answered without
+        seeing anything). Not a rule: the line goes on; this only gathers the facts first."""
+        try:
+            self.brain.screen_note = ""
+        except Exception:
+            return
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return
+        text = str(getattr(ev, "text", "") or "")
+        if len(text) > 240 or not self._ABOUT_SCREEN.search(text):
+            return
+        sc = self.periphery.sensors.get("screenshot") if getattr(self, "periphery", None) is not None else None
+        if sc is None or not hasattr(sc, "look_now"):
+            self.brain.screen_note = "[You cannot see the person's screen: there is no screen reader here. Say so plainly; do not describe it.]"
+            return
+        try:
+            v = sc.look_now()
+        except Exception:
+            logger.exception("Reading the screen for the model failed")
+            v = {"ok": False}
+        who = (v.get("subject") or v.get("title") or "").strip()
+        body = " ".join(str(v.get("text") or "").split())[:900]
+        if not v.get("ok", True) or v.get("withheld") or not body:
+            why = "it is a private or blocked window" if v.get("withheld") else "no text could be read from it" if v.get("ok", True) else "the screen could not be read"
+            self.brain.screen_note = f"[You tried to read the person's screen{(' (' + who + ')') if who else ''} and {why}. Say exactly that; do not describe what is not known.]"
+            return
+        self.brain.screen_note = f"[What is on the person's screen now, read just now{(' -- ' + who) if who else ''}: \u201c{body}\u201d. Answer from this and say it is what you read.]"
+        self._last_sense, self._last_sense_t = "screen", self.clock()
+
     def _look_at_screen(self, ev, text: str) -> bool:
         sc = self.periphery.sensors.get("screenshot") if getattr(self, "periphery", None) is not None else None
         if sc is None or not hasattr(sc, "look_now"):
@@ -9580,6 +9613,7 @@ class AmbientRuntime:
         except Exception:
             logger.exception("Front of the router failed")
         self._join_cut_line(ev)                  # the rest of a cut-off line, said after 'say the rest?', goes with it
+        self._screen_context(ev)                 # a question about what is on the screen, for the model: the screen is read first and handed to it
         handled = self._rules(ev, now)
         self._repeat_learn(ev, bool(handled), now)
         if handled:
