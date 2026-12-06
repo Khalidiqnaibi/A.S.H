@@ -133,6 +133,34 @@ class Executor:
             logger.exception("Listing windows failed")
             return []
 
+    def focus_title(self, title: str) -> bool:
+        """Bring forward the visible window whose title is exactly `title` (ASH's own console, "A.S.H"), and check it is in front."""
+        if not sys.platform.startswith("win"):
+            return False
+        try:
+            import ctypes
+            import ctypes.wintypes as wt
+            user32 = ctypes.windll.user32
+            found = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+            def cb(hwnd, _l):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n and user32.IsWindowVisible(hwnd):
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    if buf.value.strip().lower() == title.strip().lower():
+                        found.append(hwnd)
+                return True
+            user32.EnumWindows(cb, 0)
+            if not found:
+                return False
+            user32.ShowWindow(found[0], 9)            # SW_RESTORE
+            return self._bring_front(user32, ctypes, found[0])
+        except Exception:
+            logger.exception("Could not bring %r forward", title)
+            return False
+
     @staticmethod
     def _bring_front(user32, ctypes, hwnd) -> bool:
         """Windows only lets the foreground program take the foreground: a key press from us and a brief share of the front window's input queue make it

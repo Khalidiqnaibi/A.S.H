@@ -40,6 +40,7 @@ BASELINE = {
     "_bare_stop_request",
     "_clock_request",
     "_go_ahead_request",
+    "_show_self_request",
     "_should_have_been_request",
     "_know_about_request",
     "_about_my_code_request",

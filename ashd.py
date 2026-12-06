@@ -594,6 +594,7 @@ def main() -> int:
                                         prefs_path=os.path.join(os.path.dirname(state_dir), "ui.json"))
                 profile = os.path.join(os.path.dirname(state_dir), "ui-window")
                 opener = lambda: open_window(console.url, profile_dir=profile)  # noqa: E731
+                runtime.console_opener = opener                                # 'switch to yourself' when the console window was closed
                 console.on_say, console.on_control, console.state_extra = attach_ui(
                     runtime, bus, opener=opener,
                     open_on_message=ucfg.get("open_on_message", True),

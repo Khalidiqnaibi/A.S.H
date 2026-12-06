@@ -837,6 +837,7 @@ class AmbientRuntime:
         self._arrival_at = 0.0
         self._dym = None                          # a "Did you mean ...?" waiting for yes or no: (phrase, when)
         self.hud_opener: Optional[Callable[[], str]] = None      # set by ashd once the console is up
+        self.console_opener: Optional[Callable[[], str]] = None  # set by ashd: opens the console window again
         self._said_later: "queue.Queue" = queue.Queue()
         self._phone_busy = False
         self.phone = None
@@ -9582,6 +9583,38 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _SHOW_SELF = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:(?:switch|go|change|take\s+me)\s+(?:back\s+)?to\s+(?:ash|a\.?s\.?h\.?|yourself|you|your\s+(?:window|console|screen|face))"
+                            r"|(?:show|bring\s+up|open)\s+(?:yourself|your\s+(?:window|console|face))|(?:show|bring)\s+yourself(?:\s+up)?|come\s+(?:back\s+)?(?:up|to\s+the\s+front))(?:[,\s]+ash)?(?:\s+please)?\W*$", re.I)
+    CONSOLE_TITLE = "A.S.H"
+
+    def _show_self_request(self, ev, now: float) -> bool:
+        """"Switch to Ash" / "switch to yourself" / "show yourself": ASH's own console window brought to the front (opened again if it was closed), checked, then said.
+        4 Dec 20:27 "Switch to Ash." got "Switch to what?" and "Switch to yourself." went to the model."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._SHOW_SELF.match(str(getattr(ev, "text", "") or "")):
+            return False
+        ex = getattr(getattr(self, "desktop", None), "ex", None)
+        ok = False
+        try:
+            ok = bool(ex is not None and hasattr(ex, "focus_title") and ex.focus_title(self.CONSOLE_TITLE))
+        except Exception:
+            logger.exception("Bringing the console forward failed")
+        if ok:
+            say = "Here I am."
+        elif self.console_opener is not None:
+            try:
+                how = self.console_opener()
+            except Exception:
+                logger.exception("Opening the console failed")
+                how = "none"
+            say = "My window was closed, so I opened it again." if how in ("app", "tab") else "I couldn't open my window -- it's at the console address in the settings."
+        else:
+            say = "I couldn't find my window to bring it forward."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": "switch to ASH"}
+        return True
+
     _GO_AHEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:ok(?:ay)?[,\s]+|yes[,\s]+|yeah[,\s]+)?(?:go\s+ahead|go\s+on|do\s+it|proceed|carry\s+on|continue|you\s+can\s+go(?:\s+ahead)?)(?:\s+(?:please|then|now))*\W*$", re.I)
 
     def _go_ahead_request(self, ev, now: float) -> bool:
@@ -9669,6 +9702,8 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        if self._show_self_request(ev, now):
+            return True
         if self._compound_request(ev, now):
             return True
         # A spoken line the recogniser cut off ("Ash, learn from Google how to..."): asked for the rest before ANY rule reads its first words as a whole request.
