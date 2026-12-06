@@ -9744,6 +9744,8 @@ class AmbientRuntime:
             return False
         if not self._IM_BACK.match(str(getattr(ev, "text", "") or "")):
             return False
+        if getattr(getattr(self, "guard", None), "active", False):
+            return False                         # guard mode is on: "I'm back" is what turns it off (guard.py), with what happened while they were away
         wb = getattr(self, "_welcome_due", None)
         self._welcome_due = None
         say = "Welcome back."
@@ -10096,8 +10098,6 @@ class AmbientRuntime:
             return True
         if not loose and self._bare_stop_request(ev, now):
             return True
-        if not loose and self._go_ahead_request(ev, now):
-            return True
         if self.wonder is not None and not guest and not loose:
             rep = self._wonder_hear(ev, now)
             if rep is not None and rep.consumed:
@@ -10263,6 +10263,8 @@ class AmbientRuntime:
         if not loose and self._dangling_request(ev, now):
             return True
         if not loose and self._statement_request(ev, now):
+            return True
+        if not loose and self._go_ahead_request(ev, now):      # last of all: every rule waiting for a yes ('close it?' -- 'do it') has had it first
             return True
         return False
 
