@@ -264,7 +264,7 @@ def p5_runtime():
     check("counted", rt.speech.stats["stopped"] == 1)
     rt.sp.ended_at = time.time() - 30                # quiet for a while now
     rt.say("stop")
-    check("'stop' while quiet goes on to the rest", rt.ash.calls == ["stop"], str(rt.ash.calls))
+    check("'stop' while quiet goes on to the rest of the rules, never the model (it is answered: nothing is running)", rt.ash.calls == [] and "nothing running" in (rt.out[-1] if rt.out else ""), f"{rt.ash.calls} {rt.out[-1:]}")
     rt.ash.calls.clear()
     rt.sp.act("just now")
     time.sleep(0.05)
