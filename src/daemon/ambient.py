@@ -9813,6 +9813,7 @@ class AmbientRuntime:
                     pass
         except Exception:
             pass
+        self._plain_question(ev)                 # "can you tell me what time it is" is "what time is it": the rule for the plain question takes it
         try:                                                        # the front of the router: what the Reading lets ASH do before any handler (front.py)
             from . import front as _front
             if _front.Front(self).handle(ev, now):
@@ -9941,6 +9942,22 @@ class AmbientRuntime:
                 self._briefing_inflight = None
 
     _COMMAND_VERBS = frozenset("switch open close shut turn play pause stop search mute unmute go show start launch restart lock skip next resume quit exit remind set cancel forget remember learn find read look take call send delete undo".split())
+
+    def _plain_question(self, ev) -> None:
+        """A question in a polite wrapper is asked plainly before any rule sees it (commands.plain_question; 152 in ideas-2026-12-06-more.md): "can you tell me what
+        time it is", "do you know what the date is", "I was wondering what day it is" all went to the model, or were read as a question about what ASH can do. The
+        words as said are kept in meta["heard_as"]."""
+        if not self._user_source(ev) or self._is_guest(ev):
+            return
+        try:
+            from .commands import plain_question
+            text = str(getattr(ev, "text", "") or "")
+            q = plain_question(text)
+        except Exception:
+            return
+        if q:
+            ev.meta = {**dict(getattr(ev, "meta", None) or {}), "heard_as": (getattr(ev, "meta", None) or {}).get("heard_as") or text, "plain": q}
+            ev.text = q
 
     def _expected_phrase(self, ev) -> None:
         """ASH's last line told the person exactly what to say ('Say \u201copen Claude\u201d'); within 40 s a spoken line that sounds like it is taken as it, and as said to

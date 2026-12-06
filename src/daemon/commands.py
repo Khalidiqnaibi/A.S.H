@@ -309,6 +309,29 @@ class Commands:
         return self.speller.correct(_fix_spelled(text or ""))
 
 
+# "Can you tell me what time it is", "do you know what the date is", "would you mind telling me what year it is", "I was wondering what day it is": the
+# question inside, asked plainly ("what time is it"), so the rule for the plain question takes it (152 in ideas-2026-12-06-more.md). 6 Dec probe: all went to the
+# model, or "do you know ..." was read as a question about what ASH can do.
+_POLITE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|um+|uh+|ok(?:ay)?)[,\s]+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:tell|show)\s+me|"
+                     r"(?:do|would)\s+you\s+(?:happen\s+to\s+)?know|would\s+you\s+mind\s+telling\s+me|i\s+(?:was|am|'m)\s+wondering|i'?d\s+like\s+to\s+know|"
+                     r"(?:please\s+)?tell\s+me|any\s+idea|let\s+me\s+know)[,\s]+(?P<q>(?:what|which|who|whose|where|when|how(?:\s+(?:much|many|long|far|old|big))?)\b.*?)"
+                     r"(?:[,\s]+(?:please|ash|thanks|thank\s+you))*\s*[?.!]*\s*$", re.I)
+_EMBEDDED = re.compile(r"^(?P<w>what(?:\s+(?:time|day|date|year|month|model|song))?|which\s+\w+|who|whose\s+\w+|where|when|how(?:\s+(?:much|many|long|far|old|big)(?:\s+\w+)?)?)\s+"
+                       r"(?P<s>.+?)\s+(?P<v>is|are|am|was|were|has|have)(?P<tail>\s+(?:at|on|in|for|now|today|right\s+now|left|using|running))?$", re.I)
+
+
+def plain_question(text: str) -> str:
+    """The question inside a polite wrapper, in question word order: "can you tell me what time it is" -> "what time is it", "do you happen to know what my battery
+    is at" -> "what is my battery at". "" when the line is not wrapped that way, or the question inside is already in question order ("tell me what you think" stays)."""
+    m = _POLITE.match((text or "").strip())
+    if not m:
+        return ""
+    e = _EMBEDDED.match(m.group("q").strip())
+    if not e or re.match(r"^(?:is|are|am|was|were|has|have)\b", e.group("s"), re.I):
+        return ""
+    return f"{e.group('w')} {e.group('v')} {e.group('s')}{e.group('tail') or ''}"
+
+
 # Words the rules know beyond the catalog's phrases (so "notpad", "calender", "wether", "remnd" are fixed too).
 EXTRA_VOCAB = (
     "open launch start close quit exit stop pause unpause resume play skip next previous louder quieter softer volume mute unmute "
