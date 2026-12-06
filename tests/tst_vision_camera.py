@@ -164,6 +164,22 @@ def v3_answers():
     check("held: 'a' before a vowel", tv.looking([T("umbrella", .9, MID)]).hear("what am I holding") == "It's an umbrella.")
     check("held: only you in the picture", "closer to the camera, in the middle" in tv.looking([T("person", .9, (0, 0, 640, 480))]).hear("what am I holding"))
     check("held: a taught thing beats what the detector calls it", "your blue mug" in _taught_mug().hear("what am I holding"))
+
+    class Flip(tv.FakeObjects):                  # a different guess on each picture, as the real detector did (lighter, hairspray, matchstick)
+        def __init__(self, seq):
+            super().__init__()
+            self.seq = seq
+
+        def detect(self, img):
+            self.calls += 1
+            return [self.seq[(self.calls - 1) % len(self.seq)]]
+    fl = tv.looking(objects=Flip([T("lighter", .4, MID), T("hair drier", .35, MID), T("toothbrush", .3, MID)]))
+    said = fl.hear("what am I holding")
+    check("unsure and the pictures disagree: says it can't tell, names the two likeliest, no flip-flop", said.startswith("I can't tell for sure") and "lighter" in said, said)
+    check("...from three pictures, not one", fl.objects.calls >= 3, str(fl.objects.calls))
+    ag = tv.looking(objects=Flip([T("watch", .4, MID), T("watch", .45, MID), T("cup", .2, MID)]))
+    said = ag.hear("what am I holding")
+    check("unsure but the pictures mostly agree: the one they agree on", said == "I think it's a watch, but I'm not sure.", said)
     check("'what is this thing' is the same question", h.hear("what is this thing") == "It's a watch.")
 
     snap_dir = tempfile.mkdtemp()

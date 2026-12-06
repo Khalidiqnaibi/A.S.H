@@ -635,7 +635,23 @@ class Looking:
             return "I can't make out what you're holding -- try holding it closer to the camera, in the middle."
         if best.score >= self._sure():
             return f"It's {_a(best.label)}."
-        return f"I think it's {_a(best.label)}, but I'm not sure."
+        # Unsure from one picture: two more, and a vote. One frame at a time it said a lighter, then a hairspray, then a matchstick for the same thing in the same hand.
+        votes = {best.label: float(best.score)}
+        for _ in range(2):
+            try:
+                f2, _why = self.eye.look(now)
+            except Exception:
+                f2 = None
+            if f2 is None:
+                break
+            b2 = self._held(f2)
+            if b2 is not None:
+                votes[b2.label] = votes.get(b2.label, 0.0) + float(b2.score)
+        ranked = sorted(votes.items(), key=lambda kv: -kv[1])
+        total = sum(votes.values()) or 1.0
+        if len(ranked) > 1 and ranked[0][1] < 0.6 * total:
+            return f"I can't tell for sure -- it looks like {_a(ranked[0][0])} or {_a(ranked[1][0])}. Hold it closer to the camera, in the middle?"
+        return f"I think it's {_a(ranked[0][0])}, but I'm not sure."
 
     def look_at_me(self, frame, now: Optional[float] = None) -> str:
         """"Look at me" / "can you see me?": whether someone is there, and who if it knows."""
