@@ -194,8 +194,15 @@ def p8_diagnose():
         check(f"{t!r} is answered by the doctor from the real numbers, no model", len(rt.ash.calls) == n and "memory is 93% full" in rt.out[-1], rt.out[-1][:120])
 
 
+def p9_no_process_list():
+    print("\n=== P9. No process list: no blank where the names go (6 Dec live run: 'most of it is .') ===")
+    d = PCDoctor(reader=lambda: snap(mem=94, cpu=95, groups=[]))
+    says = [f.say for f in d.findings(snap(mem=94, cpu=95, groups=[]))]
+    check("memory and processor are said without an empty list of names", any(t.startswith("memory is 94% full") for t in says) and not any("most of it is" in t or t.rstrip().endswith("--") for t in says), str(says))
+
+
 if __name__ == "__main__":
-    for fn in (p1_asking, p2_findings, p3_using, p4_fine, p5_closing, p6_runtime, p7_off_the_loop, p8_diagnose):
+    for fn in (p1_asking, p2_findings, p3_using, p4_fine, p5_closing, p6_runtime, p7_off_the_loop, p8_diagnose, p9_no_process_list):
         fn()
     print("\nALL PASS" if tw.OK else "\nFAILED")
     sys.exit(0 if tw.OK else 1)

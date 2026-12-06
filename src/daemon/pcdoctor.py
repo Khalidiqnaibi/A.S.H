@@ -256,13 +256,14 @@ class PCDoctor:
             top = self._top(s, 3, "rss")
             names = ", ".join(f"{nice(g.name)} {_gb(g.rss)}" for g in top)
             cand = next((g for g in top if self.closable(g)), None)
-            out.append(Finding("memory", f"memory is {s.mem_percent:.0f}% full ({_gb(s.mem_used)} of {_gb(s.mem_total)}) -- "
-                                         f"most of it is {names}", min(1.0, s.mem_percent / 100.0), cand))
+            # 6 Dec live run: with no process list "most of it is ." was said -- a blank where the names go is left out
+            out.append(Finding("memory", f"memory is {s.mem_percent:.0f}% full ({_gb(s.mem_used)} of {_gb(s.mem_total)})" + (f" -- most of it is {names}" if names else ""),
+                               min(1.0, s.mem_percent / 100.0), cand))
         if s.cpu >= self.cpu_high:
             top = self._top(s, 3, "cpu")
             names = ", ".join(f"{nice(g.name)} {self._cpu_of(g, s):.0f}%" for g in top)
             cand = next((g for g in top if self.closable(g)), None)
-            out.append(Finding("cpu", f"the processor is at {s.cpu:.0f}% -- {names}", min(1.0, s.cpu / 100.0), cand))
+            out.append(Finding("cpu", f"the processor is at {s.cpu:.0f}%" + (f" -- {names}" if names else ""), min(1.0, s.cpu / 100.0), cand))
         if s.swap_percent >= 60 and s.mem_percent >= 75:
             out.append(Finding("swap", f"it is swapping to disk ({s.swap_percent:.0f}% of the page file in use), which slows "
                                        "everything down", 0.6))
