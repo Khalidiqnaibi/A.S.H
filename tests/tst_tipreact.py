@@ -27,6 +27,7 @@ def t1_reaction():
     orig = rt.response_sink
     rt.response_sink = lambda text, meta=None: sent.append(text)
     rt._is_free_moment = lambda now: True
+    rt._tip_context_words = lambda: ["notes", "remind", "music", "browser", "screen", "files", "video", "learn"]      # a tip has to fit what is in front of them now
     rt._tip_at = 0.0
     rt.started_at = time.time() - 3600.0
     rt.stats["responded"] = max(rt.stats.get("responded", 0), 10)

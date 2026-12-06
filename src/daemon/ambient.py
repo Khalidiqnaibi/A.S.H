@@ -3976,12 +3976,49 @@ class AmbientRuntime:
             return   # never while a question of ASH's is waiting for its answer or the person is in the middle of talking (2 Dec 13:33: a tip landed between 'is that right?' and 'keep them')
         from . import manualpages as mp
         used = getattr(self, "_used_features", {})
+        # 4 Dec 19:16: "Did you know? control: click, scroll..." while they were drawing a database diagram -- the first unused feature in page order, whatever they were doing.
+        # Now the unused feature that fits what is in front of them (the window, the topics being talked about, the project); none fits, no tip.
+        ctx = set(self._tip_context_words())
+        best, best_score = None, 0
         for h, p in mp.pages().items():
-            if p.synopsis and p.label and h not in used and h not in ("_manualdesk_request", "_memdesk_request"):
-                self._tip_at = now
-                self._tip_shown = (now, h, str(getattr(p, "section", "") or h))      # what the person's next line may be a reaction to ("i know these and have used them often", 5 Dec 11:00)
-                self.response_sink(f"Did you know? {mp.render(p, short=True)} (say “no tips” to stop these)", {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
-                return
+            if not (p.synopsis and p.label) or h in used or h in ("_manualdesk_request", "_memdesk_request"):
+                continue
+            words = set(re.findall(r"[a-z]{4,}", (str(p.synopsis) + " " + str(p.label) + " " + str(getattr(p, "section", "") or "")).lower()))
+            score = len({w[:5] for w in words} & {w[:5] for w in ctx})
+            if score > best_score:
+                best, best_score = (h, p), score
+        if best is None:
+            self._tip_at = now - 86400.0 + 3600.0                      # nothing fits now: look again in an hour, not tomorrow
+            return
+        h, p = best
+        self._tip_at = now
+        self._tip_shown = (now, h, str(getattr(p, "section", "") or h))      # what the person's next line may be a reaction to ("i know these and have used them often", 5 Dec 11:00)
+        self.response_sink(f"Did you know? {mp.render(p, short=True)} (say “no tips” to stop these)", {"addressed": False, "source": "watch", "attention": None, "pathway": "watch"})
+
+    _TIP_APP_WORDS = {"drawio": "diagram screen read look", "draw.io": "diagram screen read look", "code": "code file project screen", "pycharm": "code file project",
+                      "chrome": "browser tabs page read", "msedge": "browser tabs page read", "opera": "browser tabs page read", "firefox": "browser tabs page read",
+                      "spotify": "music play song", "stremio": "video watch notes", "vlc": "video watch notes", "word": "document read notes", "winword": "document read notes",
+                      "acrobat": "document read pdf", "notepad": "notes file", "obsidian": "notes", "explorer": "files folder find"}
+
+    def _tip_context_words(self) -> List[str]:
+        """What a tip has to fit: the window in front and what that app is for, the topics of the last minutes, the projects said."""
+        out: List[str] = []
+        try:
+            out += re.findall(r"[a-z]{4,}", self._front_title().lower())
+            aw = self.periphery.sensors.get("active_window") if getattr(self, "periphery", None) is not None else None
+            proc = re.sub(r"\.exe$", "", str(getattr(aw, "last_process", "") or "").lower())
+            for k, v in self._TIP_APP_WORDS.items():
+                if k in proc or k in self._front_title().lower():
+                    out += v.split()
+            ts = getattr(self, "_tstack", None)
+            for t in (ts.topics() if ts is not None else []):
+                out += re.findall(r"[a-z]{4,}", t.lower())
+            pj = getattr(self, "projects", None)
+            for k in list(getattr(pj, "items", {}) or {})[-3:]:
+                out += re.findall(r"[a-z]{4,}", k)
+        except Exception:
+            logger.debug("tip context failed", exc_info=True)
+        return out
 
     def _memdesk_request(self, ev, now: float) -> bool:
         """The memory front desk (memdesk.py): every 'what do you know / remember / hold / think about X' goes through knowabout.gather once, with where the answer came from; with no topic it asks which store

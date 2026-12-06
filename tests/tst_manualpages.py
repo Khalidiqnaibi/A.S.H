@@ -62,6 +62,7 @@ def main():
     orig_sink = rt.response_sink
     rt.response_sink = lambda text, meta=None: sent.append(text)
     rt._is_free_moment = lambda now: True
+    rt._tip_context_words = lambda: ["notes", "remind", "music", "browser", "screen", "files", "video", "learn"]      # a tip has to fit what is in front of them now
     rt._tip_at = 0.0
     rt.started_at = time.time() - 3600.0      # a settled session: up an hour, a few exchanges (a tip never takes the first free moment)
     rt.stats["responded"] = max(rt.stats.get("responded", 0), 10)
@@ -85,6 +86,22 @@ def main():
     rt._tip_at = 0.0
     rt._tip_step(time.time() + 90000)
     check("'no tips' turns them off", "no more tips" in out[-1] and len(sent) == 1, f"{out[-1]} {sent}")
+    # 4 Dec 19:16: "control: click, scroll..." while drawing a database diagram. A tip has to fit what is in front of them; nothing fits, no tip.
+    import time as _t
+    rt2 = __import__("tst_modellast").rig()
+    got = []
+    rt2.response_sink = lambda text, meta=None: got.append(text)
+    rt2._is_free_moment = lambda now: True
+    rt2.started_at = _t.time() - 3600.0
+    rt2.stats["responded"] = 10
+    rt2._tip_at = 0.0
+    rt2._tip_context_words = lambda: ["zzqx", "wvvk"]
+    rt2._tip_step(_t.time())
+    check("nothing fits what they are doing: no tip", got == [], str(got))
+    rt2._tip_at = 0.0
+    rt2._tip_context_words = lambda: ["diagram", "screen", "read", "look"]
+    rt2._tip_step(_t.time())
+    check("drawing a diagram: the tip is one that fits it", got and any(w in got[0].lower() for w in ("screen", "read", "look")), str(got))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
