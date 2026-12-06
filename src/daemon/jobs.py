@@ -62,6 +62,15 @@ class Jobs:
             self.items = self.items[-20:]
 
         started_wall = time.time()
+        slow_timer = None
+
+        def still():
+            # The limit (slow_s) was kept and never used: a lookup that took a minute was silent the whole time after its acknowledgement.
+            if job.state == "running" and not job.cancel.is_set():
+                try:
+                    self.say(f"Still working on {label} -- I'll tell you when I have it. Say \u201cstop that\u201d to drop it.")
+                except Exception:
+                    logger.exception("Could not say a job is still running")
 
         def run():
             try:
@@ -72,6 +81,8 @@ class Jobs:
                 logger.exception("Job %r failed", label)
                 job.state = "failed"
                 text = f"I couldn't finish {label}: {type(e).__name__}."
+            if slow_timer is not None:
+                slow_timer.cancel()
             if text and not job.cancel.is_set():
                 if not self.sync and job.state == "done":
                     # 29 Nov: a quick job (reading a folder: 10 ms) said its result BEFORE "Reading it -- I'll tell you what I kept." was spoken. The acknowledgement comes first.
@@ -91,6 +102,10 @@ class Jobs:
         if self.sync:
             run()
             return ""
+        if self.slow_s and self.slow_s > 0:
+            slow_timer = threading.Timer(self.slow_s, still)
+            slow_timer.daemon = True
+            slow_timer.start()
         threading.Thread(target=run, daemon=True, name=f"ash-job-{job.id}").start()
         return ack or f"Working on {label} -- I'll tell you when I have it."
 

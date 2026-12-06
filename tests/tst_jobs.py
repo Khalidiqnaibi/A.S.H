@@ -104,7 +104,24 @@ def j4_ack_first():
     check("the ack comes first, then the result", [o[0] for o in order] == ["ack", "result"], str(order))
 
 
+def j5_still_working():
+    print(chr(10) + "=== J5. A job past its limit says it is still working, once; a quick one does not ===")
+    import time as _t
+    from src.daemon.jobs import Jobs
+    said = []
+    js = Jobs(say=said.append, slow_s=0.2)
+    js.start("the slow lookup", lambda: _t.sleep(0.6) or "x", lambda r: "Done: the slow lookup.")
+    _t.sleep(1.2)
+    still = [x for x in said if x.startswith("Still working on the slow lookup")]
+    check("past its limit: one 'still working', then the result", len(still) == 1 and said[-1] == "Done: the slow lookup.", str(said))
+    said.clear()
+    js.start("the quick one", lambda: "y", lambda r: "Done: the quick one.")
+    _t.sleep(0.8)
+    check("quick: only the result", said == ["Done: the quick one."], str(said))
+
+
 if __name__ == "__main__":
+    j5_still_working()
     j1_jobs()
     j2_cancel_and_fail()
     j3_runtime()
