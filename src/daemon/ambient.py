@@ -9600,6 +9600,32 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _IM_BACK = re.compile(r"^\W*(?:(?:hey|hi|hello|ok(?:ay)?)[,\s]+)?(?:ash[,\s]+)?(?:i'?m|i\s+am)\s+(?:back|home|here\s+again)(?:\s+(?:now|again))?(?:[,\s]+ash)?\W*$", re.I)
+
+    def _im_back_request(self, ev, now: float) -> bool:
+        """"I'm back": one welcome, by rule. Before this the model answered "I'm back" and then the welcome-back moment came as well -- two greetings. A welcome that
+        was waiting is said now, in answer, with what happened while they were away, and is not said again."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._IM_BACK.match(str(getattr(ev, "text", "") or "")):
+            return False
+        wb = getattr(self, "_welcome_due", None)
+        self._welcome_due = None
+        say = "Welcome back."
+        d = getattr(self, "dwell", None)
+        if wb is not None and d is not None:
+            try:
+                say = d.welcome_back(wb)
+                from . import away
+                extra = away.digest(self, wb.since, now, welcome=True)
+                if extra:
+                    say = f"{say} {extra}"
+            except Exception:
+                logger.debug("welcome on 'I'm back' failed", exc_info=True)
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": "I'm back"}
+        return True
+
     _CORR_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:why\s+(?:do|did|are)\s+you\s+(?:keep\s+)?correct(?:ing)?\s+(?:yourself|your\s+(?:answers?|replies|lines?))"
                          r"|what\s+did\s+you\s+(?:just\s+)?(?:correct|change|fix)(?:\s+in\s+your\s+(?:answer|reply))?|how\s+(?:often|many\s+times)\s+(?:do|did)\s+you\s+correct\s+yourself"
                          r"|why\s+(?:do|did)\s+you\s+(?:keep\s+)?(?:changing|change)\s+your\s+(?:answers?|replies))\b[^?]*\??\s*$", re.I)
@@ -9746,6 +9772,8 @@ class AmbientRuntime:
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
+        if self._im_back_request(ev, now):
+            return True
         if self._corrections_request(ev, now):
             return True
         if self._show_self_request(ev, now):
