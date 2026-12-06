@@ -98,6 +98,12 @@ def k4_architecture():
     check("the unused report names real modules only", all(w.strip("(,").split(" ")[0] in g["modules"] for w in re.findall(r"\b[a-z_]+ \(\d[\d,]* lines\)", un) for w in [w]), un[:160])
     check("a function is named with its place", "response_sink is in ambient.py at line" in (codegraph.function_about(g, "what does your response sink do") or ""))
     check("no function by those words: None", codegraph.function_about(g, "what does your name do") is None)
+    # 4 Dec 13:01 "how doe your concepts connections work" (the capability list answered); "how do your eyes work" (the model); "how does a car engine work" (ASH's module count)
+    check("a typo'd 'how doe your X work' is a question about a feature", codegraph.is_code_question("how doe your concepts connections work"))
+    check("...answered by the mind's flow, not a module that only sounds like a word", codegraph.describe(g, "how does your concepts connections work").startswith("My mind:"),
+          codegraph.describe(g, "how does your concepts connections work")[:80])
+    check("the eyes have a flow, naming real modules", codegraph.describe(g, "how do your eyes work").startswith("My seeing:") and all(m in g["modules"] for m in codegraph._FEATURE_MODULES["seeing"]))
+    check("'how does a car engine work' is not about ASH", not codegraph.is_code_question("how does a car engine work"))
     rt = tm.rig()
     for said, mark in (("describe your architecture", "built in layers"), ("which of your parts are never used", "imported by no other module"),
                        ("what happens to a line I say to you from start to finish", "rule handlers in order"), ("what does your response sink do", "response_sink is in ambient.py")):

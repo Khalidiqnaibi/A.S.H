@@ -5028,6 +5028,10 @@ class AmbientRuntime:
             from . import delegate
             route = self._meaning_route(text)
             label = "research_goal" if delegate.wants_goal(text) else (route.label if route is not None and route.sure else "")
+            if label and label not in meaning_jarvis.LABELS:
+                from . import codegraph as _cg
+                if _cg.is_code_question(text):
+                    label = ""                                   # a sure label of some other feature does not hide a question about ASH's own workings (4 Dec 13:01)
             if not label:
                 from . import codegraph
                 from . import selfmodel as _sm

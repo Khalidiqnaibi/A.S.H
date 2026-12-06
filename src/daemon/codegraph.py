@@ -140,11 +140,15 @@ FLOWS: Dict[str, str] = {
     "knowing": "before the model answers a question about a concept ASH holds nothing on, the knowing gate (knowing.py, ambient._knowing_gate) learns it from the web within a small budget and asks again with the concept held",
     "control": "'press / click / switch / open' lines are read by control.py and ctlmore.py into steps, run through the desktop actuator, and checked afterwards; each reversible act is written to the action ledger (actledger.py) so 'undo that' works",
     "mind": "concepts grow in src/concepts as clusters of sentences (network.py, Hebbian and decay), are named by mindnames.py, and are read by comprehend.py, topicstack.py and mindbrief.py when a belief or an opinion is asked about",
+    "seeing": "two kinds of eyes, both only when asked or switched on: the camera (eye.py takes one frame; looking.py names what is held up or who is there with the object and face "
+               "models in backends.py, and votes over three pictures when unsure; presence.py and scene.py keep who and what was seen as labels, never pictures; vlm.py answers open "
+               "questions about a picture only if switched on) and the screen (screen.py takes the screenshot and the window's name, screenread.py turns it into words, and a "
+               "question about the screen is read before the model is asked)",
     "self knowledge": "selfknow.py answers what ASH is running on from live state; codegraph.py answers about the source: what a module is for, who uses it, what tests it, how a feature flows, the weak spots",
 }
 _FEATURE_WORDS: Dict[str, List[str]] = {
     "learning": ["learn", "lesson", "study", "taught", "teach"], "memory": ["memory", "memories", "remember", "claim", "episode"], "routing": ["routing", "route", "classif", "which handler"],
-    "hearing": ["hear", "microphone", "voice", "speech", "recogni"], "knowing": ["knowing gate"], "control": ["click", "press", "keyboard", "computer control"], "mind": ["mind", "concept"],
+    "hearing": ["hear", "microphone", "voice", "speech", "recogni"], "knowing": ["knowing gate"], "control": ["click", "press", "keyboard", "computer control"], "mind": ["mind", "concept"], "seeing": ["eyes", "vision", "camera", "see", "seeing", "sight", "look"],
     "self knowledge": ["knowledge of your code", "self knowledge", "know yourself", "know your own code"],
 }
 _FEATURE_MODULES: Dict[str, List[str]] = {
@@ -153,6 +157,7 @@ _FEATURE_MODULES: Dict[str, List[str]] = {
     "routing": ["ambient", "meaning", "chooser", "comprehend", "arbiter", "coverage", "brain"],
     "hearing": ["mic", "address", "misheard", "ctlhear"], "knowing": ["knowing"], "control": ["control", "ctlmore", "ctlhear", "ctlbridge", "actledger", "desktop"],
     "mind": ["mind", "mindnames", "comprehend", "topicstack", "mindbrief", "dialogue", "claims", "network"], "self knowledge": ["selfknow", "codegraph", "selfmodel"],
+    "seeing": ["looking", "eye", "backends", "presence", "scene", "vlm", "screen", "screenread"],
 }
 
 
@@ -219,15 +224,18 @@ def _find(g: Dict[str, Any], text: str) -> List[str]:
 def is_code_question(text: str) -> bool:
     """'What does youtube.py do', 'what does your predictive model do', 'what is the chooser module for': the frame of a question about one of ASH's own parts -- the fallback when the encoder has not seen the module's name."""
     t = (text or "").strip().lower()
+    t = re.sub(r"\b(?:doe|dose|doez)\b", "does", t)             # 4 Dec 13:01 "how doe your concepts connections work"
     if is_architecture_question(t):
         return True
+    if re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*how\s+(?:does|do)\s+your\s+[a-z' ]{2,40}?\s+work\W*$", t) and _feature_of(t):
+        return True                                               # "how do your concepts' connections work": one of the features whose flow is written down (FLOWS)
     if re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is)\s+(?:your|the)\s+[a-z0-9_ ]{3,40}?\s+(?:do|work|works|for|mean)\W*$", t):
         try:
             if function_about(build(), t, min_width=2) is not None:             # two words at least: "how does your memory work" is the self-model's, not a function called memory
                 return True                                   # "what does your response sink do": a function of mine, by the words for it
         except Exception:
             pass
-    return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?!you\s+(?:think|feel|reckon|find|see|notice|make)\b)(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
+    return bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*(?:what|how)\s+(?:does|do|is|are)\s+(?!an?\s)(?!you\s+(?:think|feel|reckon|find|see|notice|make)\b)(?:your\s+|the\s+|my\s+)?[a-z0-9_ ]{2,30}?(?:\.py|\s+(?:module|model|file|code|router|engine|layer))\b.*$", t)) or \
         bool(re.match(r"^\W*(?:(?:and|so|ok(?:ay)?|ash)[,\s]+)*what\s+does\s+[a-z0-9_]+\.py\s+do\W*$", t))
 
 
@@ -346,7 +354,8 @@ def describe(g: Dict[str, Any], text: str, taught: Optional[Dict[str, str]] = No
             return f"I have no module or file called {nm}.{hint}"
     feat = _feature_of(text)
     generic = {w for ws in _FEATURE_WORDS.values() for w in ws} | set(_FEATURE_WORDS)
-    if feat and feat in FLOWS and all(n in generic for n in found):
+    exact = [n for n in found if re.search(r"\b" + re.escape(n.lower()) + r"\b", (text or "").lower())]
+    if feat and feat in FLOWS and (all(n in generic for n in found) or not exact):     # "concepts connections": a feature named, a module only sounded like ("corrections")
         ms = _modules_of(g, feat)
         names = ", ".join(f"{n} ({mods[n]['lines']:,} lines)" for n in ms[:5])
         return f"My {feat}: {FLOWS[feat]}." + (f" The code is in {names}." if names else "")
