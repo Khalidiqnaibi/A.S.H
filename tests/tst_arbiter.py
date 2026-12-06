@@ -169,6 +169,10 @@ def a4_runtime():
     out, model = say(rt, "no, from my notes")
     check("a redirect to a place with nothing says so, honestly", out and "your notes" in out and "nothing about" in out and not model, f"{out!r}")
 
+    rt._user_sentences = lambda: ["my brother omar has a dog called rex", "my brother omar has a dog called rex [mentions: omar]"]
+    out, model = say(rt, "who is omar")
+    check("a line kept twice (said, and in an episode) is quoted once (6 Dec live run: “X” / “X”)", out and out.lower().count("has a dog called rex") == 1, f"{out!r}")
+
     rt2 = runtime()
     rt2.facts.cfg.enabled = False
     out, model = say(rt2, "who is Zyxwvut")

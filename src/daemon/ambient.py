@@ -8436,6 +8436,10 @@ class AmbientRuntime:
             lines = [s for s in self._user_sentences() if word.search(s.lower()) and re.sub(r"[^a-z0-9 ]", "", s.lower()).strip() != _asked]      # never the question itself as the evidence (5 Dec 23:02)
         except Exception:
             lines = []
+        _once = {}                               # 6 Dec live run: one line kept twice (as said, and in an episode) was quoted twice -- "X” / “X"
+        for ln in lines:
+            _once.setdefault(re.sub(r"[^a-z0-9 ]", "", re.sub(r"\s*\[mentions:[^\]]*\]", "", ln).lower()).strip(), ln)
+        lines = list(_once.values())
         if lines:
             # The episode's own "[mentions: lieth, khalid]" tag is bookkeeping, not something that was said
             recent = [re.sub(r"\s*\[mentions:[^\]]*\]", "", ln).strip()[:140] for ln in lines[-2:]]
