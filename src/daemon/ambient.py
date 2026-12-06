@@ -6594,8 +6594,30 @@ class AmbientRuntime:
             return False
         if not say:
             return False
+        if say == "Playing.":
+            say = self._verify_playing(say)
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
+
+    def _verify_playing(self, say: str, wait_s: float = 1.5) -> str:
+        """After the play key: is something playing now? The key only asks; 3 Dec 11:20 'play a song' got 'Playing.' with nothing playing, and 'no u didnt' was right.
+        With the now-playing sensor there, it is asked for a little while; something on -> 'Playing <it>.'; nothing -> said plainly. No sensor: the key press is said, not a claim."""
+        np = getattr(self.periphery, "sensors", {}).get("now_playing") if getattr(self, "periphery", None) is not None else None
+        if np is None or not hasattr(np, "playing_now"):
+            return "Pressed play."
+        deadline = time.time() + wait_s
+        while True:
+            try:
+                now_on = np.playing_now()
+            except Exception:
+                now_on = []
+            if now_on:
+                it = now_on[0]
+                name = str(getattr(it, "item", "") if not callable(getattr(it, "item", None)) else it.item())
+                return f"Playing {name}." if name else "Playing."
+            if time.time() >= deadline:
+                return "I pressed play, but nothing seems to be playing -- is a music app open? Say \u201copen Spotify\u201d, or \u201cplay <a song> on YouTube\u201d."
+            time.sleep(0.25)
 
     def _reminder_step(self, now: float):
         """Say the reminders that are due. Asked for, so quiet hours do not
