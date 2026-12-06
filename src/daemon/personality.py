@@ -26,14 +26,31 @@ _UNSAFE = re.compile(r"\d|[\/]|https?:|www\.|[\"“”]|\?|:\s|\n")
 _SOURCES = {"answer", "followup", "social", "rule", "explain"}
 
 
+# The humour dial (TARS's "humour setting"): set by the person, it decides how often a mood remark is added -- never, now and then, often -- and what tone the model
+# is asked for. Facts never change with it.
+HUMOR_EVERY = {0: 0, 1: 9, 2: 5, 3: 3}
+HUMOR_WORDS = {0: "serious, no jokes", 1: "mostly serious", 2: "normal", 3: "playful"}
+HUMOR_NOTE = {0: "[Tone: serious and plain. No jokes, no playful asides.]", 1: "[Tone: mostly serious; at most a light touch.]", 2: "",
+              3: "[Tone: warm and playful, a light joke is welcome when it fits -- never at the cost of a fact.]"}
+
+
 class Persona:
     def __init__(self, every: int = 5):
         self.every = max(1, int(every))
         self.n = 0
         self.last = ""
+        self.humor = 2
+
+    def set_humor(self, level: int) -> int:
+        self.humor = max(0, min(3, int(level)))
+        if HUMOR_EVERY[self.humor]:
+            self.every = HUMOR_EVERY[self.humor]
+        return self.humor
 
     def flavor(self, text: str, mood: str = "neutral", user: str = "neutral", room: str = "calm", source: str = "answer") -> str:
         t = (text or "").strip()
+        if getattr(self, "humor", 2) == 0:
+            return text                                        # the person asked for no jokes
         remarks = _REMARKS.get((mood or "").lower())
         if not t or not remarks or source not in _SOURCES:
             return text

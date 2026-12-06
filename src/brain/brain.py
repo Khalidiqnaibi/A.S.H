@@ -728,6 +728,9 @@ class Brain:
         ev = [e[1] for e in (getattr(self, "last_evoked", None) or [])]
         if ev:                                   # what this line evoked, with hubs and rule sentences left out (concepts/hubs.py)
             note = (note + " [This line brings to mind: " + ", ".join(ev) + ".]").strip()
+        tn = str(getattr(self, "tone_note", "") or "")
+        if tn:                                   # the humour dial the person set (daemon/personality.py): tone only, for every answer until it is changed
+            note = (note + " " + tn).strip()
         rn = str(getattr(self, "repair_note", "") or "")
         if rn:                                   # the person is frustrated (daemon/repair.py): short, no guessing, no questions back
             note = (note + " " + rn).strip()

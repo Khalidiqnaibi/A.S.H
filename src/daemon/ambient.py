@@ -9764,6 +9764,34 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": "I'm back"}
         return True
 
+    _HUMOR_DOWN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?serious|no\s+(?:more\s+)?jokes|stop\s+(?:joking|being\s+(?:funny|silly|playful))|tone\s+it\s+down|less\s+jokes|fewer\s+jokes|be\s+less\s+(?:funny|playful|silly))(?:\s+please)?\W*$", re.I)
+    _HUMOR_UP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:be\s+(?:more\s+)?(?:funny|funnier|playful|silly)|joke\s+more|lighten\s+up|more\s+jokes|you\s+can\s+joke(?:\s+again)?|be\s+less\s+serious)(?:\s+please)?\W*$", re.I)
+    _HUMOR_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)\s+your\s+(?:humou?r|joke)\s+(?:level|setting)|how\s+funny\s+are\s+you(?:\s+set)?(?:\s+right\s+now)?)\W*$", re.I)
+
+    def _humor_request(self, ev, now: float) -> bool:
+        """"Be more serious" / "no jokes" / "be funnier" / "what's your humour level": a dial the person sets (personality.py). It changes how often a mood remark
+        is added and the tone the model is asked for, never what is said. Both went to the model (6 Dec)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import personality as _pers
+        text = str(getattr(ev, "text", "") or "")
+        if getattr(self, "_remarker", None) is None:
+            self._remarker = _pers.Persona()
+        p = self._remarker
+        if self._HUMOR_DOWN.match(text):
+            lvl = p.set_humor(0 if re.search(r"\bno\s+(?:more\s+)?jokes|stop\s+joking|serious\b", text, re.I) else p.humor - 1)
+        elif self._HUMOR_UP.match(text):
+            lvl = p.set_humor(p.humor + 1 if p.humor < 3 else 3)
+        elif self._HUMOR_Q.match(text):
+            self._wonder_say(ev, type("R", (), {"say": f"My humour is set to {p.humor} of 3: {_pers.HUMOR_WORDS[p.humor]}.", "outcome": "desktop"})())
+            return True
+        else:
+            return False
+        self.brain.tone_note = _pers.HUMOR_NOTE[lvl]
+        say = {0: "Okay, serious from now on -- no jokes.", 1: "Okay, mostly serious.", 2: "Okay, back to normal.", 3: "Okay, I'll be a bit more playful."}[lvl]
+        self._wonder_say(ev, type("R", (), {"say": say + f" (Humour {lvl} of 3.)", "outcome": "desktop"})())
+        return True
+
     def _forget_span_request(self, ev, now: float) -> bool:
         """"Forget the last 10 minutes": what would go is counted and said, and asked about; a yes removes it from every store (forgetspan.py). Not undoable, so asked."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -10026,6 +10054,8 @@ class AmbientRuntime:
         if self._forget_span_request(ev, now):     # "forget the last 10 minutes" is a span of time, not a subject called that (6 Dec)
             return True
         if self._im_back_request(ev, now):
+            return True
+        if self._humor_request(ev, now):
             return True
         if self._trigger_request(ev, now):
             return True
