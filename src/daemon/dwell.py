@@ -91,7 +91,6 @@ class Dwell:
         self._idle = 0.0
         self.away_from: Optional[float] = None      # when the input stopped, once it has been long enough to count as away
         self.last_back: Optional[Back] = None
-        self.last_away_s = 0.0
         self.day: Dict[str, Dict[str, float]] = {}  # "YYYY-MM-DD" -> {"app|subject": seconds}
         self.recent: List[Tuple[float, float, str, str]] = []   # (start, end, app, subject), newest last
         self._lock = threading.RLock()
@@ -127,7 +126,7 @@ class Dwell:
                 start = self.away_from
                 gone = now - start
                 back = Back(away_s=gone, since=start, at=now)
-                self.last_back, self.last_away_s = back, gone
+                self.last_back = back
                 self.away_from = None
                 if self.process and self.since:
                     # the time gone is not time on the window that was left open

@@ -2634,7 +2634,6 @@ class AmbientRuntime:
                         time.sleep(0.03)
                 threading.Thread(target=pump, name="ash-keys", daemon=True).start()
             sk.pending = {"kind": "watch", "show": show, "at": now, "again": (getattr(self, "_last_shown", None) if again else None)}
-            self._watching = show
             return say("Okay, I'm watching -- the programs and pages that open, what you type and press, and where you click. Say \u201cthat's how you ...\u201d "
                        "and what to call it when you're done." + (" Do it with something different this time." if again else ""))
         trig = sk_mod.parse_trigger(text)
@@ -10917,7 +10916,6 @@ class AmbientRuntime:
                         response = types.SimpleNamespace(text=cached, pathway=types.SimpleNamespace(value="cache"), tool_used=None, intent=None, trace=None)
                         self._last_model_prompt = (prompt, self.clock())
                         text = cached
-                        self._finish_cached = True
                     cue = None if cached is not None else self._thinking_cue(to_ash)
                     t_model = time.time()
                     cold = bool(getattr(self, "_model_unloaded", False))                     # was the model out of memory when this question came? (a load is most of a minute)
@@ -11160,7 +11158,6 @@ class AmbientRuntime:
         if not roots and not started:
             return None
         self.stats["stuck_helped"] = self.stats.get("stuck_helped", 0) + 1
-        self._last_stuck_hits = stuck.tidy_hits(hits)
         return stuck.describe(error, hits, started)
 
     def _task_request(self, ev, now: float) -> bool:

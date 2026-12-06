@@ -161,7 +161,6 @@ class MemoryRouter:
         # external introspection -- classification itself uses the
         # per-category dict (_CORE_CATEGORY_KEYWORDS) so it can both detect
         # *and* tag the right category.
-        self.core_keywords = {kw for kws in _CORE_CATEGORY_KEYWORDS.values() for kw in kws}
 
     # ----------------------
     # Public entry

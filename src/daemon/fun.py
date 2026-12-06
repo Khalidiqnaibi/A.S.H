@@ -123,7 +123,6 @@ class Fun:
         self.chooser = None                 # a Chooser: "you told me that already", by meaning (set by the runtime)
         self.told: List[int] = []
         self.inside: List[Dict[str, Any]] = []
-        self._last_was_joke = False
         self.stats = {"jokes": 0, "songs": 0, "inside_recalled": 0}
         self._load()
 

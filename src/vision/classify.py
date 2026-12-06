@@ -125,7 +125,6 @@ class ClassifierObjects(ObjectBackend):
         self._probe_ok = False
         self._broken = ""
         self.calls = 0
-        self.last_crops = 0
 
     # -- can it work at all --------------------------------------------------------
     def available(self) -> bool:
@@ -161,7 +160,6 @@ class ClassifierObjects(ObjectBackend):
     # -- looking -------------------------------------------------------------------------
     def _run(self, bgr: np.ndarray, tiles: bool) -> List[Thing]:
         crops = crops_of(bgr, tiles)
-        self.last_crops = len(crops)
         if not crops:
             return []
         if self._classify is None:

@@ -81,7 +81,6 @@ class MemoryEngine:
         self.router = router
         self.wm: Deque[WorkingSlot] = deque(maxlen=capacity)
         self._last_context: Dict[str, str] = {"core": "", "episodic": "", "entity": ""}
-        self._last_context_ts = 0.0
 
     # ------------------------------------------------------------------
     # Working memory
@@ -133,7 +132,6 @@ class MemoryEngine:
 
         ctx["episodic"] = self._without_what_is_already_said(ctx.get("episodic", ""))
         self._last_context = ctx
-        self._last_context_ts = time.time()
         for k, v in ctx.items():
             if v:
                 self.push("retrieved", f"[{k}] {v[:200]}", salience=0.4)
