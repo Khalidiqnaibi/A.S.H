@@ -51,7 +51,7 @@ def main(args):
     j = int(args[args.index("-j") + 1]) if "-j" in args else max(1, min(8, (os.cpu_count() or 2) - 1))
     t = float(args[args.index("-t") + 1]) if "-t" in args else 240.0
     skip = {args[args.index(f) + 1] for f in ("-j", "-t") if f in args}
-    files = [f for f in pick([a for a in args if a not in skip]) if os.path.exists(f)]
+    files = list(dict.fromkeys(os.path.normcase(os.path.abspath(f)) for f in pick([a for a in args if a not in skip]) if os.path.exists(f)))   # each file once
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=j) as ex:
         results = list(ex.map(lambda f: run(f, t), files))
