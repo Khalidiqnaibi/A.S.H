@@ -1209,6 +1209,17 @@ class AmbientRuntime:
         if text and meta.get("outcome") != "thinking_cue" and meta.get("source") != "reminder":
             self._last_out = text
             self._last_out_at = self.clock()
+        if text and meta.get("addressed") and meta.get("pathway") not in ("cue",) and meta.get("outcome") != "thinking_cue":
+            # How each answer was made, for "how did you do today?": by a rule, or by the language model ("slow"); and corrected or not.
+            import datetime as _dtm
+            day = _dtm.date.fromtimestamp(self.clock()).isoformat()
+            ds = self.__dict__.setdefault("_day_stats", {})
+            if day not in ds:
+                ds.clear()
+                ds[day] = {"rule": 0, "model": 0, "corrected": 0}
+            ds[day]["model" if meta.get("pathway") == "slow" else "rule"] += 1
+            if _steps and text != _raw:
+                ds[day]["corrected"] += 1
         if self.remarks is not None and text:
             try:
                 self.remarks.said(text, meta)
@@ -9750,6 +9761,30 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": "I'm back"}
         return True
 
+    _SELF_REPORT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:did|have)\s+you\s+(?:do|done|been\s+doing)(?:\s+so\s+far)?\s+today|(?:give\s+me\s+|what'?s\s+)?your\s+(?:daily\s+)?report(?:\s+(?:for\s+)?today)?"
+                              r"|how\s+many\s+(?:of\s+my\s+)?(?:questions|lines|things)\s+(?:went|did\s+you\s+send)\s+to\s+the\s+(?:language\s+)?model(?:\s+today)?|how\s+often\s+did\s+you\s+(?:use|need)\s+the\s+(?:language\s+)?model(?:\s+today)?)\W*$", re.I)
+
+    def _selfreport_request(self, ev, now: float) -> bool:
+        """"How did you do today?": what ASH answered by its own rules, what it had to hand to the language model, and how many answers it corrected -- counted as they went
+        out, never guessed. The goal is that the model only writes; this says how close today was."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._SELF_REPORT.match(str(getattr(ev, "text", "") or "")):
+            return False
+        import datetime as _dtm
+        d = (getattr(self, "_day_stats", None) or {}).get(_dtm.date.fromtimestamp(self.clock()).isoformat())
+        if not d or not (d["rule"] or d["model"]):
+            say = "I haven't answered anything yet today."
+        else:
+            n = d["rule"] + d["model"]
+            pct = round(100.0 * d["rule"] / n)
+            say = (f"Today I answered {n} line{'s' if n != 1 else ''}: {d['rule']} by my own rules ({pct}%) and {d['model']} with the language model. "
+                   + (f"I corrected {d['corrected']} of my answers before they went out -- ask \u201cwhy do you keep correcting yourself\u201d for why." if d["corrected"]
+                      else "I didn't have to correct any of them."))
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "self", "about": "daily report"}
+        return True
+
     _CORR_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:why\s+(?:do|did|are)\s+you\s+(?:keep\s+)?correct(?:ing)?\s+(?:yourself|your\s+(?:answers?|replies|lines?))"
                          r"|what\s+did\s+you\s+(?:just\s+)?(?:correct|change|fix)(?:\s+in\s+your\s+(?:answer|reply))?|how\s+(?:often|many\s+times)\s+(?:do|did)\s+you\s+correct\s+yourself"
                          r"|why\s+(?:do|did)\s+you\s+(?:keep\s+)?(?:changing|change)\s+your\s+(?:answers?|replies))\b[^?]*\??\s*$", re.I)
@@ -9897,6 +9932,8 @@ class AmbientRuntime:
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
         if self._im_back_request(ev, now):
+            return True
+        if self._selfreport_request(ev, now):
             return True
         if self._corrections_request(ev, now):
             return True
