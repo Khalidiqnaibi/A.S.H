@@ -1966,6 +1966,7 @@ class AmbientRuntime:
             self._step("game mode", self._game_step, now)
             if self.dwell is not None and idle_s is not None:
                 self._step("dwell", self._dwell_step, now, idle_s)
+            self._step("triggers", self._trigger_step, now)
             if self.activity is not None:
                 try:
                     self.activity.tick(now, idle_s)
@@ -9763,6 +9764,64 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": "I'm back"}
         return True
 
+    def _triggers(self):
+        t = getattr(self, "_trig", None)
+        if t is None:
+            from .triggers import Triggers
+            base = getattr(self.cfg, "corpus_path", None)
+            t = self._trig = Triggers(os.path.join(os.path.dirname(base), "triggers.json") if base else None, clock=lambda: self.clock())
+        return t
+
+    _TRIG_LIST = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+are\s+you\s+watching\s+for|what\s+(?:triggers|conditions)\s+(?:do\s+i\s+have|are\s+set)|list\s+(?:my\s+)?triggers)\W*$", re.I)
+    _TRIG_CLEAR = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:stop\s+watching\s+for\s+(?:all\s+of\s+)?(?:that|those|them|everything)|clear\s+(?:my\s+|all\s+)?triggers|cancel\s+(?:all\s+)?(?:my\s+)?triggers)\W*$", re.I)
+
+    def _trigger_request(self, ev, now: float) -> bool:
+        """"When I open drawio, remind me about the deadline" / "if my battery drops below 20 percent tell me": kept as a trigger, by rule (triggers.py); they went to the
+        model, which can only say it will. "What are you watching for" lists them; "clear my triggers" drops them."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import triggers
+        text = str(getattr(ev, "text", "") or "")
+        tg = self._triggers()
+        if self._TRIG_LIST.match(text):
+            say = tg.say_all()
+        elif self._TRIG_CLEAR.match(text):
+            n = tg.clear()
+            say = f"Okay, I've stopped watching for {n} thing{'s' if n != 1 else ''}." if n else "I wasn't watching for anything."
+        else:
+            t = triggers.parse(text)
+            if t is None:
+                return False
+            say = tg.add(t)
+            self.undo.push("the reminder " + triggers.describe(t), lambda tt=tg, x=tg.items[-1]: (tt.items.remove(x), tt.save()) if x in tt.items else None, now)
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
+    def _trigger_step(self, now: float) -> None:
+        """Every few seconds: is any condition the person asked about now true? Said once (again only after it stopped being true, for 'whenever')."""
+        tg = getattr(self, "_trig", None)
+        if tg is None or not tg.items or self.privacy.paused:
+            return
+        if now - getattr(self, "_trig_at", 0.0) < 3.0:
+            return
+        self._trig_at = now
+        lines: List[str] = []
+        if any(t["kind"] == "app" for t in tg.items):
+            aw = self.periphery.sensors.get("active_window") if getattr(self, "periphery", None) is not None else None
+            front = (self._front_title() + " " + str(getattr(aw, "last_process", "") or "")).lower()
+            if front.strip():
+                lines += tg.due_app(front)
+        if any(t["kind"] == "level" for t in tg.items) and now - getattr(self, "_trig_level_at", 0.0) >= 30.0:
+            self._trig_level_at = now
+            stats = self._trigger_stats() if hasattr(self, "_trigger_stats") else None
+            if stats is None:
+                from . import voicectl
+                stats = voicectl.read_stats() or {}
+            lines += tg.due_level(stats)
+        for line in lines:
+            self.response_sink(line, {"addressed": False, "source": "reminder", "attention": None, "pathway": "watch"})
+
     _SELF_REPORT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:did|have)\s+you\s+(?:do|done|been\s+doing)(?:\s+so\s+far)?\s+today|(?:give\s+me\s+|what'?s\s+)?your\s+(?:daily\s+)?report(?:\s+(?:for\s+)?today)?"
                               r"|how\s+many\s+(?:of\s+my\s+)?(?:questions|lines|things)\s+(?:went|did\s+you\s+send)\s+to\s+the\s+(?:language\s+)?model(?:\s+today)?|how\s+often\s+did\s+you\s+(?:use|need)\s+the\s+(?:language\s+)?model(?:\s+today)?)\W*$", re.I)
 
@@ -9934,6 +9993,8 @@ class AmbientRuntime:
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
         if self._im_back_request(ev, now):
+            return True
+        if self._trigger_request(ev, now):
             return True
         if self._selfreport_request(ev, now):
             return True
