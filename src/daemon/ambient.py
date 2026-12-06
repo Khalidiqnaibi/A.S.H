@@ -10682,7 +10682,9 @@ class AmbientRuntime:
     _CUES = ("On it.", "Give me a second.", "Hmm, let me chew on that.", "Beep boop, thinking.", "One sec.",
              "Let me see.", "Ooh. Okay, hold on.", "Working on it.")
 
-    STILL_THINKING_S = 12.0
+    # The second line, at half a minute. It was 12 s, so every slow answer got two cue lines eight seconds apart (5 Dec 22:51: 'Beep boop, thinking.' then
+    # 'Still working on it...' then the answer): one line is enough until it has really been a while.
+    STILL_THINKING_S = 30.0
 
     def _thinking_cue(self, to_ash: bool):
         """A person asked something and the model is slow: say so after a few

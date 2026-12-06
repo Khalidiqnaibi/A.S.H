@@ -25,6 +25,7 @@ def rig():
 
 
 def main():
+    check("5 Dec: the second line waits half a minute, so a slow answer gets one cue, not two eight seconds apart", AmbientRuntime.STILL_THINKING_S >= 30.0)
     old = AmbientRuntime.STILL_THINKING_S
     AmbientRuntime.STILL_THINKING_S = 0.2
     try:
