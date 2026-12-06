@@ -81,6 +81,27 @@ def main():
     rt2._memory_percent = lambda: 99.0
     used, said = rt2.say("write me a limerick about a lighthouse keeper")
     check("off by default: a bare runtime sends it", used)
+    print("\n=== D6. Memory critical: what the clock and the calculator answer is still answered (6 Dec live run: 'what's the date' and '12 times 12' were held at 94%) ===")
+    rt = tm.rig()
+    rt.cfg.defer_mem_pct = 92.0
+    rt._memory_percent = lambda: 94.0
+    asked = []
+    model = rt.ash.think
+
+    def think(query, image=None, context="", fast_only=False):
+        asked.append((query, fast_only))
+        if "times" in query:
+            r = tw.Resp("144")
+            r.pathway = type("P", (), {"value": "fast"})()
+            r.tool_used = "calculate"
+            return r
+        return None if fast_only else model(query, image, context)
+    rt.ash.think = think
+    used, said = rt.say("what is 12 times 12")
+    check("a sum the brain answers by its calculator is answered, not held", said and said[-1].startswith("144") and not getattr(rt, "_deferred", None), f"{said} {asked}")
+    check("and the brain was told to stay off the model", asked and asked[-1][1] is True, str(asked))
+    used, said = rt.say("write me a limerick about a lighthouse keeper")
+    check("a line that needs the model is still held", not used and said and "Memory is at 94%" in said[-1] and len(rt._deferred) == 1, f"{used} {said}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

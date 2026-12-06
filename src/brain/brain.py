@@ -350,7 +350,7 @@ class Brain:
     # Public entry
     # ==================================================================
     def think(self, query: str, image: Any = None,
-              importance: float = 0.5, context: str = "") -> BrainResponse:
+              importance: float = 0.5, context: str = "", fast_only: bool = False) -> BrainResponse:
         # 30 Nov: with the recent activity in every prompt, "Give me an example", "What?" and "Like." were each answered "You've been exploring some interesting YouTube videos ..."
         # (six times). It goes in only when the question is about what the person is doing, or the screen, or the recent past.
         if context and not _ABOUT_ACTIVITY.search(query or ""):
@@ -480,6 +480,12 @@ class Brain:
                 return response
             # Fast path bailed -> fall through to slow, marked as escalated.
             trace.escalated_from = Pathway.FAST.value
+
+        if fast_only:
+            # Memory is too tight for the model (ambient._defer_for_memory): a line the rules and tools answer is still answered, and only
+            # one that would reach the model comes back as None, to be kept for later. 6 Dec: at 94% "what's the date" and "12 times 12" were held.
+            trace.notes.append("fast only: the model was not asked")
+            return None
 
         response = self._run_slow(query, bundle, drives, prediction, verdict, trace, timings,
                                   importance=importance, latent=latent, activation=activation,

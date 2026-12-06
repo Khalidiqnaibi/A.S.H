@@ -3664,6 +3664,23 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
 
+    def _memory_tight(self, ev) -> bool:
+        """Memory at or over `defer_mem_pct`: a line for the language model would be kept for later (`_defer_for_memory`)."""
+        pct = float(getattr(self.cfg, "defer_mem_pct", 0.0) or 0.0)
+        if pct <= 0 or (getattr(ev, "meta", None) or {}).get("deferred"):
+            return False
+        try:
+            return float(self._memory_percent()) >= pct
+        except Exception:
+            return False
+
+    def _fast_only(self, prompt: str, image, context: str):
+        """The brain's answer when it comes from rules and tools (the clock, the calculator), or None when it would need the model."""
+        try:
+            return self.ash.think(prompt, image=image, context=context, fast_only=True)
+        except TypeError:
+            return None                          # a brain without the fast-only switch: keep the old behaviour (held for later)
+
     def _defer_for_memory(self, prompt: str, ev) -> Optional[str]:
         """With memory at or over `defer_mem_pct` (the daemon sets 92) a line that would go to the language model is not sent: 29 Nov, at 95% the model failed ("cancelled") after two minutes of
         "One sec" and "Still working on it". It is kept, and answered by `_deferred_step` when memory is back under; what to say now is returned (None: not deferred)."""
@@ -11114,19 +11131,24 @@ class AmbientRuntime:
                     cached = None
                     if to_ash and self._user_source(ev) and not meta.get("guest") and image is None and not context.strip():
                         cached = self._answers().get(prompt)
-                    if cached is None and to_ash and self._user_source(ev) and not meta.get("guest") and image is None:
-                        cached = self._defer_for_memory(prompt, ev)           # memory critical: the question is kept and answered when it frees up (no two-minute wait for nothing)
+                    fast = None
+                    if cached is None and to_ash and self._user_source(ev) and not meta.get("guest") and image is None and self._memory_tight(ev):
+                        fast = self._fast_only(prompt, image, context)       # the clock and the calculator need no memory: only a line for the model is held
+                        if fast is None:
+                            cached = self._defer_for_memory(prompt, ev)       # memory critical: the question is kept and answered when it frees up (no two-minute wait for nothing)
                     if cached is not None:
                         # The same factual question within a day: the same answer, at once (speedups.py).
                         response = types.SimpleNamespace(text=cached, pathway=types.SimpleNamespace(value="cache"), tool_used=None, intent=None, trace=None)
                         self._last_model_prompt = (prompt, self.clock())
                         text = cached
-                    cue = None if cached is not None else self._thinking_cue(to_ash)
+                    cue = None if (cached is not None or fast is not None) else self._thinking_cue(to_ash)
                     t_model = time.time()
                     cold = bool(getattr(self, "_model_unloaded", False))                     # was the model out of memory when this question came? (a load is most of a minute)
                     self._last_model_at, self._model_unloaded = self.clock(), False
                     try:
-                        if cached is None:
+                        if fast is not None:
+                            response = fast
+                        elif cached is None:
                             with self._model_route(prompt, image is not None, bool(context.strip())):
                                 response = self.ash.think(prompt, image=image, context=context)
                     finally:
