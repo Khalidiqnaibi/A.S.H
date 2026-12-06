@@ -10216,8 +10216,8 @@ class AmbientRuntime:
     _CALIBRATION = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:accurate|good|right|reliable)\s+are\s+your\s+(?:guesses|predictions|forecasts)|how\s+often\s+are\s+you\s+(?:right|wrong)(?:\s+when\s+you(?:'re|\s+are)\s+sure)?|"
                               r"how\s+(?:well\s+)?calibrated\s+are\s+you|how\s+well\s+do\s+you\s+(?:predict|know)\s+(?:yourself|how\s+(?:well\s+)?you(?:'ll|\s+will)\s+do)|are\s+you\s+(?:over|under)confident)\W*$", re.I)
 
-    _UNSURE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+are\s+you\s+(?:unsure|uncertain|least\s+sure|not\s+sure)\s+(?:about|of)|where\s+are\s+you\s+(?:unsure|weak|shaky|unproven)|"
-                         r"what(?:'s|\s+is|\s+are)\s+your\s+(?:weakest|shakiest|weak)\s+(?:area|areas|spot|spots|parts?|skills?)|what\s+(?:can'?t|cannot)\s+you\s+do\s+well)\W*$", re.I)
+    _UNSURE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+are\s+you\s+(?:unsure|uncertain|least\s+sure|not\s+sure)\s+(?:about|of)|where\s+are\s+you\s+(?:unsure|shaky|unproven)|"
+                         r"what\s+(?:can'?t|cannot)\s+you\s+do\s+well)\W*$", re.I)
 
     def _unsure_request(self, ev, now: float) -> bool:
         """"What are you unsure about?": the unproven and shaky parts, from the scored outcomes (misslog.unsure; P9)."""
