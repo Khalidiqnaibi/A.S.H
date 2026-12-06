@@ -67,6 +67,17 @@ def main():
     rt.misslog = ml
     used, said = rt.say("how often are you right when you're sure")
     check("in the runtime: by rule", not used and said and said[-1].startswith("Of 13 guesses I could check"), f"{used} {said}")
+    print("\n=== H5. 'What are you unsure about?' (P9) ===")
+    ml2 = MissLog(None)
+    check("nothing scored: said so", ml2.unsure().startswith("I haven't scored any of my answers yet"))
+    ml2.turns = [turn("reminder", False)] * 8 + [turn("model", True)] * 3 + [turn("model", False)] * 3 + [turn("weather", False)] * 2
+    s = ml2.unsure()
+    check("the shakiest by measured rate, and the unproven by count", s.startswith("Shakiest: the language model (50% of 6 went badly)") and "Unproven, too few to tell: weather (2)" in s
+          and "reminder" not in s, s)
+    rt.misslog = ml2
+    used, said = rt.say("what are you unsure about")
+    check("in the runtime: by rule", not used and said and said[-1].startswith("Shakiest"), f"{used} {said}")
+    rt.misslog = ml
     used, said = rt.say("how sure are you about that")
     check("'how sure are you about that' is about one answer: not this", not (said and "guesses I could check" in said[-1]), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))

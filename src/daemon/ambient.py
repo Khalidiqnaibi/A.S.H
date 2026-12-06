@@ -10204,6 +10204,20 @@ class AmbientRuntime:
     _CALIBRATION = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:accurate|good|right|reliable)\s+are\s+your\s+(?:guesses|predictions|forecasts)|how\s+often\s+are\s+you\s+(?:right|wrong)(?:\s+when\s+you(?:'re|\s+are)\s+sure)?|"
                               r"how\s+(?:well\s+)?calibrated\s+are\s+you|how\s+well\s+do\s+you\s+(?:predict|know)\s+(?:yourself|how\s+(?:well\s+)?you(?:'ll|\s+will)\s+do)|are\s+you\s+(?:over|under)confident)\W*$", re.I)
 
+    _UNSURE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+are\s+you\s+(?:unsure|uncertain|least\s+sure|not\s+sure)\s+(?:about|of)|where\s+are\s+you\s+(?:unsure|weak|shaky|unproven)|"
+                         r"what(?:'s|\s+is|\s+are)\s+your\s+(?:weakest|shakiest|weak)\s+(?:area|areas|spot|spots|parts?|skills?)|what\s+(?:can'?t|cannot)\s+you\s+do\s+well)\W*$", re.I)
+
+    def _unsure_request(self, ev, now: float) -> bool:
+        """"What are you unsure about?": the unproven and shaky parts, from the scored outcomes (misslog.unsure; P9)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        ml = getattr(self, "misslog", None)
+        if ml is None or not self._UNSURE.match(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": ml.unsure(), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
+
     def _calibration_request(self, ev, now: float) -> bool:
         """"How often are you right when you're sure?": the forecasts made before each answer, scored against what happened (misslog.calibration) -- ASH's measured
         confidence, never the model's (P35, P36). "How sure are you about that" is about one answer, and is left to the rules for it."""
@@ -10455,6 +10469,8 @@ class AmbientRuntime:
         if self._humor_request(ev, now):
             return True
         if self._trigger_request(ev, now):
+            return True
+        if self._unsure_request(ev, now):
             return True
         if self._calibration_request(ev, now):
             return True

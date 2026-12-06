@@ -180,6 +180,31 @@ class MissLog:
             s += " -- I worry too much there." if c["bad_but_fine"] / c["bad_expected"] >= 0.5 else "."
         return s
 
+    # ---- what ASH is unsure of
+    def unsure(self, proven: int = 5) -> str:
+        """"What are you unsure about?": the handlers that have taken too few lines to be proven, and those where the answers went badly most often -- from the score
+        alone (P9 in ideas-2026-12-06-more.md). It was answered with the totals of what ASH holds."""
+        by: Dict[str, List[Dict[str, Any]]] = {}
+        for t in self.turns:
+            r = str(t.get("route") or "")
+            if r and r not in ("how_good", "decisions", "calibration", "unsure"):
+                by.setdefault(r, []).append(t)
+        if not by:
+            return "I haven't scored any of my answers yet, so I can't say -- each one is scored by how you take it."
+        def name(r):
+            return "the language model" if r == "model" else r.replace("_", " ")
+        thin = sorted((r for r, ts in by.items() if len(ts) < proven), key=lambda r: len(by[r]))
+        shaky = sorted(((r, sum(1 for t in ts if t.get("bad")) / len(ts), len(ts)) for r, ts in by.items() if len(ts) >= proven), key=lambda x: -x[1])
+        shaky = [(r, rate, n) for r, rate, n in shaky if rate >= 0.25]
+        bits = []
+        if shaky:
+            bits.append("Shakiest: " + "; ".join(f"{name(r)} ({round(rate * 100)}% of {n} went badly)" for r, rate, n in shaky[:3]))
+        if thin:
+            bits.append("Unproven, too few to tell: " + ", ".join(f"{name(r)} ({len(by[r])})" for r in thin[:5]))
+        if not bits:
+            return f"Nothing stands out: every part of me that has answered at least {proven} times has gone well at least three times in four."
+        return ". ".join(bits) + "."
+
     # ---- the last decisions, in words
     _REACT = {"corrected": "you corrected me", "repeated": "you said it again", "angry": "you were annoyed", "undone": "you undid it", "thanked": "you thanked me", "continued": "you carried on"}
 
