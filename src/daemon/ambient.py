@@ -6786,6 +6786,21 @@ class AmbientRuntime:
             self._wonder_say(ev, type("R", (), {"say": "Sorry?", "outcome": "moment"})())
             self._last_why = {"kind": "asked", "query": text[:80]}
             return True
+        # A short line the recogniser was unsure of, that no rule took: 5 Dec 22:51 "Ash, he careful." (most likely "be careful") went to the model, which answered
+        # "He careful? That's one way to put it" 47 s later. Said back what was heard and asked again, once; said again, it goes on.
+        from src.senses.mic import MicrophoneSensor
+        body = MicrophoneSensor.strip_address(text) or text
+        try:
+            unsure = conf is not None and float(conf) < -0.55
+        except (TypeError, ValueError):
+            unsure = False
+        if mic and unsure and 2 <= len(body.split()) <= 4 and not body.rstrip().endswith("?"):
+            if getattr(self, "_told_dangling", None) == text.lower():
+                return False
+            self._told_dangling = text.lower()
+            self._wonder_say(ev, type("R", (), {"say": f"I'm not sure I heard that right -- I got \u201c{body.strip(' .!')}\u201d. Can you say it again?", "outcome": "moment"})())
+            self._last_why = {"kind": "asked", "query": text[:80]}
+            return True
         # Whisper's own "..." at the end: it stopped mid-sentence ("What are the biomarkers that tend to...", "can I be here on..." -- both went to the
         # model). That is a cut whatever the words before it.
         cut = mic and text.endswith(("...", "\u2026")) and len(words) <= 14
