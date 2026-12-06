@@ -31,7 +31,10 @@ _ASKED = re.compile(
     r"brought (?:that|it) up|mention(?:ing|ed)?|suggest(?:ing|ed)?|open(?:ing|ed)?|want(?:ed)? to know)\b"
     r"(?:\s+(?:that|this|it|me that|so))?\s*\??\s*$"
     r"|^\s*(?:why|how come)\s*\??\s*$"
-    r"|^\s*what made you (?:say|ask|do) (?:that|this)\s*\??\s*$", re.I)
+    r"|^\s*what made you (?:say|ask|do) (?:that|this)\s*\??\s*$"
+    # 4 Dec 19:39-19:40: "What are you talking about?" after an odd line went to the model, which made up a second explanation on top of the first
+    r"|^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:wait|sorry|um+|uh+)[,\s]+)?(?:what\s+are\s+you\s+(?:talking|going)\s+(?:about|on\s+about)|where\s+did\s+(?:that|this)\s+come\s+from"
+    r"|what\s+was\s+that\s+(?:about|supposed\s+to\s+mean)|why\s+would\s+you\s+say\s+(?:that|this)|what\s+does\s+that\s+have\s+to\s+do\s+with\s+anything)\s*[?!.]*\s*$", re.I)
 
 
 # "Why did you say the one before it?" -- the answer before the last, not the last (25 Nov: it explained the last line only).

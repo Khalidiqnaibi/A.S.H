@@ -30,10 +30,11 @@ def e1_reading():
     print("\n=== E1. Reading the question ===")
     for text in ("why did you say that?", "Why did you ask that", "why are you asking?", "why did you do that",
                  "how come you said that", "why?", "ash, why did you say that", "what made you say that?",
-                 "but why are you telling me this", "why did you open that"):
+                 "but why are you telling me this", "why did you open that",
+                 "What are you talking about?", "where did that come from", "what was that about", "why would you say that"):     # 4 Dec 19:39: to the model
         check(f"asks: {text!r}", asked_why(text))
     for text in ("why is the sky blue", "why did the build fail", "why does python do that",
-                 "tell me why you like it", "", None, "why " * 40):
+                 "tell me why you like it", "what are you talking about with the files", "where did the money come from", "", None, "why " * 40):
         check(f"not it: {str(text)[:30]!r}", not asked_why(text))
 
 
