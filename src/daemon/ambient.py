@@ -1073,8 +1073,17 @@ class AmbientRuntime:
         kids = getattr(self, "kids", None)
         if text and kids is not None and kids.active:
             text = kids.filter(text)                 # nothing grown-up said to a child, whoever wrote it
-        if text and str(getattr(getattr(self, "brain", None), "user", "") or "").strip().lower() == "user":
+        _who = str(getattr(getattr(self, "brain", None), "user", "") or "").strip()
+        if text and _who.lower() == "user":
             text = self._no_placeholder_name(text)
+        elif text and _who and re.search(r"\b" + re.escape(_who) + r"\b", text):
+            # The person's name at most once every ten minutes (207 in ideas-2026-12-06-more.md): the model put it in nearly every reply, and a greeting
+            # added it again. The first use stands; later ones in the window are taken out where they are only an address ("..., Khalid.").
+            _last = float(getattr(self, "_name_said_at", 0.0) or 0.0)
+            if self.clock() - _last < self.NAME_EVERY_S:
+                text = self._no_placeholder_name(text, _who)
+            if re.search(r"\b" + re.escape(_who) + r"\b", text):
+                self._name_said_at = self.clock()
         _raw, _steps = text, []                      # what the model wrote, and each correction made to it: [(what was wrong, say it to the person)]
         if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and voicectl.claimed_action(text)):
@@ -7307,16 +7316,17 @@ class AmbientRuntime:
         self._last_why = {"kind": "correction"}
         return True
 
-    _PLACEHOLDER_NAME = (re.compile(r",\s*User(?=\s*[.!?,;:]|\s*$)"), re.compile(r"^User,\s*"), re.compile(r"(?<=[.!?]\s)User,\s*"))
+    NAME_EVERY_S = 600.0
 
     @classmethod
-    def _no_placeholder_name(cls, text: str) -> str:
+    def _no_placeholder_name(cls, text: str, name: str = "User") -> str:
         """With no name set the person is "User" (identity.default_user), a placeholder: never said to them. 6 Dec live run: "Hello, User.",
         "Good night, User.", "That sounds like a great idea for an app, User!"."""
-        out = re.sub(r",\s*User\s*,\s*", " ", text)                  # "A stack, User, is like ..." -> "A stack is like ..."
-        out = cls._PLACEHOLDER_NAME[0].sub("", out)
-        for rx in cls._PLACEHOLDER_NAME[1:]:
-            out = rx.sub(lambda m: "", out)
+        n = re.escape(name)
+        out = re.sub(r",\s*" + n + r"\s*,\s*", " ", text)                  # "A stack, User, is like ..." -> "A stack is like ..."
+        out = re.sub(r",\s*" + n + r"(?=\s*[.!?,;:]|\s*$)", "", out)
+        out = re.sub(r"^" + n + r",\s*", "", out)
+        out = re.sub(r"(?<=[.!?]\s)" + n + r",\s*", "", out)
         return re.sub(r"(^|(?<=[.!?]\s))([a-z])", lambda m: m.group(1) + m.group(2).upper(), out) if out != text else out
 
     def _known_text(self) -> str:

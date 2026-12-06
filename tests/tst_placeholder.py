@@ -33,6 +33,21 @@ def main():
     rt.brain.user = "Khalid"
     used, said = rt.say("what do you know about me")
     check("a real name is still said", said and "Khalid" in said[-1], str(said))
+    print("\n=== N3. A real name at most once every ten minutes (207 in ideas-2026-12-06-more.md) ===")
+    rt = tm.rig()
+    rt.brain.user = "Khalid"
+    model = rt.ash.think
+
+    def think(query, image=None, context=""):
+        r = model(query, image, context)
+        r.text = "Sure thing, Khalid. That works."
+        return r
+    rt.ash.think = think
+    said = [rt.say(t)[1][-1] for t in ("can you think about my plan", "and the second part of it")]
+    check("the first reply keeps the name, the next one within ten minutes does not", said[0] == "Sure thing, Khalid. That works." and said[1] == "Sure thing. That works.", str(said))
+    rt.clock = (lambda c=rt.clock: c() + 700.0)
+    said = rt.say("and the third part")[1][-1]
+    check("after ten minutes it may be said again", said == "Sure thing, Khalid. That works.", said)
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
