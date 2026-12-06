@@ -7718,6 +7718,10 @@ class AmbientRuntime:
             return False
         last = getattr(self, "_last_cmd", None)
         if not last or now - last[1] > 150.0:
+            if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|now)[,\s]+)*(?:try(?:\s+again)?|retry)\W*$", text, re.I):
+                # "Try." with nothing to try: said, not sent to the model (4 Dec 19:16 it got a generic model answer)
+                self._wonder_say(ev, type("R", (), {"say": "Try what again? I haven't done anything for you in the last couple of minutes.", "outcome": "moment"})())
+                return True
             return False                          # nothing to redo: the line goes on (a game's "again", a joke's "one more time")
         again = SensorEvent(source=ev.source, modality=ev.modality, text=last[0], addressed=True, salience=getattr(ev, "salience", 0.9),
                             urgency=getattr(ev, "urgency", 0.6), meta=dict(getattr(ev, "meta", None) or {}))
@@ -9082,7 +9086,7 @@ class AmbientRuntime:
 
     # "Do that again", "one more time", "same again": the last thing a rule did for them, done once more.
     _REDO = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|now)[,\s]+)*(?:(?:do|try|run|say)\s+(?:that|it|the\s+same(?:\s+thing)?)\s+again|"
-                       r"(?:one|once)\s+more(?:\s+time)?|same\s+(?:again|thing)|again(?:\s+please)?|do\s+it\s+once\s+more|(?:and\s+)?(?:another\s+)?one\s+more)(?:\s+please)?\s*[.!?]*\s*$", re.I)
+                       r"(?:one|once)\s+more(?:\s+time)?|same\s+(?:again|thing)|again(?:\s+please)?|do\s+it\s+once\s+more|(?:and\s+)?(?:another\s+)?one\s+more|try(?:\s+again)?|retry)(?:\s+please)?\s*[.!?]*\s*$", re.I)
 
     _TRIVIAL = re.compile(r"^\W*(?:yes|yeah|yep|no|nope|ok(?:ay)?|k+|thanks?(?:\s+you)?|thank\s+you|sure|cancel|stop|never\s*mind|go\s+ahead|do\s+it|please)\W*$", re.I)
 
@@ -9127,7 +9131,8 @@ class AmbientRuntime:
         outcome = getattr(rep, "outcome", "")
         try:
             t = str(getattr(ev, "text", "") or "").strip()
-            if outcome == "desktop" and t and len(t) <= 80 and not self._REDO.match(t) and self._user_source(ev):
+            if (outcome == "desktop" and t and len(t) <= 80 and not self._REDO.match(t) and not self._TRIVIAL.match(t) and not self._GO_AHEAD.match(t)
+                    and not self._BARE_STOP.match(t) and self._user_source(ev)):   # 'go ahead' / 'stop' are not what 'try again' means
                 self._last_cmd = (t, self.clock())          # what 'do that again' means
         except Exception:
             pass
@@ -9577,6 +9582,19 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    _GO_AHEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:ok(?:ay)?[,\s]+|yes[,\s]+|yeah[,\s]+)?(?:go\s+ahead|go\s+on|do\s+it|proceed|carry\s+on|continue|you\s+can\s+go(?:\s+ahead)?)(?:\s+(?:please|then|now))*\W*$", re.I)
+
+    def _go_ahead_request(self, ev, now: float) -> bool:
+        """"Go ahead." / "do it" / "continue" that nothing waiting took (no offer, no question of ASH's, no step to confirm): asked what for, by rule. 5 Dec 22:51 it was parked for
+        memory, replayed two minutes later to an empty room, and answered with the machine's CPU figures. Every handler that is waiting for a yes runs before this one."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._GO_AHEAD.match(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": "Go ahead with what? I'm not waiting on anything right now -- say what you'd like me to do.", "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": "go ahead"}
+        return True
+
     _BARE_STOP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:ok(?:ay)?[,\s]+)?(?:please\s+)?stop(?:\s+(?:it|that|this|now|please))*\W*$", re.I)
 
     def _bare_stop_request(self, ev, now: float) -> bool:
@@ -9807,6 +9825,8 @@ class AmbientRuntime:
         if not loose and self._clock_request(ev, now):
             return True
         if not loose and self._bare_stop_request(ev, now):
+            return True
+        if not loose and self._go_ahead_request(ev, now):
             return True
         if self.wonder is not None and not guest and not loose:
             rep = self._wonder_hear(ev, now)
