@@ -6022,6 +6022,18 @@ class AmbientRuntime:
         for closing, asked about) without the model. Only on a line meant for
         ASH: overheard speech never opens or closes anything."""
         d = self.desktop
+        if d is None and self._user_source(ev) and self._meant_for_ash(ev):
+            # No app control at all on this machine: an app command is said to be impossible here, not handed to the model (which says it will and doesn't).
+            from . import desktop as _dk
+            from src.senses.mic import MicrophoneSensor
+            t = (MicrophoneSensor.strip_address(str(getattr(ev, "text", "") or "")) or str(getattr(ev, "text", "") or "")).strip()
+            m = _dk._OPEN.match(t) or _dk._SWITCH.match(t) or _dk._CLOSE.match(t)
+            name = _dk._norm(m.group("t")) if m else ""
+            if (name and len(name.split()) <= 3 and name not in ("it", "that", "this", "them")
+                    and not re.search(r"\b(?:tabs?|windows?|files?|folders?|pages?|links?|doors?|eyes?|mouth|account|box)\b", name)):
+                self._wonder_say(ev, type("R", (), {"say": "I can't open, close or switch apps here -- app control isn't set up on this machine.", "outcome": "desktop"})())
+                return True
+            return False
         if d is None or not self._user_source(ev):
             return False
         waiting = (getattr(d, "_pending", None) is not None or getattr(d, "_say_back", None) is not None or getattr(d, "_choose", None) is not None)

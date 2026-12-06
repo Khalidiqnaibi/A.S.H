@@ -56,6 +56,19 @@ def main():
         check(f"{t!r}: said to be off", bool(say) and "switched off" in say, str(say))
     for t in ("what time is it", "hello there", "tell me a joke"):
         check(f"{t!r}: left alone", c.hear(t) is None)
+
+    print("\n=== O3. No app control on this machine at all: said, not the model ===")
+    import tst_modellast as tm
+    rt = tm.rig()
+    rt.desktop = None
+    for t in ("Open Claude.", "switch to spotify", "close discord"):
+        used, said = rt.say(t)
+        check(f"{t!r}: can't here, no model", not used and said and "app control isn't set up" in said[-1], f"{used} {said}")
+    used, said = rt.say("Ash, switch to Claude, then shut down.")
+    check("the compound: both parts answered, the second asks to confirm", not used and len(said) >= 2 and "Shut ASH down" in said[-1], str(said))
+    for t in ("open a new tab", "open the pod bay doors", "close it"):
+        used, said = rt.say(t)
+        check(f"{t!r} is not an app line", not (said and "app control" in said[-1]), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
