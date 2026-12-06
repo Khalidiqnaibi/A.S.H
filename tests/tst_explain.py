@@ -234,8 +234,17 @@ def e6_stood_on():
     check("a record without them is unchanged", explain({"kind": "self"}) == explain({"kind": "self"}) and "What I said on that" not in explain({"kind": "answer", "query": "x", "pathway": "slow"}))
 
 
+def e7_sure():
+    print(chr(10) + "=== E7. 'How sure are you about that' / 'is that true' are the same question as 'are you sure' (6 Dec probe: to the model) ===")
+    from src.daemon.explain import _SOURCE
+    for t in ("are you sure", "how sure are you about that", "is that true", "can I trust that", "how confident are you", "is it right"):
+        check(f"{t!r} asks where the last answer came from", bool(_SOURCE.match(t)))
+    for t in ("is the sky blue", "is that true that cats fly", "how sure are you that the bus comes"):
+        check(f"{t!r} is not this", not _SOURCE.match(t))
+
+
 if __name__ == "__main__":
-    for fn in (e1_reading, e2_wording, e3_runtime, e4_did_it_and_slow, e5_no_model_said_right, e6_stood_on):
+    for fn in (e1_reading, e2_wording, e3_runtime, e4_did_it_and_slow, e5_no_model_said_right, e6_stood_on, e7_sure):
         fn()
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

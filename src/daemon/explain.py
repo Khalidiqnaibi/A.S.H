@@ -192,7 +192,8 @@ _SOURCE = re.compile(
     r"|what(?:'s|\s+is|\s+was)\s+(?:your|the)\s+(?:source|sources)(?:\s+for\s+(?:that|this|it))?"
     r"|(?:where|what)\s+(?:is|was)\s+(?:that|this|it)\s+from"
     r"|who\s+told\s+you\s+(?:that|this)"
-    r"|(?:are|is)\s+(?:you|that|this|it)\s+sure(?:\s+about\s+that)?)"
+    r"|(?:are|is)\s+(?:you|that|this|it)\s+sure(?:\s+about\s+that)?"
+    r"|how\s+(?:sure|certain|confident)\s+are\s+you(?:\s+(?:about|of)\s+(?:that|this|it))?|is\s+(?:that|this|it)\s+(?:true|right|correct|accurate|a\s+fact)|can\s+i\s+trust\s+(?:that|this|it))"
     r"(?:\s+(?:from|info(?:rmation)?|that|this|it))*\s*\??\s*$", re.I)
 
 
