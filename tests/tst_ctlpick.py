@@ -36,6 +36,14 @@ def main():
     assert "2 times" in say and not ex3.typed, say
     ctl3.hear("two", 101.0)
     assert ex3.typed == ["cats"] and ex3.clicks == [(2, 2)], ex3.clicks
+    a = c.parse("scroll down in the comments")
+    assert a and a.kind == "scroll_at" and a.arg == ("comments", -4), a
+    assert c.parse("scroll down").kind == "scroll"
+    ex4 = Ex(); ex4.find_all = lambda p: [("Comments", 7, 9)]; ex4.moved = []; ex4.scrolled = []
+    ex4.move = lambda a: ex4.moved.append(a) or True; ex4.scroll = lambda n: ex4.scrolled.append(n) or True
+    ctl4 = c.Control(c.ControlConfig(enabled=True), ex4, clock=lambda: 100.0)
+    ctl4.hear("scroll down in the comments", 100.0)
+    assert ex4.moved == [("to", 7, 9)] and ex4.scrolled == [-4], (ex4.moved, ex4.scrolled)
     print("ctlpick ok")
 
 

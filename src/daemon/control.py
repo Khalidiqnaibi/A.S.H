@@ -92,6 +92,8 @@ _VIDEO_TITLE = re.compile(r"youtube|netflix|stremio|twitch|vimeo|prime\s+video|d
 _PRESS = re.compile(_LEAD + r"(?:press|hit|tap|push|click|type)\s+(?:the\s+)?(?:(?P<mods>(?:(?:" + _MODRX + r")(?:\s*\+\s*|\s+))+))?(?P<key>" + _KEYRX + r"|[a-z0-9])(?:\s+key)?(?:\s+(?P<n>\d{1,2}|twice|two\s+times|three\s+times|once))?" + _END, re.I)
 _TABN = re.compile(_LEAD + r"(?:switch|go|jump)\s+to\s+tab\s+(?P<n>[1-8]|one|two|three|four|five|six|seven|eight)" + _END, re.I)
 _SCROLL = re.compile(_LEAD + r"scroll\s+(?P<d>up|down)(?:\s+(?P<amt>a\s+(?:bit|little|lot)|(?:a\s+)?(?:little|bit)|(?:a\s+)?lot|\d{1,2}(?:\s+times)?|(?:two|three|four|five)\s+times|all\s+the\s+way))?" + _END, re.I)
+_SCROLL_AT = re.compile(_LEAD + r"scroll\s+(?P<d>up|down)\s+(?:in|on|over|inside)\s+(?:the\s+)?(?P<f>[\w][\w ]{1,30}?)(?:\s+(?:panel|pane|list|area|section|window|part))?" + _END, re.I)
+_SCROLL_AT2 = re.compile(_LEAD + r"scroll\s+(?:the\s+)?(?P<f>[\w][\w ]{1,30}?)(?:\s+(?:panel|pane|list|area|section|part))?\s+(?P<d>up|down)" + _END, re.I)
 _TOPBOTTOM = re.compile(_LEAD + r"(?:go\s+to|jump\s+to|scroll\s+to|take\s+me\s+to)\s+the\s+(?P<w>top|bottom)(?:\s+of\s+(?:the\s+)?(?:page|document|file|list))?" + _END, re.I)
 _CLICK = re.compile(_LEAD + r"(?P<k>double[-\s]?click|right[-\s]?click|left[-\s]?click|middle[-\s]?click|click)(?:\s+(?:here|there|it|that|this|again|once|twice))?" + _END, re.I)
 _CLICK_ON = re.compile(_LEAD + r"(?:click|press|tap|select|choose|open)\s+(?:on\s+)?(?:the\s+)?(?P<t>[\w][\w '\-./:&]{1,50}?)(?:\s+(?:button|link|tab|icon|option|menu|text))?" + _END, re.I)
@@ -213,6 +215,10 @@ def parse(text: str, title: str = "") -> Optional[Action]:
     m = _TOPBOTTOM.match(t)
     if m:
         return Action("keys", ("ctrl", "home" if m.group("w").lower() == "top" else "end"), say="Top." if m.group("w").lower() == "top" else "Bottom.")
+    m = _SCROLL_AT.match(t) or _SCROLL_AT2.match(t)
+    if m and m.group("f").strip().lower() not in ("page", "screen", "window", "document", "it", "this", "that", "tab", "site", "website", "file", "browser", "video"):
+        d = m.group("d").lower()
+        return Action("scroll_at", arg=(m.group("f").strip(), 4 if d == "up" else -4), say=f"Scrolling {d}.")
     m = _SCROLL.match(t)
     if m:
         amt = (m.group("amt") or "").lower()
@@ -348,6 +354,9 @@ class ControlExecutor:
             import ctypes
             from ctypes import wintypes
             u = ctypes.windll.user32
+            if isinstance(arg, tuple) and len(arg) == 3 and arg[0] == "to":
+                u.SetCursorPos(int(arg[1]), int(arg[2]))
+                return True
             if arg == "center":
                 u.SetCursorPos(int(u.GetSystemMetrics(0) // 2), int(u.GetSystemMetrics(1) // 2))
                 return True
@@ -698,6 +707,16 @@ class Control:
             ok = self.ex.move(a.arg)
         elif a.kind == "scroll":
             ok = self.ex.scroll(a.repeat)
+        elif a.kind == "scroll_at":
+            field, amt = a.arg
+            hits = self.ex.find_all(field) if hasattr(self.ex, "find_all") else []
+            if not hits:
+                self.stats["failed"] += 1
+                return f"I can't see “{field}” on the screen, so I don't know where to scroll. Say “number the screen”, or move the mouse there and say “scroll down”."
+            if len(hits) >= 2:
+                self._numbered, self._numbered_at = list(hits[:6]), now
+                return f"“{field}” is on the screen {len(hits[:6])} times: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(hits[:6], 1)) + ". Say a number and I will scroll there."
+            ok = self.ex.move(("to", hits[0][1], hits[0][2])) and self.ex.scroll(amt)
         elif a.kind == "number":
             items = self.ex.screen_items() if hasattr(self.ex, "screen_items") else []
             if not items:
@@ -749,7 +768,7 @@ class Control:
             ok = self.ex.click("click", where)
             a.say = f"Clicked {a.arg}."
         self.stats["done" if ok else "failed"] += 1
-        if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "type_into", "move"):
+        if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "type_into", "scroll_at", "move"):
             self.last = {"kind": a.kind, "keys": tuple(a.keys), "arg": a.arg if a.kind != "scroll" else a.repeat, "at": now, "title": title, "text": self._cur_text}
             if self.looker is not None:
                 try:
