@@ -1084,6 +1084,11 @@ class AmbientRuntime:
                 text = self._no_placeholder_name(text, _who)
             if re.search(r"\b" + re.escape(_who) + r"\b", text):
                 self._name_said_at = self.clock()
+        _lp = getattr(self, "_langpacks", None)
+        if _lp is None and text and getattr(self.cfg, "life_dir", None) and os.path.exists(os.path.join(self.cfg.life_dir, "languages", "_mode.json")):
+            _lp = self._langs()                      # the mode was on before a restart
+        if text and _lp is not None and getattr(_lp, "mode", None):
+            text = _lp.weave(text)                   # "speak Japanese with me": a reply that opens with yes / thanks / hello opens with the learned word (langlearn.py)
         _raw, _steps = text, []                      # what the model wrote, and each correction made to it: [(what was wrong, say it to the person)]
         if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and voicectl.claimed_action(text)):
@@ -4434,22 +4439,27 @@ class AmbientRuntime:
             return False
         from . import langlearn as L
         text = str(getattr(ev, "text", "") or "").strip()
-        lp = self._langs() if (getattr(self, "_langpacks", None) is not None or re.search(r"\b(?:" + "|".join(L.LANGUAGES) + r"|languages?)\b", text, re.I)) else None
+        lp = self._langs() if (getattr(self, "_langpacks", None) is not None or re.search(r"\b(?:" + "|".join(L.LANGUAGES) + r"|languages?|english)\b", text, re.I)) else None
         if lp is None:
             return False
         say = None
-        if lp.quiz is not None and not L.QUIZ.match(text):
+        if lp.quiz is not None and not any(rx.match(text) for rx in (L.QUIZ, L.LEARN, L.SAY_IN, L.GREET, L.GRAMMAR, L.KNOWN, L.MODE_ON, L.MODE_OFF)):
             say = lp.answer(text, now)
         if say is None:
             if not self._meant_for_ash(ev):
                 return False
-            m = L.LEARN.match(text) or L.SAY_IN.match(text) or L.QUIZ.match(text) or L.GREET.match(text) or L.GRAMMAR.match(text)
+            m = L.LEARN.match(text) or L.SAY_IN.match(text) or L.QUIZ.match(text) or L.GREET.match(text) or L.GRAMMAR.match(text) or L.MODE_ON.match(text)
             if L.LEARN.match(text):
                 say = lp.learn(m.group("lang"))
             elif L.SAY_IN.match(text):
                 say = lp.say_in(m.group("lang"), m.group("what"))
             elif L.QUIZ.match(text):
                 say = lp.ask(m.group("lang"), now)
+            elif L.MODE_ON.match(text):
+                mm = L.MODE_ON.match(text)
+                say = lp.set_mode(mm.group("lang") or mm.group("lang2"))
+            elif L.MODE_OFF.match(text):
+                say = lp.set_mode(None)
             elif L.GREET.match(text):
                 import datetime as _dt
                 say = lp.greet(m.group("lang"), _dt.datetime.fromtimestamp(self.clock()).hour)

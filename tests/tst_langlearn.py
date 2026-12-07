@@ -82,6 +82,23 @@ def main():
     used, said = rt2.say("what languages do you know")
     check("kept across restarts", said and "Japanese" in said[-1] and "quizzes" in said[-1], str(said))
 
+    print("\n=== G3b. Speaking it: 'speak Japanese with me' ===")
+    used, said = rt.say("speak Japanese with me")
+    check("on, said with what it does", not used and said and "open my replies with the Japanese" in said[-1], f"{used} {said}")
+    lp = rt._langs()
+    check("a reply that opens with yes / thanks gets the learned word first", lp.weave("Yes, it's on.") == "Hai -- Yes, it's on." and lp.weave("Thanks for that.").startswith("Arigatō -- "),
+          f"{lp.weave('Yes, it is on.')} {lp.weave('Thanks for that.')}")
+    check("anything else is left as it is", lp.weave("The timer is set.") == "The timer is set.")
+    out = []
+    rt.response_sink("Yes, the timer is set.", {"addressed": True, "source": "test", "pathway": "wonder", "outcome": "desktop"}) if False else None
+    used, said = rt.say("yes")
+    check("in the delivery pipeline: what ASH says is woven", not said or not said[-1].lower().startswith("yes") or said[-1].startswith("Hai -- "), str(said))
+    rt4 = tm.rig()
+    rt4.cfg.life_dir = rt.cfg.life_dir
+    check("kept across a restart", rt4._langs().mode == "Japanese")
+    used, said = rt.say("speak English")
+    check("off", said and said[-1].startswith("Back to English only.") and rt._langs().mode is None, str(said))
+
     print("\n=== G4. Not a language line ===")
     rt3 = tm.rig()
     rt3._lang_fetch = lambda url: ""

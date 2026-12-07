@@ -38,9 +38,16 @@ LEARN = re.compile(_A + r"(?:go\s+)?(?:learn|study|pick\s+up|teach\s+yourself)\s
                    + r"(?:\s+language)?(?:\s+(?:basics|grammar|vocab(?:ulary)?|words|phrases))?(?:\s+from\s+(?:google|the\s+(?:web|internet)|online))?\W*$", re.I)
 SAY_IN = re.compile(_A + r"(?:how\s+(?:do|would|can)\s+(?:you|i|we)\s+say|what(?:'s|\s+is)|say|translate)\s+[\"“']?(?P<what>.{1,60}?)[\"”']?\s+(?:in|into)\s+" + _LANG + r"\W*$", re.I)
 QUIZ = re.compile(_A + r"(?:quiz|test)\s+me\s+(?:on|in)\s+(?:my\s+|some\s+)?" + _LANG + r"(?:\s+(?:words|phrases|vocab(?:ulary)?))?\W*$", re.I)
-GREET = re.compile(_A + r"(?:greet\s+me|say\s+(?:hi|hello|good\s*morning|goodbye|bye|thanks|thank\s+you)(?:\s+to\s+me)?|speak|talk(?:\s+to\s+me)?)\s+in\s+" + _LANG + r"\W*$", re.I)
+GREET = re.compile(_A + r"(?:greet\s+me|say\s+(?:hi|hello|good\s*morning|goodbye|bye|thanks|thank\s+you)(?:\s+to\s+me)?)\s+in\s+" + _LANG + r"\W*$", re.I)
 GRAMMAR = re.compile(_A + r"(?:what\s+do\s+you\s+know\s+about|tell\s+me\s+about|explain|teach\s+me)\s+(?:the\s+)?" + _LANG + r"\s+grammar\W*$", re.I)
 KNOWN = re.compile(_A + r"(?:what|which)\s+languages?\s+(?:do\s+you\s+(?:know|speak)|have\s+you\s+learn(?:ed|t))\W*$", re.I)
+MODE_ON = re.compile(_A + r"(?:(?:speak|use|practi[cs]e|talk)\s+(?:some\s+|a\s+(?:bit|little)\s+of\s+)?" + _LANG + r"\s+(?:with|to)\s+me|(?:speak|talk)\s+(?:to\s+me\s+)?in\s+" + _LANG.replace("lang>", "lang2>")
+                     + r"(?:\s+from\s+now\s+on)?)\W*$", re.I)
+MODE_OFF = re.compile(_A + r"(?:stop\s+(?:speaking|using|talking)\s+(?:in\s+)?(?:" + "|".join(LANGUAGES) + r")|(?:speak|talk)\s+(?:to\s+me\s+)?(?:in\s+)?english(?:\s+again)?|back\s+to\s+english)\W*$", re.I)
+# ASH's own short openers, and the phrase each is in the learned pack (the first one found).
+_OPENERS = [(r"yes|yeah|sure", ("yes",)), (r"no|nope", ("no",)), (r"thanks|thank\s+you", ("thank you", "thanks")), (r"sorry", ("sorry", "excuse me")),
+            (r"good\s+morning", ("good morning",)), (r"good\s+night", ("good night",)), (r"good\s*bye|bye", ("goodbye",)), (r"hello|hi|hey", ("hello",)),
+            (r"welcome\s+back", ("welcome", "hello")), (r"okay|ok|alright|all\s+right|got\s+it|done", ("okay", "ok", "i understand", "yes"))]
 STOP_QUIZ = re.compile(r"^\W*(?:stop(?:\s+the)?\s+quiz|enough|i'?m\s+done|that'?s\s+enough|quit(?:\s+the\s+quiz)?)\W*$", re.I)
 SKIP = re.compile(r"^\W*(?:i\s+don'?t\s+know|no\s+idea|skip|pass|tell\s+me)\W*$", re.I)
 
@@ -127,8 +134,16 @@ class Packs:
         self.folder, self.fetch, self.clock = folder, fetch, clock
         self.packs: Dict[str, Dict[str, Any]] = {}
         self.quiz: Optional[Dict[str, Any]] = None
+        self.mode: Optional[str] = None
         if folder and os.path.isdir(folder):
             for f in os.listdir(folder):
+                if f == "_mode.json":
+                    try:
+                        with open(os.path.join(folder, f), encoding="utf-8") as fh:
+                            self.mode = json.load(fh).get("mode")
+                    except Exception:
+                        pass
+                    continue
                 if f.endswith(".json"):
                     try:
                         with open(os.path.join(folder, f), encoding="utf-8") as fh:
@@ -218,6 +233,43 @@ class Packs:
             return f"I haven't learned {lang_of(lang)} yet."
         g = p.get("grammar") or []
         return (" ".join(g[:n]) + f" (From {p['source']}.)") if g else f"The {p['lang']} phrasebook I read has no grammar notes."
+
+    # ---- speaking it: ASH's own replies open with the learned word ("Hai -- yes, it's on.")
+    def set_mode(self, lang: Optional[str]) -> str:
+        if lang is None:
+            was, self.mode = getattr(self, "mode", None), None
+            self._save_mode()
+            return "Back to English only." if was else "I'm already speaking English only."
+        lang = lang_of(lang)
+        if lang not in self.packs:
+            return f"I haven't learned {lang} yet. Say \u201clearn {lang}\u201d first, then I can use it with you."
+        self.mode = lang
+        self._save_mode()
+        return (f"{self.weave('Okay') if self.weave('Okay') != 'Okay' else 'Okay'} I'll open my replies with the {lang} I've learned -- yes, no, thanks, sorry, hello -- "
+                f"with the English after it. Say \u201cspeak English\u201d to stop.")
+
+    def _save_mode(self) -> None:
+        if self.folder:
+            os.makedirs(self.folder, exist_ok=True)
+            with open(os.path.join(self.folder, "_mode.json"), "w", encoding="utf-8") as fh:
+                json.dump({"mode": self.mode}, fh)
+
+    def weave(self, text: str) -> str:
+        """In "speak Japanese with me" mode, a reply that opens with yes / no / thanks / sorry / hello / okay opens with the learned word first ("Hai -- Yes, ...").
+        Only words in the pack; anything else is left as it is. Never the whole reply: ASH only says what it has learned."""
+        lang = getattr(self, "mode", None)
+        p = self.packs.get(lang or "")
+        if not p or not text:
+            return text
+        for rx, keys in _OPENERS:
+            if re.match(r"^\s*(?:" + rx + r")\b", text, re.I):
+                ph = next((self.find(lang, k) for k in keys if self.find(lang, k)), None)
+                if ph:
+                    w = (ph["roman"] or ph["native"]).rstrip(".!? ")
+                    if w and not text.lower().startswith(w.lower()):
+                        return f"{w[:1].upper() + w[1:]} -- {text}"
+                return text
+        return text
 
     def known(self) -> str:
         if not self.packs:
