@@ -138,7 +138,20 @@ def _count(s: Optional[str]) -> int:
     return _NUM.get(s, 1)
 
 
-_BARE_KEY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<k>(?:up|down|left|right)\s*arrow|page\s*(?:up|down)|backspace)(?:\s+(?:key|please|again))?\W*$", re.I)
+_BARE_KEY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<k>(?:up|down|left|right)\s*arrow|page\s*(?:up|down)|backspace)(?:\s+(?:key|please|again))?(?:\s+(?P<n>\d{1,2}|(?:once|twice|two|three|four|five|six|seven|eight|nine|ten)(?:\s+times)?))?\W*$", re.I)
+
+
+# After "number the screen": a bare number ("one", "to", "too", "click 2") is the pick. 7 Dec: a bare "one" after the numbered list was not taken, and "click to" clicked a label called "to".
+_PICK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:click|press|tap|select|choose|number|item)\s+)*(?P<n>\d{1,2}|one|two|to|too|tu|tool|three|free|four|for|fore|five|six|seven|eight|ate|nine|ten|eleven|twelve)\W*$", re.I)
+_HOMO = {"to": 2, "too": 2, "tu": 2, "tool": 2, "free": 3, "for": 4, "fore": 4, "ate": 8}
+
+
+def pick_number(text: str):
+    m = _PICK.match(text or "")
+    if not m:
+        return None
+    n = m.group("n").lower()
+    return int(n) if n.isdigit() else _HOMO.get(n) or _NUM.get(n)
 
 
 def parse(text: str, title: str = "") -> Optional[Action]:
@@ -151,6 +164,8 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         # 3 Dec 11:25: "uparrow" and "up arrow" said alone went to the model ("That arrow just points nowhere..."); "click up arrow" a minute later worked.
         # A key name that is nothing but a key is a press.
         t = "press " + re.sub(r"(up|down|left|right)\s*arrow", r"\1 arrow", bare.group("k").lower())
+        if bare.group("n"):
+            t += " " + bare.group("n").lower()
     if _DEVICES.match(t):
         return Action("devices")
     from . import player
@@ -599,6 +614,10 @@ class Control:
             if privacy_paused:
                 return "I'm paused for privacy, so I'm not typing."
             return dn.start()
+        if self._numbered and now - self._numbered_at <= 180.0 and not self._pending:
+            pn = pick_number(t)
+            if pn is not None:
+                return self._do(Action("click_n", arg=pn, say="Clicked it."), now, title, blocked, privacy_paused)
         p = self._pending
         if p is not None:
             self._pending = None
@@ -625,6 +644,23 @@ class Control:
             self.stats["asked"] += 1
             return a.ask
         return self._do(a, now, title, blocked, privacy_paused)
+
+    def nearest_labels(self, target: str, k: int = 3):
+        """The k on-screen labels spelled closest to `target`: [(text, x, y)]."""
+        import difflib
+        try:
+            items = self.ex.screen_items(40) if hasattr(self.ex, "screen_items") else []
+        except Exception:
+            items = []
+        want = re.sub(r"[^a-z0-9 ]", "", target.lower())
+        scored = []
+        for t, x, y in items:
+            lab = re.sub(r"[^a-z0-9 ]", "", t.lower())
+            r = max(difflib.SequenceMatcher(None, want, lab).ratio(), max((difflib.SequenceMatcher(None, want, w).ratio() for w in lab.split()), default=0))
+            if r >= 0.5:
+                scored.append((r, t, x, y))
+        scored.sort(key=lambda z: -z[0])
+        return [(t, x, y) for _r, t, x, y in scored[:k]]
 
     def _do(self, a: Action, now: float, title: str, blocked: bool, privacy_paused: bool, confirmed: bool = False) -> str:
         if blocked:
@@ -684,7 +720,11 @@ class Control:
             where = (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
             if where is None:
                 self.stats["failed"] += 1
-                return f"I can't see “{a.arg}” on the screen."
+                near = self.nearest_labels(str(a.arg))
+                if near:                                      # a misheard target: the closest things really on the screen, numbered so one word picks it
+                    self._numbered, self._numbered_at = list(near), now
+                    return f"I can't see “{a.arg}”. Closest: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(near, 1)) + ". Say a number, or “number the screen”."
+                return f"I can't see “{a.arg}” on the screen. Say “number the screen” to pick from what I can read."
             ok = self.ex.click("click", where)
             a.say = f"Clicked {a.arg}."
         self.stats["done" if ok else "failed"] += 1
