@@ -273,10 +273,13 @@ class Tasks:
     def summary(results: List[Dict[str, Any]]) -> str:
         """One line on what came of each step."""
         done = [r["said"].rstrip(".") for r in results if r["said"]]
-        missed = [(f"{r['step']} ({r['why']})" if r.get("why") else r["step"]) for r in results if not r["said"]]
+        missed = [(f"{r['step']} ({r['why']})" if r.get("why") else r["step"]) for r in results if not r["said"] and not r.get("skipped")]
+        skipped = [r["step"] for r in results if r.get("skipped")]
         out = ". ".join(done) + "." if done else ""
         if missed:
             out += (" " if out else "") + "I couldn't do: " + ", ".join(missed) + "."
+        if skipped:                                  # a failed step stops the plan: what came after it depended on it (7 Dec: it switched before Claude opened, then shut down anyway)
+            out += " So I stopped, and did not do: " + ", ".join(skipped) + "."
         return out or "Nothing came of that."
 
     def status(self) -> Dict[str, Any]:

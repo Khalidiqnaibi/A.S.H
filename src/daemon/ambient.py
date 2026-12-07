@@ -12005,7 +12005,12 @@ class AmbientRuntime:
         kept, not spoken, and said together after."""
         from src.senses.base import Modality, SensorEvent
         out = []
-        for step in steps:
+        stopped = False
+        for i, step in enumerate(steps):
+            if stopped:
+                out.append({"step": step, "said": "", "skipped": True})
+                continue
+            self._wait_for_window(steps, i)
             sub = SensorEvent(source=getattr(ev, "source", "console"), modality=Modality.TEXT, text=step,
                               addressed=True, salience=0.9, urgency=0.6)
             self._capture = []
@@ -12022,7 +12027,31 @@ class AmbientRuntime:
             finally:
                 said, self._capture = " ".join(x for x in (self._capture or []) if x), None
             out.append({"step": step, "said": said, **({} if said else {"why": self._step_why(step)})})
+            if not said:
+                stopped = True
         return out
+
+    def _wait_for_window(self, steps: List[str], i: int, limit: float = 8.0) -> None:
+        """'Open Claude, then switch to Claude': the switch waits (up to `limit` s) for the window the step before opened -- it switched before Claude existed."""
+        m = re.match(r"^\s*(?:please\s+)?(?:switch|go|change)\s+(?:back\s+)?to\s+(?:the\s+)?(?P<w>[\w .+-]{2,30}?)\s*$", str(steps[i]), re.I)
+        if not m or i == 0 or not re.match(r"^\s*(?:open|launch|start|fire\s+up|bring\s+up)", str(steps[i - 1]), re.I):
+            return
+        want = m.group("w").lower()
+        t0 = time.time()
+        while time.time() - t0 < limit:
+            try:
+                if want in str(self._front_title() or "").lower() or self._window_open(want):
+                    return
+            except Exception:
+                return
+            time.sleep(0.5)
+
+    def _window_open(self, name: str) -> bool:
+        d = self.desktop
+        try:
+            return bool(d is not None and any(name in str(p).lower() for p in (d.ex.running_names() if hasattr(d.ex, "running_names") else [])))
+        except Exception:
+            return False
 
     def _context_step(self, ev, now: float) -> bool:
         """True if answered here; a rewrite carries on with the new text."""
