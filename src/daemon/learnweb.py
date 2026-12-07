@@ -666,9 +666,20 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             out["queued"].append(c)
         elif c not in out["rejected"]:
             out["empty"].append(c)             # the network answered and the search had nothing usable: not 'offline', and not worth queueing
+    if teach is not None and len(cs) >= 2 and all(c in out["saved"] and (store.items.get(c) or {}).get("steps") for c in cs):
+        try:                                   # "copy and paste": a skill made of the skills just learned, each run by name
+            teach({"phrase": " and ".join(cs), "slots": [], "steps": [{"do": "run_skill", "text": shortcuts_name(c)} for c in cs]})
+            out["combined"] = " and ".join(cs)
+        except Exception:
+            pass
     out["gists"] = {c: store.last_saved[c] for c in out["saved"] if c in store.last_saved}      # what was kept and from where: so what is asked about is what is shown
     store.save()
     return out
+
+
+def shortcuts_name(c: str) -> str:
+    from . import shortcuts
+    return shortcuts._name(c) if shortcuts.known(c) else c
 
 
 def _save(store: Store, concept: str, summary: str, source: str, teach) -> None:

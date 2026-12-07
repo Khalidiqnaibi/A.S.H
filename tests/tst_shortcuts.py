@@ -16,7 +16,9 @@ def main():
     store = lw.Store(os.path.join(tempfile.mkdtemp(), "l.json")) if True else None
     out = lw.learn("copy and paste", store, None, lambda c: [], teach=taught.append)
     names = sorted(t["phrase"] for t in taught)
-    assert names == ["copy", "paste"] and all(t["steps"][0]["do"] == "press" for t in taught), (names, out)
+    assert names == ["copy", "copy and paste", "paste"] and all(t["steps"][0]["do"] == "press" for t in taught if t["phrase"] != "copy and paste"), (names, out)
+    comb = [t for t in taught if t["phrase"] == "copy and paste"]
+    assert comb and [x["text"] for x in comb[0]["steps"]] == ["copy", "paste"], taught
     assert shortcuts.parse("How to copy?") == ("how", "copy")
     assert shortcuts.parse("Ash, remember, copy is Ctrl plus C.") == ("teach", "copy", "ctrl+c")
     assert shortcuts.parse("how do I banana") is None
