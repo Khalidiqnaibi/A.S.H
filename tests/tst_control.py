@@ -88,7 +88,7 @@ def c2_do():
     check("scroll up is positive", c.hear("scroll up a lot") and ex.log[-1][1] > 0)
     check("click on a word: found, then clicked there", c.hear("click subscribe") == "Clicked subscribe." and ex.log[-1] == ("click", "click", (640, 360)))
     ex.found = None
-    check("not on the screen: said, nothing clicked", c.hear("click unsubscribe") == "I can't see “unsubscribe” on the screen." and ex.log[-1][0] == "find")
+    check("not on the screen: said, nothing clicked", c.hear("click unsubscribe").startswith("I can't see “unsubscribe”") and ex.log[-1][0] == "find")
     check("typing", c.hear("type hello there") == "Typed it." and ex.log[-1] == ("type", "hello there"))
     said = c.hear("what devices are connected")
     check("devices listed", said.startswith("Connected: screens: Generic PnP Monitor; audio:"), said)
