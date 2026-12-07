@@ -1,0 +1,7 @@
+# Read the page to the end
+1. Repeat until the screen shows "Comments":
+       Press page down
+       Wait 1 second
+2. Read the screen
+3. Keep it as a note
+4. Say "I kept what was on the page as a note."

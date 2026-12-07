@@ -1,0 +1,11 @@
+# Search YouTube for {topic}
+1. Open youtube.com
+2. Wait until the screen shows "Search"
+3. Click Search
+4. Type {topic} and press Enter
+5. Wait until the screen shows "views"
+6. If the screen shows "Sign in":
+       Say "YouTube wants you to sign in first."
+       Stop
+   Otherwise:
+       Click the first result
