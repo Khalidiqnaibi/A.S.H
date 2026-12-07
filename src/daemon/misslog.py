@@ -205,6 +205,36 @@ class MissLog:
             return f"Nothing stands out: every part of me that has answered at least {proven} times has gone well at least three times in four."
         return ". ".join(bits) + "."
 
+    def speed(self, budget_s: float = _SLOW_S) -> str:
+        """"How fast are you?" / "what's slow about you?": the typical time per route, from the scored turns, and which routes went over the budget (228 in
+        ideas-2026-12-06-more.md). Measured, never guessed."""
+        by: Dict[str, List[float]] = {}
+        for t in self.turns:
+            r = str(t.get("route") or "")
+            if r:
+                by.setdefault(r, []).append(float(t.get("took_s") or 0.0))
+        if not by:
+            return "I haven't timed any of my answers yet -- each one is timed once you answer back."
+        def med(xs):
+            xs = sorted(xs)
+            return xs[len(xs) // 2]
+        def name(r):
+            return "the language model" if r == "model" else f"my {r.replace('_', ' ')} rule"
+        rules = [x for r, xs in by.items() if r != "model" for x in xs]
+        bits = []
+        if rules:
+            bits.append(f"My rules answer in about {med(rules):.1f} s (typical of {len(rules)})")
+        if "model" in by:
+            bits.append(f"the language model takes about {med(by['model']):.0f} s (typical of {len(by['model'])})")
+        over = sorted(((r, sum(1 for x in xs if x > budget_s), len(xs)) for r, xs in by.items()), key=lambda x: -x[1] / x[2])
+        over = [(r, k, n) for r, k, n in over if k]
+        s = "; ".join(bits) + "."
+        if over:
+            s += f" Over {budget_s:.0f} s: " + ", ".join(f"{name(r)} {k} of {n} times" for r, k, n in over[:3]) + "."
+        else:
+            s += f" None went over {budget_s:.0f} s."
+        return s[0].upper() + s[1:]
+
     # ---- the last decisions, in words
     _REACT = {"corrected": "you corrected me", "repeated": "you said it again", "angry": "you were annoyed", "undone": "you undid it", "thanked": "you thanked me", "continued": "you carried on"}
 

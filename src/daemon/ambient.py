@@ -10217,7 +10217,21 @@ class AmbientRuntime:
                               r"how\s+(?:well\s+)?calibrated\s+are\s+you|how\s+well\s+do\s+you\s+(?:predict|know)\s+(?:yourself|how\s+(?:well\s+)?you(?:'ll|\s+will)\s+do)|are\s+you\s+(?:over|under)confident)\W*$", re.I)
 
     _UNSURE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+are\s+you\s+(?:unsure|uncertain|least\s+sure|not\s+sure)\s+(?:about|of)|where\s+are\s+you\s+(?:unsure|shaky|unproven)|"
-                         r"what\s+(?:can'?t|cannot)\s+you\s+do\s+well)\W*$", re.I)
+                         r"what\s+(?:can'?t|cannot)\s+you\s+do\s+well|what\s+are\s+you\s+(?:bad|worst|not\s+(?:good|great))\s+at)\W*$", re.I)
+
+    _LATENCY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:fast|quick|slow)\s+are\s+you|what(?:'s|\s+is)\s+(?:slow|slowest)\s+(?:about|in)\s+you|"
+                        r"what\s+(?:takes|slows)\s+you\s+(?:the\s+)?(?:longest|down)|how\s+long\s+do\s+you\s+(?:take|usually\s+take)(?:\s+to\s+answer)?)\W*$", re.I)
+
+    def _latency_request(self, ev, now: float) -> bool:
+        """"How fast are you?" / "what's slow about you?": the measured time per route, and which went over budget (misslog.speed; 228)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        ml = getattr(self, "misslog", None)
+        if ml is None or not self._LATENCY.match(str(getattr(ev, "text", "") or "")):
+            return False
+        self._wonder_say(ev, type("R", (), {"say": ml.speed(), "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
 
     def _unsure_request(self, ev, now: float) -> bool:
         """"What are you unsure about?": the unproven and shaky parts, from the scored outcomes (misslog.unsure; P9)."""
@@ -10483,6 +10497,8 @@ class AmbientRuntime:
         if self._trigger_request(ev, now):
             return True
         if self._unsure_request(ev, now):
+            return True
+        if self._latency_request(ev, now):
             return True
         if self._calibration_request(ev, now):
             return True
