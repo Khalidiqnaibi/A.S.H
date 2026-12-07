@@ -2577,6 +2577,18 @@ class AmbientRuntime:
         else:
             threading.Thread(target=go, name="ash-skill", daemon=True).start()
 
+    def _label_at(self, x: int, y: int, reach: int = 60) -> str:
+        """What the screen says at (x, y): the nearest short on-screen text within `reach` px, so a taught click is replayed by name, not by a spot that may have moved."""
+        ex = getattr(getattr(self, "control", None), "ex", None)
+        if ex is None or not hasattr(ex, "screen_items"):
+            return ""
+        best, bd = "", reach * reach + 1
+        for t, ix, iy in ex.screen_items(60):
+            d = (ix - x) ** 2 + (iy - y) ** 2
+            if d < bd:
+                best, bd = t, d
+        return best
+
     def _skill_request(self, ev, now: float) -> bool:
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
@@ -2646,6 +2658,7 @@ class AmbientRuntime:
             show = sk_mod.Showing(self._open_tab_urls())
             rec = show.rec = sk_mod.KeyRecorder(getattr(self, "_key_poll", None))
             rec.stop = False
+            rec.anchor = self._label_at
             if not getattr(self, "_skills_sync", False):
                 def pump(r=rec):
                     while not r.stop:

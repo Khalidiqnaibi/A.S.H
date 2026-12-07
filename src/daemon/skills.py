@@ -253,7 +253,7 @@ def say_step(st: Dict[str, Any], slots: Optional[List[str]] = None) -> str:
             "open_app": lambda: f"open {st.get('app')}", "search": lambda: f"search {st.get('engine', 'google')} for {v(st.get('q'))}",
             "type": lambda: f"type {v(st.get('text'))}", "press": lambda: "press " + " + ".join(st.get("keys", [])),
             "click_first_result": lambda: "click the first result", "click_text": lambda: f"click {v(st.get('text'))}",
-            "click_at": lambda: f"click at {st.get('x')},{st.get('y')}", "branch": lambda: f"if the page shows “{st.get('text')}”, do {st.get('then')}",
+            "click_at": lambda: (f"click {st.get('label')}" if st.get("label") else f"click at {st.get('x')},{st.get('y')}"), "branch": lambda: f"if the page shows “{st.get('text')}”, do {st.get('then')}",
             "wait": lambda: f"wait {st.get('s', 3):g} seconds", "read_title": lambda: "read the title", "read_screen": lambda: "read the screen",
             "stop_if_text": lambda: f"stop if the page shows “{st.get('text')}”", "note": lambda: "keep it as a note", "say": lambda: "tell you it",
             "copy": lambda: "copy it", "remember": lambda: f"remember it as {v(st.get('name'))}",
@@ -610,7 +610,9 @@ class Skills:
                     if ok:
                         self.pause(1.0)
             elif d == "click_at":
-                ok = hands.click_at(int(st.get("x", 0)), int(st.get("y", 0)))
+                ok = bool(st.get("label")) and hands.click_text(str(st["label"]))       # what was clicked, by name, first: a window that moved still works
+                if not ok:
+                    ok = hands.click_at(int(st.get("x", 0)), int(st.get("y", 0)))
                 why = "" if ok else "the click didn't land"
                 if ok:
                     self.pause(1.0)
@@ -780,6 +782,8 @@ class KeyRecorder:
         self.events: List[Tuple[str, Any]] = []
         self._down: set = set()
         self._mouse = False
+        self.anchor: Optional[Callable[[int, int], str]] = None      # (x, y) -> the label of what is there on the screen, read in the background
+        self.labels: Dict[Tuple[int, int], str] = {}
 
     def tick(self) -> None:
         try:
@@ -814,6 +818,16 @@ class KeyRecorder:
         self._down = set(keys)
         if lb and not self._mouse:
             self.events.append(("click", (x, y)))
+            if self.anchor is not None:
+                import threading
+                def _job(x=x, y=y):
+                    try:
+                        lab = self.anchor(x, y)
+                        if lab:
+                            self.labels[(x, y)] = lab
+                    except Exception:
+                        pass
+                threading.Thread(target=_job, daemon=True).start()
         self._mouse = lb
 
     def steps(self) -> List[Dict[str, Any]]:
@@ -838,7 +852,10 @@ class KeyRecorder:
                 out.append({"do": "press", "keys": list(val)})
             elif kind == "click":
                 flush()
-                out.append({"do": "click_at", "x": int(val[0]), "y": int(val[1])})
+                st = {"do": "click_at", "x": int(val[0]), "y": int(val[1])}
+                if self.labels.get((int(val[0]), int(val[1]))):
+                    st["label"] = self.labels[(int(val[0]), int(val[1]))]
+                out.append(st)
         flush()
         return [s for s in out if not (s["do"] == "type" and not s["text"].strip())][:MAX_STEPS]
 

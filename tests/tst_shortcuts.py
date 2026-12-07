@@ -22,6 +22,15 @@ def main():
     assert shortcuts.parse("How to copy?") == ("how", "copy")
     assert shortcuts.parse("Ash, remember, copy is Ctrl plus C.") == ("teach", "copy", "ctrl+c")
     assert shortcuts.parse("how do I banana") is None
+    from src.daemon import capabilities, skills
+    assert capabilities.match("Can I teach you by doing something on my PC?").name == "watch"
+    it = iter([({0x41}, (False, 0, 0)), (set(), (False, 0, 0)), (set(), (True, 100, 200)), (set(), (False, 0, 0))])
+    r = skills.KeyRecorder(lambda: next(it, (set(), (False, 0, 0))))
+    r.anchor = lambda x, y: "Subscribe"
+    for _ in range(4):
+        r.tick()
+    import time; time.sleep(0.2)
+    assert r.steps()[-1].get("label") == "Subscribe", r.steps()
     print("shortcuts ok")
 
 
