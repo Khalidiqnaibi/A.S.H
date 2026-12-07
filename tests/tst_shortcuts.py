@@ -1,0 +1,24 @@
+"""Shortcuts are atomic skills: one action, one chord."""
+import os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.daemon import shortcuts, learnweb as lw
+
+
+def main():
+    assert shortcuts.known("copy") == "ctrl+c" and shortcuts.known("how to paste") == "ctrl+v"
+    assert shortcuts.known("reload") == "f5" and shortcuts.known("banana") is None
+    st = shortcuts.step_for("ctrl+c")
+    assert st and st["do"] == "press", st
+    assert "Control plus C" in shortcuts.how_answer("copy"), shortcuts.how_answer("copy")
+    page = "Ctrl+C: copy\nCtrl+V: paste\nundo - Ctrl+Z\nSome other sentence."
+    assert shortcuts.atoms(page) == [("copy", "ctrl+c"), ("paste", "ctrl+v"), ("undo", "ctrl+z")], shortcuts.atoms(page)
+    taught = []
+    store = lw.Store(os.path.join(tempfile.mkdtemp(), "l.json")) if True else None
+    out = lw.learn("copy and paste", store, None, lambda c: [], teach=taught.append)
+    names = sorted(t["phrase"] for t in taught)
+    assert names == ["copy", "paste"] and all(t["steps"][0]["do"] == "press" for t in taught), (names, out)
+    print("shortcuts ok")
+
+
+if __name__ == "__main__":
+    main()

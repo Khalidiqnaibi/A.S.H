@@ -618,6 +618,16 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
             out["from_history"].append(c)
             out["saved"].append(c)
             continue
+        from . import shortcuts
+        chord = shortcuts.known(c)
+        if chord:                              # a shortcut ASH already knows: kept as its own atomic skill, no web needed
+            nm = shortcuts._name(c)
+            _save(store, c, "To %s, press %s." % (nm, shortcuts.say_chord(chord)), "my offline knowledge pack", None)
+            shortcuts.teach_atom(nm, chord, teach)
+            store.items[c]["steps"] = 1
+            out["from_pack"].append(c)
+            out["saved"].append(c)
+            continue
         got = ""
         offline = fetch is None
         if fetch is not None:
@@ -627,6 +637,9 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
                 offline = True
             except Exception:
                 offline = not is_online() if fetch is web_fetch else True
+        if got and len(shortcuts.atoms(got)) >= 2:       # a page of shortcuts: one atomic skill per line, not the page as one lesson
+            for act, ch in shortcuts.atoms(got):
+                shortcuts.teach_atom(act, ch, teach)
         if got and is_junk(got):
             out["rejected"].append(c)
             got = ""
