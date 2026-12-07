@@ -90,7 +90,7 @@ def learn_this(text: str) -> Optional[str]:
     u = link_in(text)
     if u:
         head = (text or "")[:len(text or "") - len(_URL.search(text).group(0))]
-        if _LEARN_THIS.match(head.strip()) or _LEARN_URL.match(head.strip() + " "):
+        if _LEARN_THIS.match(head.strip()):            # 'learn from <link>' alone is learnlink's (it reads the page or the video's title)
             return "read the page, summarize it, learn from it" if not re.search(r"youtu", u, re.I) else "read the video, summarize it, learn from it"
     m = _LEARN_THIS.match((text or "").strip())
     if not m:

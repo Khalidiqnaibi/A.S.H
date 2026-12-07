@@ -129,7 +129,7 @@ def y5_link_and_transcript():
     rt.cfg.life_dir = tempfile.mkdtemp()
     LINK = "https://www.youtube.com/watch?v=ceFFEmkxTLg"
     check("'learn from this video : <link>' is the video pipe", pl.learn_this("learn from this video : " + LINK) == "read the video, summarize it, learn from it" and pl.link_in("learn from this video : " + LINK) == LINK)
-    check("'learn from <link>' too", pl.learn_this("learn from " + LINK) is not None)
+    check("'learn from <link>' alone is left to the link reader", pl.learn_this("learn from " + LINK) is None)
     rt._front_url = lambda: "http://127.0.0.1:8765/"            # ASH's own console in front, as on 7 Dec
     rt._front_title = lambda: "A.S.H"
     seen = []
