@@ -4770,9 +4770,27 @@ class AmbientRuntime:
             from . import bookreader
 
             def work_folder():
-                return learnfolder.learn(path, st, getattr(self, "_folder_reader", _read_text), _pl.summarize, passages=self._passages(), pager=getattr(self, "_folder_pager", bookreader.read_pages))
+                # Files that are step-by-step algorithms become skills ASH can run (algorithms.py) -- each fully understood or reported by its line; the rest are read as documents.
+                from . import algorithms
+                reader = getattr(self, "_folder_reader", _read_text)
+                algos = algorithms.scan(path, reader)
+                got_a = algorithms.learn(algos, lambda l: self._skills_obj().teach(l, source="learned from " + os.path.basename(path.rstrip("\\/")) ))
+                files = {os.path.normcase(os.path.abspath(a["file"])) for a in algos}
+                out = learnfolder.learn(path, st, (lambda p2, *a: "" if os.path.normcase(os.path.abspath(p2)) in files else reader(p2, *a)), _pl.summarize, passages=self._passages(),
+                                         pager=(lambda p2, _pg=getattr(self, "_folder_pager", bookreader.read_pages): {"pieces": []} if os.path.normcase(os.path.abspath(p2)) in files else _pg(p2)))
+                out["algorithms"] = got_a
+                return out
 
             def done_folder(out):
+                ga = out.get("algorithms") or {}
+                if ga.get("learned") or ga.get("unclear") or ga.get("refused"):
+                    from . import algorithms
+                    line = algorithms.say(ga, os.path.basename(path.rstrip("\\/")) or path)
+                    if out["learned"]:
+                        line += " " + learnfolder.say(out)
+                        self._learn_pending = (list(out["learned"]), self.clock())
+                        self._learn_undo_push(list(out["learned"]))
+                    return line
                 if out["learned"]:
                     self._learn_pending = (list(out["learned"]), self.clock())
                     self._learn_undo_push(list(out["learned"]))

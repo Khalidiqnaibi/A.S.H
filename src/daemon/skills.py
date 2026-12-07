@@ -257,7 +257,12 @@ def say_step(st: Dict[str, Any], slots: Optional[List[str]] = None) -> str:
             "wait": lambda: f"wait {st.get('s', 3):g} seconds", "read_title": lambda: "read the title", "read_screen": lambda: "read the screen",
             "stop_if_text": lambda: f"stop if the page shows “{st.get('text')}”", "note": lambda: "keep it as a note", "say": lambda: "tell you it",
             "copy": lambda: "copy it", "remember": lambda: f"remember it as {v(st.get('name'))}",
-            "run_skill": lambda: f"do {st.get('text')}", "tell": lambda: "tell you to " + (st.get("text", "")[:1].lower() + st.get("text", "")[1:]).rstrip(".")}.get(d, lambda: d)()
+            "run_skill": lambda: f"do {st.get('text')}", "tell": lambda: "say \u201c" + st.get("text", "").rstrip(".") + "\u201d" if st.get("said") else "tell you to " + (st.get("text", "")[:1].lower() + st.get("text", "")[1:]).rstrip("."),
+            "halt": lambda: "stop", "wait_until": lambda: f"wait until the screen shows \u201c{st.get('text')}\u201d",
+            "if": lambda: (f"if the screen {'does not show' if st.get('not') else 'shows'} \u201c{st.get('text')}\u201d: " + ", ".join(say_step(x) for x in st.get("body", []))
+                           + (" -- otherwise: " + ", ".join(say_step(x) for x in st.get("else", [])) if st.get("else") else "")),
+            "repeat": lambda: ((f"{st.get('n')} times: " if st.get("n") else f"until the screen {'stops showing' if st.get('while') else 'shows'} \u201c{st.get('until')}\u201d: ")
+                               + ", ".join(say_step(x) for x in st.get("body", [])))}.get(d, lambda: d)()
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ hands
@@ -521,12 +526,27 @@ class Skills:
             if isinstance(v, str) and v.startswith("$"):
                 key = v[1:]
                 out[k] = vars_.get("it", "") if key == "it" else next((val for a, val in args.items() if a.lower() == key.lower()), v)
+            elif isinstance(v, str) and "{" in v:            # an input inside a sentence (algorithms.py): "type hello {name}"
+                low = {a.lower(): val for a, val in args.items()}
+                out[k] = re.sub(r"\{([a-z][\w ]*)\}", lambda m: vars_.get("it", "") if m.group(1).lower() == "it" else low.get(m.group(1).lower(), m.group(0)), v, flags=re.I)
         return out
+
+    def _body(self, hands: Hands, name: str, steps: List[Dict[str, Any]], args: Dict[str, str], say: Callable[[str], None], depth: int,
+              vars_: Dict[str, str]) -> Dict[str, Any]:
+        """The steps under an if or a repeat (algorithms.py), run like a skill of their own, sharing the inputs and the last thing read."""
+        if not hasattr(self, "_bodies"):
+            self._bodies = {}
+        key = f"{name} \u203a part {len(self._bodies) + 1}"
+        self._bodies[key] = {"name": key, "slots": [], "steps": steps}
+        try:
+            return self.run(hands, key, args, say, depth, vars_)
+        finally:
+            self._bodies.pop(key, None)
 
     def run(self, hands: Hands, name: str, args: Dict[str, str], say: Callable[[str], None], depth: int = 0,
             vars_: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         """Do it. -> {"ok": bool, "step": index of the step that failed, "why": ..., "vars": ...}. `say` is for what a step wants said."""
-        sk = self.skills[name]
+        sk = self.skills[name] if name in self.skills else self._bodies[name]
         vars_ = {} if vars_ is None else vars_
         if depth > MAX_DEPTH:
             return {"ok": False, "step": 0, "why": "that goes more than three skills deep"}
@@ -640,6 +660,45 @@ class Skills:
             elif d == "note":
                 ok = bool(vars_.get("it")) and hands.note(vars_["it"])
                 why = "" if ok else "there was nothing to keep"
+            elif d == "halt":                               # "stop" in an algorithm: the run ends here, and it went as written
+                return {"ok": True, "step": i, "why": "", "vars": vars_, "halted": True}
+            elif d == "if":
+                shown = str(st.get("text", "")).lower() in (hands.read_screen() or "").lower()
+                branch = st.get("body", []) if shown != bool(st.get("not")) else st.get("else", [])
+                if branch:
+                    r = self._body(hands, name, branch, args, say, depth, vars_)
+                    if r.get("halted"):
+                        return r
+                    ok, why = r["ok"], r.get("why", "")
+            elif d == "repeat":
+                n = int(st.get("n") or 0)
+                until = str(st.get("until") or "")
+                limit = n if n else int(st.get("max") or 50)
+                done_ok = not until
+                for _k in range(max(1, min(limit, 50))):
+                    if until:
+                        shown = until.lower() in (hands.read_screen() or "").lower()
+                        if shown != bool(st.get("while")):
+                            done_ok = True
+                            break
+                    r = self._body(hands, name, st.get("body", []), args, say, depth, vars_)
+                    if r.get("halted"):
+                        return r
+                    if not r["ok"]:
+                        ok, why = False, r.get("why", "")
+                        break
+                if ok and not done_ok:
+                    ok, why = False, f"the screen never showed \u201c{until}\u201d after {limit} tries"
+            elif d == "wait_until":
+                t = str(st.get("text", "")).lower()
+                waited, ok = 0.0, False
+                while waited <= float(st.get("s", 30)):
+                    if t in (hands.read_screen() or "").lower():
+                        ok = True
+                        break
+                    self.pause(1.0)
+                    waited += 1.0
+                why = "" if ok else f"the screen didn't show \u201c{st.get('text')}\u201d within {float(st.get('s', 30)):g} seconds"
             elif d == "tell":                              # a step only the person can do (from a learned how-to): said, then on
                 say(str(st.get("text") or ""))
                 self.pause(1.0)
