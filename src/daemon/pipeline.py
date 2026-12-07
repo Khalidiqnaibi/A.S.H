@@ -71,8 +71,27 @@ _LEAD = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please|
 _LEARN_THIS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:(?:this|the|that)\s+(?P<k>video|page|article|site|website|tutorial|lecture|talk|presentation|document|paper|lesson|course|window|tab|screen|slides?)|(?P<k2>what(?:'s|\s+is)\s+(?:on|in\s+front\s+of)\s+(?:my|the)\s+(?:screen|display|monitor)|what\s+i(?:'m|\s+am)\s+(?:looking\s+at|watching|reading)))(?:\s+(?:everything|all|whatever|anything|what)(?:\s+(?:it\s+has(?:\s+to\s+offer)?|you\s+can|there\s+is|i\s+should\s+know|it\s+teaches))?)?\W*$", re.I)
 
 
+_URL = re.compile(r"\s*[:,-]?\s*(?P<u>https?://\S+|(?:www\.)?(?:youtube\.com|youtu\.be)/\S+)\s*$", re.I)
+_LEARN_URL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|please)[,\s]+)*(?:learn|study)\s+(?:from|about|on)\s+(?:this\s+|the\s+|that\s+)?(?:(?:video|page|link)\s*[:,-]?\s*)?$", re.I)
+
+
+def link_in(text: str) -> str:
+    """The address at the end of 'learn from this video : https://...' ('' when there is none)."""
+    m = _URL.search(text or "")
+    if not m:
+        return ""
+    u = m.group("u").rstrip(".,)")
+    return u if u.lower().startswith("http") else "https://" + u
+
+
 def learn_this(text: str) -> Optional[str]:
-    """'learn from this video' -> the pipe it stands for ('read the video, summarize it, learn from it'); 'learn from this page' -> the same on the page; None otherwise."""
+    """'learn from this video' -> the pipe it stands for ('read the video, summarize it, learn from it'); 'learn from this page' -> the same on the page; None otherwise.
+    A link at the end ('learn from this video : https://youtube.com/watch?v=...') is the thing to read (7 Dec 21:49: the typed link went to the model, 59 s)."""
+    u = link_in(text)
+    if u:
+        head = (text or "")[:len(text or "") - len(_URL.search(text).group(0))]
+        if _LEARN_THIS.match(head.strip()) or _LEARN_URL.match(head.strip() + " "):
+            return "read the page, summarize it, learn from it" if not re.search(r"youtu", u, re.I) else "read the video, summarize it, learn from it"
     m = _LEARN_THIS.match((text or "").strip())
     if not m:
         return None

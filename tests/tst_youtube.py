@@ -121,7 +121,43 @@ def y4_screen_ladder():
     check("private or blocked window: the reader gives nothing, so nothing is learned", ctx.read_video() == "")
 
 
+def y5_link_and_transcript():
+    print(chr(10) + "=== Y5. 7 Dec 21:49-21:52: the link in the line, ASH's console in front, captions withheld ===")
+    import tst_effects as te
+    from src.daemon import net
+    rt = te.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    LINK = "https://www.youtube.com/watch?v=ceFFEmkxTLg"
+    check("'learn from this video : <link>' is the video pipe", pl.learn_this("learn from this video : " + LINK) == "read the video, summarize it, learn from it" and pl.link_in("learn from this video : " + LINK) == LINK)
+    check("'learn from <link>' too", pl.learn_this("learn from " + LINK) is not None)
+    rt._front_url = lambda: "http://127.0.0.1:8765/"            # ASH's own console in front, as on 7 Dec
+    rt._front_title = lambda: "A.S.H"
+    seen = []
+    import src.daemon.youtube as yt
+    real = yt.learnable
+    yt.learnable = lambda url, fetch: (seen.append(url), {"title": "How Your Brain Chooses What to Remember", "text": "How Your Brain Chooses What to Remember. Visit brilliant.org.", "source": "description"})[1]
+    online = net.online
+    net.online = lambda *a, **k: True
+    try:
+        rt._video_transcriber = lambda url: "Memories are tagged for keeping while you learn. Sleep replays the tagged ones. " * 5
+        rt._video_link = (LINK, rt.clock())
+        ctx = rt._pipeline_ctx()
+        got = ctx.read_video()
+        check("the link given is read, not the window in front", seen == [LINK], str(seen))
+        check("captions withheld: the sound, transcribed, is what is learned", got.startswith("Memories are tagged") and rt._last_video["source"] == "transcript", got[:60])
+        out = ctx.learn(got)
+        check("said to come from the transcribed sound", "the video's sound, transcribed here" in out, out[:200])
+        rt._video_transcriber = lambda url: ""
+        got = ctx.read_video()
+        out = ctx.learn(got)
+        check("no transcript either: it says only the description was read, and why", "only the video's title and description" in out and "didn't give me its captions" in out, out[:250])
+    finally:
+        yt.learnable = real
+        net.online = online
+
+
 if __name__ == "__main__":
+    y5_link_and_transcript()
     y4_screen_ladder()
     y1_unit()
     y2_pipe()

@@ -5617,7 +5617,10 @@ class AmbientRuntime:
 
             def read_page(self):
                 bt = me.periphery.sensors.get("browser_tabs") if getattr(me, "periphery", None) is not None else None
+                lk = getattr(me, "_video_link", None)
                 try:
+                    if lk and me.clock() - float(lk[1]) < 60.0 and "youtu" not in lk[0]:
+                        return pipeline.front_page_text({"url": lk[0]}, getattr(me, "_page_fetch", pipeline.fetch_page))      # the link given in the line
                     return pipeline.front_page_text({"url": getattr(bt, "front_url", "")} if bt is not None else None, getattr(me, "_page_fetch", pipeline.fetch_page))
                 except Exception:
                     return ""
@@ -5666,10 +5669,16 @@ class AmbientRuntime:
 
             def read_video(self):
                 """The words of the video in front -- its captions when YouTube gives them, else its title, description and tags (youtube.py) -- online only, through net.py."""
-                from . import youtube
+                from . import youtube, videofetch
                 url = self._front_url()
+                lk = getattr(me, "_video_link", None)
+                if lk and me.clock() - float(lk[1]) < 900.0 and youtube.is_video(lk[0]) and not (url and youtube.is_video(url) and lk[1] < me.clock() - 60.0):
+                    url = lk[0]                                      # the link given in the line, or the last video link mentioned (7 Dec 21:52: ASH's own console was in front)
+                elif not (url and youtube.is_video(url)) and lk and me.clock() - float(lk[1]) < 900.0:
+                    url = lk[0]
                 got = {}
                 if url and youtube.is_video(url) and net_mod.online():
+                    me._video_link = (url, me.clock())
                     def fetch(u, why):
                         r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
                         if not r.ok:
@@ -5677,8 +5686,15 @@ class AmbientRuntime:
                         return r.text
                     got = youtube.learnable(url, fetch)
                     me._last_video = got
+                    if got.get("source") != "captions":
+                        # YouTube withholds captions from plain requests now (7 Dec: an empty file for every track). With yt-dlp installed the sound is fetched and
+                        # transcribed here, by the same faster-whisper the microphone uses -- slow on a CPU, but the real words.
+                        heard = me._transcribe_video(url)
+                        if heard:
+                            got = {"title": got.get("title", ""), "text": heard, "source": "transcript"}
+                            me._last_video = got
                     if got.get("text"):
-                        return got["text"]                           # rung 1: the video's captions, or its description when YouTube withholds them
+                        return got["text"]                           # rung 1: the video's captions or transcript, or its description when neither can be had
                 # rung 2: what the screen reader sees of the window in front (a page, an article, a player with text on it) -- private and blocked windows give nothing; nothing leaves the machine
                 try:
                     txt = " ".join((self.read_screen() or "").split())
@@ -5698,7 +5714,11 @@ class AmbientRuntime:
                 title = re.sub(r"\s*[-|]\s*(?:YouTube|Opera|Chrome|Edge|Brave|Firefox).*$", "", (vid.get("title") or me._front_title() or "").strip())[:60]
                 if not title or not (text or "").strip():
                     return ""
-                src = {"captions": "the video's captions", "description": "the video's title and description (its captions weren't available)",
+                from . import videofetch as _vf
+                _vh = _vf.available()
+                _vm = "" if (_vh.get("download") and _vh.get("transcribe")) else " Installing yt-dlp (pip install yt-dlp) would let me transcribe the video's sound here instead"
+                src = {"captions": "the video's captions", "transcript": "the video's sound, transcribed here",
+                       "description": "only the video's title and description -- YouTube didn't give me its captions." + _vm,
                        "screen": "what was on the screen (the text the screen reader could see, not the sound)"}.get(vid.get("source", ""), "the page")
                 st = me._learn_store()
                 learnweb._save(st, title, " ".join(text.split())[:300], src, lambda l: me._skills_obj().teach(l, source="learned"))
@@ -5839,6 +5859,9 @@ class AmbientRuntime:
             text = named.items[k]
         stands_for = pipeline.learn_this(text)
         if stands_for and self._meant_for_ash(ev):
+            _lk = pipeline.link_in(text)
+            if _lk:
+                self._video_link = (_lk, self.clock())          # the link said with it is what to read, whatever window is in front
             text = stands_for                                  # "learn from this video" is a pipe: read it | summarize | learn
         p = pipeline.parse(text)
         if p is None:
@@ -6696,6 +6719,30 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": digest_mod.say(self.cfg.repair_path, self.cfg.unrouted_path, time.time()), "outcome": "desktop"})())
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
+
+    def _transcribe_video(self, url: str) -> str:
+        """The video's words from its sound: downloaded by yt-dlp to a temporary folder, transcribed by faster-whisper, folder deleted. '' when either is not
+        installed, when privacy is on, or when it fails. Injectable (self._video_transcriber) so tests download nothing."""
+        fn = getattr(self, "_video_transcriber", None)
+        if fn is not None:
+            return fn(url) or ""
+        from . import videofetch
+        have = videofetch.available()
+        if not (have.get("download") and have.get("transcribe")) or self.privacy.paused:
+            return ""
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp(prefix="ash-video-")
+        try:
+            path = videofetch.download(url, d, want="audio")
+            if not path:
+                return ""
+            return " ".join(t for _, t in videofetch.transcribe(path))[:20000]
+        except Exception:
+            logger.exception("Transcribing a video failed")
+            return ""
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
     def _front_url(self) -> str:
         """The address of the tab in front, when the browser-tabs sensor has one ('' otherwise)."""
