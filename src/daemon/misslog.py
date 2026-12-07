@@ -235,6 +235,42 @@ class MissLog:
             s += f" None went over {budget_s:.0f} s."
         return s[0].upper() + s[1:]
 
+    def matrix(self, proven: int = 5) -> str:
+        """"How are you doing across the board?": each route that has answered, green (under 10% went badly), yellow (under 25%) or red, and grey when unproven
+        (242 in ideas-2026-12-06-more.md)."""
+        by: Dict[str, List[Dict[str, Any]]] = {}
+        for t in self.turns:
+            r = str(t.get("route") or "")
+            if r and r not in ("how_good", "decisions", "calibration", "unsure", "matrix", "speed", "to_model"):
+                by.setdefault(r, []).append(t)
+        if not by:
+            return "I haven't scored any of my answers yet, so there's nothing to grade."
+        cols: Dict[str, List[str]] = {"green": [], "yellow": [], "red": [], "unproven": []}
+        for r, ts in sorted(by.items(), key=lambda x: -len(x[1])):
+            nm = "the language model" if r == "model" else r.replace("_", " ")
+            if len(ts) < proven:
+                cols["unproven"].append(nm)
+                continue
+            rate = sum(1 for t in ts if t.get("bad")) / len(ts)
+            cols["green" if rate < 0.10 else "yellow" if rate < 0.25 else "red"].append(f"{nm} ({len(ts) - sum(1 for t in ts if t.get('bad'))}/{len(ts)})")
+        parts = [f"{k.capitalize()}: {', '.join(v[:6])}" for k, v in cols.items() if v]
+        return "; ".join(parts) + "."
+
+    def to_model(self, min_n: int = 3) -> str:
+        """"What do you keep sending to the model?": the kinds of line (act and topic) that reached the language model most often -- each a candidate for a rule of its
+        own (235 in ideas-2026-12-06-more.md). Kinds and topics only, never the words."""
+        from collections import Counter
+        c = Counter()
+        for t in self.turns:
+            if t.get("route") == "model":
+                c[(str(t.get("act") or "?"), ", ".join(t.get("topics") or []) or "no clear topic")] += 1
+        if not c:
+            return "Nothing I've scored went to the language model -- my rules took all of it."
+        top = c.most_common(3)
+        s = "Most often to the language model: " + "; ".join(f"a {a} about {tp} ({n} times)" for (a, tp), n in top) + "."
+        many = [f"a {a} about {tp}" for (a, tp), n in top if n >= min_n and tp != "no clear topic"]
+        return s + (f" {many[0][0].upper() + many[0][1:]} has come up {top[0][1]} times -- that one should get a rule of its own." if many and top[0][1] >= min_n else "")
+
     # ---- the last decisions, in words
     _REACT = {"corrected": "you corrected me", "repeated": "you said it again", "angry": "you were annoyed", "undone": "you undid it", "thanked": "you thanked me", "continued": "you carried on"}
 

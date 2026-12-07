@@ -10222,6 +10222,30 @@ class AmbientRuntime:
     _LATENCY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:fast|quick|slow)\s+are\s+you|what(?:'s|\s+is)\s+(?:slow|slowest)\s+(?:about|in)\s+you|"
                         r"what\s+(?:takes|slows)\s+you\s+(?:the\s+)?(?:longest|down)|how\s+long\s+do\s+you\s+(?:take|usually\s+take)(?:\s+to\s+answer)?)\W*$", re.I)
 
+    _MATRIX = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+are\s+you\s+doing\s+(?:across\s+the\s+board|overall|in\s+(?:every|each)\s+area)|(?:give\s+me\s+|show\s+(?:me\s+)?)?your\s+(?:capability\s+matrix|scorecard|grades)|"
+                         r"grade\s+yourself|how\s+(?:good|well)\s+are\s+you\s+(?:at\s+everything|overall|across\s+the\s+board))\W*$", re.I)
+    _TO_MODEL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:do|did)\s+you\s+(?:keep\s+)?(?:send(?:ing)?|hand(?:ing)?|pass(?:ing)?)\s+(?:to|on\s+to)\s+the\s+(?:language\s+)?model|"
+                           r"what\s+(?:goes|went|ends\s+up)\s+to\s+the\s+(?:language\s+)?model(?:\s+most)?|what\s+should\s+(?:i|we)\s+(?:make|write|add)\s+(?:a\s+)?(?:new\s+)?rules?\s+for|"
+                           r"what\s+(?:do\s+you\s+)?need\s+(?:a\s+)?new\s+rules?(?:\s+for)?)\W*$", re.I)
+
+    def _ledger_request(self, ev, now: float) -> bool:
+        """"How are you doing across the board?" (misslog.matrix; 242) and "what do you keep sending to the model?" (misslog.to_model; 235): from the scored turns."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        ml = getattr(self, "misslog", None)
+        text = str(getattr(ev, "text", "") or "")
+        if ml is None:
+            return False
+        if self._MATRIX.match(text):
+            say = ml.matrix()
+        elif self._TO_MODEL.match(text):
+            say = ml.to_model()
+        else:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     def _latency_request(self, ev, now: float) -> bool:
         """"How fast are you?" / "what's slow about you?": the measured time per route, and which went over budget (misslog.speed; 228)."""
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -10499,6 +10523,8 @@ class AmbientRuntime:
         if self._unsure_request(ev, now):
             return True
         if self._latency_request(ev, now):
+            return True
+        if self._ledger_request(ev, now):
             return True
         if self._calibration_request(ev, now):
             return True
