@@ -12034,7 +12034,7 @@ class AmbientRuntime:
     def _wait_for_window(self, steps: List[str], i: int, limit: float = 8.0) -> None:
         """'Open Claude, then switch to Claude': the switch waits (up to `limit` s) for the window the step before opened -- it switched before Claude existed."""
         m = re.match(r"^\s*(?:please\s+)?(?:switch|go|change)\s+(?:back\s+)?to\s+(?:the\s+)?(?P<w>[\w .+-]{2,30}?)\s*$", str(steps[i]), re.I)
-        if not m or i == 0 or not re.match(r"^\s*(?:open|launch|start|fire\s+up|bring\s+up)", str(steps[i - 1]), re.I):
+        if not m or i == 0 or not re.match(r"^\s*(?:open|launch|start|fire\s+up|bring\s+up)\b", str(steps[i - 1]), re.I):
             return
         want = m.group("w").lower()
         t0 = time.time()
