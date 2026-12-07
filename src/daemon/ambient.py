@@ -4266,6 +4266,154 @@ class AmbientRuntime:
             c = self._claims_obj = _claims_mod.Claims(os.path.join(base, "claims.json") if base else None, clock=lambda: self.clock())
         return c
 
+    def _methods_obj(self):
+        mo = getattr(self, "_methods", None)
+        if mo is None:
+            from . import methods
+            base = getattr(self.cfg, "life_dir", None)
+            mo = self._methods = methods.Methods(os.path.join(base, "methods.json") if base else None, clock=lambda: self.clock())
+        return mo
+
+    def _yt_find(self, topic: str):
+        """(url, title) of the first YouTube result for the topic, from the results page (net.py, on the record); (None, '') when there is none."""
+        import urllib.parse
+        r = net_mod.fetch("https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(topic + " tutorial"), "finding a video to learn from", 10.0,
+                          headers={"Accept-Language": "en"}, limit=3_000_000)
+        if not r.ok:
+            return None, ""
+        m = re.search(r'"videoId":"([A-Za-z0-9_-]{11})".{0,1500}?"title":\{"runs":\[\{"text":"(.*?)"\}', r.text or "", re.S)
+        return ("https://www.youtube.com/watch?v=" + m.group(1), m.group(2)) if m else (None, "")
+
+    def _yt_read(self, url: str) -> dict:
+        from . import youtube
+
+        def fetch(u, why):
+            r = net_mod.fetch(u, why, 10.0, headers={"Accept-Language": "en"}, limit=3_000_000)
+            if not r.ok:
+                raise OSError(r.status)
+            return r.text
+        return youtube.learnable(url, fetch)
+
+    def _method_tools(self):
+        """The tools a learned method can call (methods.TOOLS), each on the run's shared state; each returns what it did, or None (with state['why']) when it could not."""
+        from . import learnweb, pipeline, skills as _skm
+        st = self._learn_store()
+        find = getattr(self, "_yt_search", None) or self._yt_find
+        read = getattr(self, "_yt_learnable", None) or self._yt_read
+
+        def t_find(s):
+            if s["source"] == "YouTube":
+                url, title = find(s["topic"])
+                if not url:
+                    s["why"] = f"I couldn't find a YouTube video about {s['topic']}"
+                    return None
+                s["url"], s["title"] = url, re.sub(r"\s+", " ", title).strip()
+                return f"I found “{s['title']}”."
+            fetch = self._learn_fetch()
+            if fetch is None:
+                s["why"] = "I can't reach the web right now"
+                return None
+            s["text"] = fetch(s["topic"]) or ""
+            s["title"] = s["topic"]
+            if not s["text"]:
+                s["why"] = "the search found nothing"
+                return None
+            return f"I found {s['source']}'s page on it."
+
+        def t_read(s):
+            if s.get("text"):
+                return ""
+            got = read(s["url"]) or {}
+            s["text"] = str(got.get("text") or "")
+            if len(s["text"].split()) < 30:
+                s["why"] = "that video has no transcript I can read"
+                return None
+            return f"I read its {'captions' if got.get('source') == 'captions' else 'description'} ({len(s['text'].split())} words)."
+
+        def t_summary(s):
+            gist = pipeline.summarize(s["text"], 3) or s["text"][:300]
+            st.items[s["topic"]] = {"summary": gist[:300], "source": f"{s['source']}: {s.get('title', '')}"[:120], "at": self.clock()}
+            st.save()
+            s["gist"] = gist
+            return f"What I kept: {gist[:240]}"
+
+        def t_notes(s):
+            pts = pipeline.summarize(s["text"], 5) or s.get("gist", "")
+            ok = False
+            try:
+                ok = bool(self._skill_hands().note(f"{s.get('title') or s['topic']}: {pts}"))
+            except Exception:
+                logger.debug("method note failed", exc_info=True)
+            return "The key points are in a note." if ok else "I couldn't save the note."
+
+        def t_practice(s):
+            steps = learnweb.howto_steps(s["text"])
+            if not steps:
+                return ""
+            try:
+                self._skills_obj().teach({"phrase": s["topic"].lower(), "slots": [], "steps": steps}, source="learned")
+            except Exception:
+                return ""
+            if s["topic"] in st.items:
+                st.items[s["topic"]]["steps"] = len(steps)
+                st.save()
+            return (f"It has steps I can carry out: say “{s['topic'].lower()}” -- " + "; ".join(_skm.say_step(x) for x in steps) + ".")
+
+        def t_quiz(s):
+            it = st.items.get(s["topic"])
+            if it is None:
+                return ""
+            it["quiz"] = dict(it.get("quiz") or {"right": 0, "wrong": 0}, at=self.clock())
+            st.save()
+            return "I'll quiz you on it."
+
+        def t_review(s):
+            return "It comes back for review a day from now, then further apart each time you get it right."
+        return {"find": t_find, "read": t_read, "summary": t_summary, "notes": t_notes, "practice": t_practice, "quiz": t_quiz, "review": t_review}
+
+    def _method_request(self, ev, now: float) -> bool:
+        """"Learn how to learn from YouTube": a method learned from advice and turned into ASH's own tools (methods.py); then "learn how to tie a tie from YouTube" runs
+        it -- find, read, keep, note, turn steps into a skill, quiz and review -- each step said. "How do you learn from YouTube?" reads the method back."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import methods
+        text = str(getattr(ev, "text", "") or "").strip()
+        mo = self._methods_obj()
+
+        def say(line):
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "asked", "query": text[:80]}
+            return True
+        m = methods.LEARN_METHOD.match(text)
+        if m:
+            src = methods.source_of(m.group("src"))
+            fetch = self._learn_fetch()
+            advice, where = "", ""
+            if fetch is not None:
+                try:
+                    advice = fetch(f"how to learn effectively from {src}") or ""
+                    where = "what the web says about learning from " + src
+                except Exception:
+                    advice = ""
+            return say(mo.learn(src, advice, where))
+        a = methods.ASK.match(text)
+        if a:
+            src = a.group("src") or a.group("src2")
+            return say(methods.describe(mo.get(src)) if src and mo.get(src) else mo.known())
+        u = methods.USE.match(text)
+        if not u or not mo.get(u.group("src")):
+            return False                                  # no method for that source: the other learning rules take it as before
+        topic = re.sub(r"^(?:about|how\s+to)\s+", "", u.group("topic").strip(), flags=re.I)
+        src = u.group("src")
+
+        def work():
+            return mo.run(src, topic, self._method_tools())
+        if not net_mod.online():
+            return say(work())
+        ack = self.jobs.start("learning " + topic[:40] + " from " + methods.source_of(src), work, lambda out: out,
+                              ack=f"Following my method for {methods.source_of(src)} -- I'll tell you each step.")
+        return say(ack) if ack else True
+
     def _langs(self):
         """The languages ASH has learned (langlearn.py): phrasebooks read by rule, then used to answer, quiz and greet."""
         lp = getattr(self, "_langpacks", None)
@@ -10633,6 +10781,8 @@ class AmbientRuntime:
         # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
         ctl = getattr(self, "control", None)
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
+            return True
+        if self._method_request(ev, now):       # a learned method ("learn how to learn from YouTube") and its use (methods.py)
             return True
         if self._language_request(ev, now):     # a language quiz answer, and the languages ASH learned (langlearn.py)
             return True

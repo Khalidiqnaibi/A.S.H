@@ -51,6 +51,7 @@ BASELINE = {
     "_known_issues_request",
     "_world_time_request",
     "_language_request",
+    "_method_request",
     "_calibration_request",
     "_decisions_request",
     "_how_good_request",
