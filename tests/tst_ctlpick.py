@@ -25,6 +25,17 @@ def main():
     assert "Closest" in say and "Subscribe" in say, say
     say = ctl.hear("one", 101.0)
     assert ex.clicks == [(10, 10)], (say, ex.clicks)
+    assert c.parse("put milk in my list") is None
+    ex2 = Ex(); ex2.find_all = lambda p: [("Search", 5, 5)]; ex2.typed = []; ex2.type_text = lambda t: ex2.typed.append(t) or True
+    ctl2 = c.Control(c.ControlConfig(enabled=True), ex2, clock=lambda: 100.0)
+    say = ctl2.hear("type cats in the search box", 100.0)
+    assert ex2.typed == ["cats"] and ex2.clicks == [(5, 5)], (say, ex2.typed)
+    ex3 = Ex(); ex3.find_all = lambda p: [("Search a", 1, 1), ("Search b", 2, 2)]; ex3.typed = []; ex3.type_text = lambda t: ex3.typed.append(t) or True
+    ctl3 = c.Control(c.ControlConfig(enabled=True), ex3, clock=lambda: 100.0)
+    say = ctl3.hear("write cats into the search field", 100.0)
+    assert "2 times" in say and not ex3.typed, say
+    ctl3.hear("two", 101.0)
+    assert ex3.typed == ["cats"] and ex3.clicks == [(2, 2)], ex3.clicks
     print("ctlpick ok")
 
 

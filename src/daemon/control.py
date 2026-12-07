@@ -98,6 +98,7 @@ _CLICK_ON = re.compile(_LEAD + r"(?:click|press|tap|select|choose|open)\s+(?:on\
 _MOVE = re.compile(_LEAD + r"move\s+(?:the\s+)?(?:mouse|cursor|pointer)\s+(?P<d>up|down|left|right)(?:\s+(?P<amt>a\s+(?:bit|little|lot)|(?:a\s+)?(?:little|bit)|(?:a\s+)?lot|\d{1,4}(?:\s+pixels)?))?" + _END, re.I)
 _CENTER = re.compile(_LEAD + r"(?:move\s+(?:the\s+)?(?:mouse|cursor|pointer)\s+to\s+(?:the\s+)?(?:centre|center|middle)|(?:centre|center)\s+(?:the\s+)?(?:mouse|cursor|pointer))" + _END, re.I)
 _TYPE = re.compile(_LEAD + r"type(?:\s+out)?\s+(?P<t>.{1,200}?)\s*$", re.I)
+_TYPE_INTO = re.compile(_LEAD + r"(?:type|write)\s+(?P<t>.{1,120}?)\s+(?:in|into|in\s+to|on)\s+(?:the\s+)?(?P<f>[\w][\w ]{1,30}?)(?:\s+(?:box|bar|field|input|area))?" + _END, re.I)
 _DEVICES = re.compile(_LEAD + r"(?:what(?:'s|\s+is|\s+are)\s+(?:devices\s+)?(?:connected|plugged\s+in|attached|hooked\s+up)(?:\s+to\s+(?:this|the|my)\s+(?:computer|pc|laptop|machine))?|"
                       r"(?:what|which)\s+devices\s+(?:are\s+)?(?:connected|plugged\s+in|attached)(?:\s+to\s+(?:this|the|my)\s+(?:computer|pc|laptop|machine))?|"
                       r"list\s+(?:the\s+|my\s+)?(?:connected\s+)?devices|(?:show|tell)\s+me\s+(?:what(?:'s|\s+is)\s+)?(?:the\s+)?(?:connected\s+)?devices(?:\s+connected)?)" + _END, re.I)
@@ -230,6 +231,9 @@ def parse(text: str, title: str = "") -> Optional[Action]:
     if m:
         k = re.sub(r"[-\s]", "", m.group("k").lower())
         return Action("mouse", arg=k, say={"doubleclick": "Double click.", "rightclick": "Right click.", "middleclick": "Middle click."}.get(k, "Click."))
+    m = _TYPE_INTO.match(t)
+    if m and m.group("f").strip().lower() not in ("it", "there", "here", "this", "that"):
+        return Action("type_into", arg=(m.group("t").strip(" \"'"), m.group("f").strip()), say="Typed it.")
     m = _TYPE.match(t)
     if m:
         what = re.sub(r"^(?:the\s+)?(?:words?|text|letters?|phrase|following)\s+", "", m.group("t").strip(), flags=re.I)
@@ -565,6 +569,7 @@ class Control:
         self._pending: Optional[Tuple[Action, float]] = None
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
+        self._type_after = None                                 # text waiting for a numbered field to be picked
         self._recent: List[float] = []
         self.looker = None                                      # actlook.Looker: look at the screen after an action and say what was seen (None: no look)
         self.last: Optional[Dict[str, Any]] = None              # the last thing done, for "why did you do that" / "that was wrong" (ctlmore.py)
@@ -675,6 +680,18 @@ class Control:
             ok = all(self.ex.keys(a.keys) for _ in range(max(1, a.repeat)))
         elif a.kind == "type":
             ok = self.ex.type_text(str(a.arg))
+        elif a.kind == "type_into":
+            what, field = a.arg
+            hits = self.ex.find_all(field) if hasattr(self.ex, "find_all") else []
+            if not hits:
+                self.stats["failed"] += 1
+                return f"I can't see a “{field}” field. Click where it should go and say “type {what[:40]}”."
+            if len(hits) >= 2:                         # more than one place: ask, never guess where text goes
+                self._numbered, self._numbered_at = list(hits[:6]), now
+                self._type_after = what
+                return f"“{field}” is on the screen {len(hits[:6])} times: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(hits[:6], 1)) + ". Say a number and I will type there."
+            ok = self.ex.click("click", (hits[0][1], hits[0][2])) and self.ex.type_text(what)
+            a.say = f"Typed it in {field}."
         elif a.kind == "mouse":
             ok = self.ex.click(str(a.arg))
         elif a.kind == "move":
@@ -697,6 +714,10 @@ class Control:
             t, x, y = self._numbered[n - 1]
             ok = self.ex.click("click", (x, y))
             a.say = f"Clicked {t}."
+            if getattr(self, "_type_after", None):
+                ok = ok and self.ex.type_text(self._type_after)
+                a.say = f"Typed it in {t}."
+                self._type_after = None
         elif a.kind == "click_ord":
             items = self.ex.screen_items(40) if hasattr(self.ex, "screen_items") else []
             titles = [(t, x, y) for (t, x, y) in items if len(t) >= 14 and len(t.split()) >= 3]
@@ -728,7 +749,7 @@ class Control:
             ok = self.ex.click("click", where)
             a.say = f"Clicked {a.arg}."
         self.stats["done" if ok else "failed"] += 1
-        if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "move"):
+        if ok and a.kind in ("keys", "scroll", "find_click", "click_n", "click_ord", "mouse", "type", "type_into", "move"):
             self.last = {"kind": a.kind, "keys": tuple(a.keys), "arg": a.arg if a.kind != "scroll" else a.repeat, "at": now, "title": title, "text": self._cur_text}
             if self.looker is not None:
                 try:
