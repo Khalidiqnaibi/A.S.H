@@ -4657,6 +4657,12 @@ class AmbientRuntime:
                 self._learn_undo_push(list(out["saved"]))
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
             said = learnweb.say(out, tell=tell)
+            for c in out["saved"]:                              # a how-to it can carry out became a skill: said, with the steps, so the person knows it can be used
+                sk = (getattr(self._skills_obj(), "skills", {}) or {}).get(c)
+                if (st.items.get(c) or {}).get("steps") and sk:
+                    from . import skills as _skm
+                    said += (f" I can do it now -- say “{c}”. The steps: " + "; ".join(_skm.say_step(x) for x in sk["steps"])
+                             + ". The first time, I'll read them back and wait for your yes.")
             gs = out.get("gists") or {}
             rests = [lessons.three(s)[1] for c, (s, src) in gs.items()]
             if any(rests) and not tell:

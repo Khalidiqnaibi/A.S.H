@@ -1,0 +1,57 @@
+"""tst_learnapply.py -- what ASH learns how to do, it can then DO: "learn how to take a screenshot" turns the instructions it found into steps (skills.py) -- the keys it
+can press, the apps it can open -- and what only the person can do ("select the area") becomes a step it says at that point. Then "take a screenshot" runs them, read back
+and confirmed the first time. A definition is knowledge, not a skill. Fake hands and a fake search: nothing on this machine is touched.
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_learnapply.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+import tst_wondering as tw  # noqa: E402
+import tst_modellast as tm  # noqa: E402
+import tst_skills as ts  # noqa: E402
+from src.daemon import learnweb, skills  # noqa: E402
+
+check = tw.check
+HOWTO = ("To take a screenshot on Windows 11, press Windows + Shift + S on your keyboard. Then select the area of the screen you want to capture. "
+         "The screenshot is copied to the clipboard. Open Paint and press Ctrl + V to paste it.")
+
+
+def main():
+    print("\n=== A1. Instructions -> steps ===")
+    st = learnweb.howto_steps(HOWTO)
+    check("keys pressed, the person's part said, an app opened", st == [{"do": "press", "keys": ["win", "shift", "s"]}, {"do": "tell", "text": "Select the area of the screen you want to capture."},
+                                                                      {"do": "open_app", "app": "paint"}, {"do": "press", "keys": ["ctrl", "v"]}], str(st))
+    check("a definition is not a skill", learnweb.howto_steps("A screenshot is a digital image of what is shown on a screen.") == [])
+    check("a step that deletes or installs refuses the whole thing", learnweb.howto_steps("Open the store. Click Install now.") == [])
+    check("key combos", skills.combo_keys("Ctrl + Shift + Esc") == ["ctrl", "shift", "esc"] and skills.combo_keys("Ctrl+Alt+Delete") is None and skills.combo_keys("the moon") is None)
+
+    print("\n=== A2. Learned, then used ===")
+    rt = tm.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    rt.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
+    rt._learn_fetch = lambda: (lambda q: HOWTO)
+    from src.daemon import net
+    net.online = lambda *a, **k: False             # learned in the same turn (no background job), from the fake search
+    rt._skills_sync = True
+    h = ts.Fake()
+    rt._hands = h
+    rt._skills_obj().pause = lambda s: None
+    out = []
+    sink = rt.response_sink
+    rt.response_sink = lambda t, m: (out.append(t), sink(t, m))
+    used, said = rt.say("Ash, learn how to take a screenshot")
+    check("said it can do it now, with the steps", not used and said and "I can do it now -- say “take a screenshot”" in said[-1] and "press win + shift + s" in said[-1]
+          and "tell you to select the area" in said[-1], f"{used} {said}")
+    used, said = rt.say("take a screenshot")
+    check("first time: read back, a yes asked for, nothing done yet", not used and said and said[-1].endswith("Go ahead?") and h.log == [], f"{said} {h.log}")
+    rt.say("yes")
+    check("a yes runs it: the keys, the person told their part, the app, the paste", ("keys", ("win", "shift", "s")) in h.log and ("app", "paint") in h.log
+          and ("keys", ("ctrl", "v")) in h.log and any("Select the area" in o for o in out), f"{h.log} {out[-5:]}")
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()

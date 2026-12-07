@@ -123,7 +123,8 @@ def parse_step(clause: str, slots: List[str]) -> Optional[Dict[str, Any]]:
         k = re.sub(r"\s+", " ", k).strip()
         if k in _KEYS:
             return {"do": "press", "keys": list(_KEYS[k])}
-        return None
+        combo = combo_keys(m.group("k"))
+        return {"do": "press", "keys": combo} if combo else None
     if re.fullmatch(r"click\s+(?:on\s+)?the\s+first\s+(?:search\s+)?(?:result|link)", low):
         return {"do": "click_first_result"}
     m = re.fullmatch(r"click\s+(?:on\s+)?(?P<t>.+)", low)
@@ -155,6 +156,30 @@ def parse_step(clause: str, slots: List[str]) -> Optional[Dict[str, Any]]:
     if m:
         return {"do": "run_skill", "text": m.group("t").strip()}
     return None
+
+
+_KEYNAME = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "option": "alt", "windows": "win", "win": "win", "windows logo": "win", "start": "win",
+            "command": "win", "enter": "enter", "return": "enter", "escape": "esc", "esc": "esc", "tab": "tab", "space": "space", "spacebar": "space",
+            "delete": "delete", "del": "delete", "backspace": "backspace", "home": "home", "end": "end", "up": "up", "down": "down", "left": "left", "right": "right",
+            "print screen": "printscreen", "prtscn": "printscreen", "prt sc": "printscreen", "prtsc": "printscreen", "page up": "pageup", "page down": "pagedown"}
+
+
+def combo_keys(spoken: str) -> Optional[List[str]]:
+    """"Windows + Shift + S", "Ctrl+Alt+Delete", "the Print Screen key": the keys, or None when a part is not a key. Never "delete" alone as a combo with
+    ctrl+alt (that one is the secure screen, which no step may press)."""
+    t = re.sub(r"\b(?:the|key|keys|button|logo\s+key)\b", " ", (spoken or "").lower())
+    t = re.sub(r"\s*(?:\+|\band\b|,)\s*", "+", t.strip(" .,"))
+    out: List[str] = []
+    for part in [p.strip() for p in t.split("+") if p.strip()]:
+        if part in _KEYNAME:
+            out.append(_KEYNAME[part])
+        elif re.fullmatch(r"[a-z0-9]", part) or re.fullmatch(r"f(?:[1-9]|1[0-2])", part):
+            out.append(part)
+        else:
+            return None
+    if not out or len(out) > 4 or {"ctrl", "alt", "delete"} <= set(out):
+        return None
+    return out
 
 
 def split_clauses(body: str) -> List[str]:
@@ -232,7 +257,7 @@ def say_step(st: Dict[str, Any], slots: Optional[List[str]] = None) -> str:
             "wait": lambda: f"wait {st.get('s', 3):g} seconds", "read_title": lambda: "read the title", "read_screen": lambda: "read the screen",
             "stop_if_text": lambda: f"stop if the page shows “{st.get('text')}”", "note": lambda: "keep it as a note", "say": lambda: "tell you it",
             "copy": lambda: "copy it", "remember": lambda: f"remember it as {v(st.get('name'))}",
-            "run_skill": lambda: f"do {st.get('text')}"}.get(d, lambda: d)()
+            "run_skill": lambda: f"do {st.get('text')}", "tell": lambda: "tell you to " + (st.get("text", "")[:1].lower() + st.get("text", "")[1:]).rstrip(".")}.get(d, lambda: d)()
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ hands
@@ -613,6 +638,9 @@ class Skills:
             elif d == "note":
                 ok = bool(vars_.get("it")) and hands.note(vars_["it"])
                 why = "" if ok else "there was nothing to keep"
+            elif d == "tell":                              # a step only the person can do (from a learned how-to): said, then on
+                say(str(st.get("text") or ""))
+                self.pause(1.0)
             elif d == "say":
                 if vars_.get("it"):
                     say(vars_["it"][:200])

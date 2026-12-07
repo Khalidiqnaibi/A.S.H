@@ -176,13 +176,63 @@ def overlap(topic: str, text: str) -> float:
     return sum(1 for w in ws if w[:5] in low) / len(ws)
 
 
-_PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw)\b", re.I)
+_PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw|take|turn\s+(?:on|off)|enable|disable|switch|record|share|copy|paste|rename|move|print|zip|unzip|lock|split|merge|convert|close|restart|update|empty|clear|find|check|snap|pin|mute)\b", re.I)
 _STEPS = re.compile(r"\b(?:steps?|first|then|next|finally|press|click|open|remov|replac|unplug|restart|reinstall|install|check|make\s+sure|try|tighten|disconnect|updat|add|export|select|choos|drag|type|download|run|plug|hold|turn)\w*", re.I)
 
 
 def procedural(concept: str) -> bool:
     """A concept that is something to DO ("fix laptops", "install python"), not something to know about."""
     return bool(_PROCEDURAL.match((concept or "").strip()))
+
+
+def procedural_q(q: str) -> bool:
+    return procedural(q)
+
+
+_IMPERATIVE = re.compile(r"^(?:press|hit|click|right-click|double-click|tap|open|go\s+to|type|enter|search|select|choose|pick|drag|hold|wait|navigate|find|scroll|use|turn|toggle|"
+                         r"switch|check|uncheck|launch|start|close|save|copy|paste|name|rename|move|plug|unplug|restart|sign|log|follow|confirm|set|enable|disable)\b", re.I)
+_LEADIN = re.compile(r"^(?:step\s*\d+\s*[:.)-]?|\d+\s*[.)]|to\s+do\s+(?:this|that|so)\s*,|you\s+(?:can|could|should|need\s+to|have\s+to|will\s+need\s+to)|simply|just|"
+                     r"first(?:ly)?\s*,?|then\s*,?|next\s*,?|after\s+that\s*,?|finally\s*,?|now\s*,?|alternatively\s*,?|or\s*,?)\s+", re.I)
+_PURPOSE = re.compile(r"^to\s+[^,]{3,60},\s*", re.I)
+
+
+def howto_steps(text: str, limit: int = 8) -> List[Dict[str, Any]]:
+    """A learned how-to, turned into steps ASH can run (skills.py): what it can do itself becomes an action (press, open, type, click, search, wait), and an
+    instruction only the person can carry out ("select the area to capture") becomes a "tell" step, said at that point of the run. Empty when nothing in it is
+    an action ASH can take -- then it is knowledge, not a skill. Steps that send, buy, delete, install or type secrets are refused as in any lesson."""
+    from . import skills
+    sents = [x.strip(" .") for x in re.split(r"(?<=[.!?;])\s+|\s+\d+\.\s+|\s*\n+\s*", text or "") if x and x.strip(" .")]
+    steps: List[Dict[str, Any]] = []
+    for sent in sents:
+        c = _PURPOSE.sub("", sent)
+        for _ in range(3):
+            c = _LEADIN.sub("", c).strip(" ,")
+        if not _IMPERATIVE.match(c):
+            continue
+        for clause in re.split(r",\s*(?:and\s+)?then\s+|\s+and\s+then\s+|,?\s+and\s+(?=(?:press|click|type|open|select|choose|go)\b)", c, flags=re.I):
+            clause = clause.strip(" ,")
+            core = re.sub(r"\s+(?:on\s+your\s+keyboard|at\s+the\s+same\s+time|together|simultaneously)\b.*$", "", clause, flags=re.I)
+            st = None
+            if re.match(r"^(?:press|hit|push|hold(?:\s+down)?)\s", core, re.I):
+                k = re.sub(r"^hold(?:\s+down)?\s", "press ", core, flags=re.I)
+                k = re.split(r"\s+(?:to|which|then|or)\s+", k, maxsplit=1)[0]
+                st = skills.parse_step(k, [])
+            elif not re.search(r"\b(?:you|your)\b.*\b(?:want|like|need)\b", core, re.I):
+                st = skills.parse_step(re.split(r"\s+(?:to|so\s+that|in\s+order\s+to)\s+", core, maxsplit=1)[0], [])
+            if st is not None and st["do"] == "click_text" and len(str(st.get("text", "")).split()) > 4:
+                st = None                       # "click the area of the screen you want to capture" is not a label to find on screen
+            steps.append(st if st is not None else {"do": "tell", "text": clause[:1].upper() + clause[1:] + "."})
+            if len(steps) >= limit:
+                break
+        if len(steps) >= limit:
+            break
+    if not any(st["do"] != "tell" for st in steps):
+        return []
+    try:
+        skills.check_allowed(steps)
+    except Exception:
+        return []
+    return steps
 
 
 def reads_like_steps(concept: str, text: str) -> bool:
@@ -441,7 +491,7 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
     import urllib.parse
     core = re.sub(r"^(?:use|using|make|do|get|learn|how\s+to)\s+", "", q.strip(), flags=re.I).strip() or q
     qq = urllib.parse.quote_plus(q + " how to")
-    procedural = bool(re.match(r"^(?:make|build|create|install|fix|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up)\b", q.strip(), re.I))
+    procedural = procedural_q(q)
     if not procedural:
         # A topic ("linux pipes", "dns") is better said by the encyclopedia than by a search snippet: on the real web the first snippet for "linux pipes" was about Linux distributions.
         enc = _wiki_summary(core, timeout)
@@ -600,6 +650,11 @@ def _save(store: Store, concept: str, summary: str, source: str, teach) -> None:
         store.queue.remove(concept)
     if teach is not None:
         try:
+            steps = howto_steps(summary) if procedural(concept) else []
+            if steps:                            # a how-to ASH can carry out: the steps themselves, run by the skill runner (first runs read back and need a yes)
+                store.items[concept]["steps"] = len(steps)
+                teach({"phrase": concept, "slots": [], "steps": steps})
+                return
             teach({"phrase": concept, "slots": [], "steps": [{"do": "search", "engine": "google", "q": concept}, {"do": "click_first_result"}, {"do": "read_title"}]})
         except Exception:
             pass
