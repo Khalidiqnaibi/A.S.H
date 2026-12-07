@@ -52,6 +52,7 @@ BASELINE = {
     "_world_time_request",
     "_language_request",
     "_method_request",
+    "_shortcut_request",
     "_calibration_request",
     "_decisions_request",
     "_how_good_request",

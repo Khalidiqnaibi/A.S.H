@@ -25,7 +25,34 @@ _LINE = [re.compile(r"^\s*(?P<k>(?:ctrl|control|alt|shift|win(?:dows)?|f\d{1,2}|
 def _name(concept: str) -> str:
     c = _LEAD.sub("", (concept or "").strip().lower()).strip(" .?!")
     c = re.sub(r"\s+(?:shortcut|hotkey|key\s+combination)$", "", c)
+    c = re.sub(r"^(?:(?:the\s+)?(?:keyboard\s+)?(?:shortcut|hotkey|key)s?\s+(?:for|to)\s+)", "", c)
+    if c not in TABLE and c not in _ALIAS:
+        for g, base in _GERUND:                    # "copying" -> "copy", "saving" -> "save" (7 Dec: 'learn the keyboard shortcut for copying')
+            if re.fullmatch(g, c):
+                b = re.sub(g, base, c)
+                if b in TABLE or b in _ALIAS:
+                    c = b
+                    break
     return _ALIAS.get(c, c)
+
+
+_GERUND = [(r"(\w+?)(\w)\2ing", r"\1\2"), (r"(\w+)ying", r"\1y"), (r"(\w+)ing", r"\1e"), (r"(\w+)ing", r"\1")]
+_ALL = re.compile(r"^(?:(?:a|the)\s+)?(?:list\s+of\s+|all\s+(?:the\s+)?|some\s+|basic\s+|common\s+|useful\s+)?(?:(?:windows|keyboard|computer|pc|chrome|browser)\s+)*(?:shortcuts|hotkeys|key\s+combinations)$", re.I)
+_FOR = re.compile(r"^(?:the\s+)?(?:keyboard\s+)?(?:shortcut|hotkey|key(?:\s+combination)?)s?\s+(?:for|to)\s+(?P<a>[a-z][a-z ]{1,30})$", re.I)
+
+
+def wants_all(problem: str) -> bool:
+    """'learn keyboard shortcuts' / 'learn a list of keyboard shortcuts': every shortcut in the table, each its own skill (7 Dec 21:53: a definition was kept)."""
+    return bool(_ALL.match((problem or "").strip(" .?!")))
+
+
+def asked_for(problem: str) -> Optional[str]:
+    """'the keyboard shortcut for copying' -> 'copy' when the table has it, else None."""
+    m = _FOR.match((problem or "").strip(" .?!"))
+    if not m:
+        return None
+    n = _name(m.group("a"))
+    return n if n in TABLE else None
 
 
 def known(concept: str) -> Optional[str]:

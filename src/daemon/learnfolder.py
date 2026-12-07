@@ -44,6 +44,8 @@ def parse(text: str) -> Optional[str]:
     spec = re.sub(r"\s+(?:folder|directory)$", "", spec, flags=re.I).strip()
     if re.fullmatch(r"(?:google|the web|web|the internet|internet|online|youtube|wikipedia)", spec, re.I):
         return None
+    if re.match(r"^(?:how\s+to|to)\s", spec, re.I) or re.search(r"\b(?:a|an|new)\s*$", spec, re.I):
+        return None                    # 'learn how to make a new folder' is a how-to, not a folder to read
     return spec or None
 
 

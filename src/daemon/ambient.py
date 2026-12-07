@@ -4828,6 +4828,8 @@ class AmbientRuntime:
                 self._learn_undo_push(list(out["saved"]))
             self.stats["learned_from_web"] = self.stats.get("learned_from_web", 0) + len(out["from_web"])
             said = learnweb.say(out, tell=tell)
+            if out.get("shortcuts"):
+                said += f" Each is now something I can do: say “copy”, “select all” or “take a screenshot” and I press the keys; “how do I undo?” tells you."
             for c in out["saved"]:                              # a how-to it can carry out became a skill: said, with the steps, so the person knows it can be used
                 sk = (getattr(self._skills_obj(), "skills", {}) or {}).get(c)
                 if (st.items.get(c) or {}).get("steps") and sk:

@@ -14,6 +14,7 @@ import tst_skills as ts  # noqa: E402
 from src.daemon import learnweb, skills  # noqa: E402
 
 check = tw.check
+FOLDER = "Open File Explorer. Press Ctrl + Shift + N to create a new folder. Type the name you want for the folder, then press Enter."
 HOWTO = ("To take a screenshot on Windows 11, press Windows + Shift + S on your keyboard. Then select the area of the screen you want to capture. "
          "The screenshot is copied to the clipboard. Open Paint and press Ctrl + V to paste it.")
 
@@ -31,7 +32,7 @@ def main():
     rt = tm.rig()
     rt.cfg.life_dir = tempfile.mkdtemp()
     rt.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
-    rt._learn_fetch = lambda: (lambda q: HOWTO)
+    rt._learn_fetch = lambda: (lambda q: FOLDER)
     from src.daemon import net
     net.online = lambda *a, **k: False             # learned in the same turn (no background job), from the fake search
     rt._skills_sync = True
@@ -41,14 +42,34 @@ def main():
     out = []
     sink = rt.response_sink
     rt.response_sink = lambda t, m: (out.append(t), sink(t, m))
-    used, said = rt.say("Ash, learn how to take a screenshot")
-    check("said it can do it now, with the steps", not used and said and "I can do it now -- say “take a screenshot”" in said[-1] and "press win + shift + s" in said[-1]
-          and "tell you to select the area" in said[-1], f"{used} {said}")
-    used, said = rt.say("take a screenshot")
+    used, said = rt.say("Ash, learn how to make a new folder")
+    check("said it can do it now, with the steps", not used and said and "I can do it now -- say “make a new folder”" in said[-1] and "press ctrl + shift + n" in said[-1]
+          and "tell you to type the name" in said[-1], f"{used} {said}")
+    used, said = rt.say("make a new folder")
     check("first time: read back, a yes asked for, nothing done yet", not used and said and said[-1].endswith("Go ahead?") and h.log == [], f"{said} {h.log}")
     rt.say("yes")
-    check("a yes runs it: the keys, the person told their part, the app, the paste", ("keys", ("win", "shift", "s")) in h.log and ("app", "paint") in h.log
-          and ("keys", ("ctrl", "v")) in h.log and any("Select the area" in o for o in out), f"{h.log} {out[-5:]}")
+    check("a yes runs it: the app, the keys, the person told their part, enter", ("app", "file explorer") in h.log and ("keys", ("ctrl", "shift", "n")) in h.log
+          and ("keys", ("enter",)) in h.log and any("Type the name" in o for o in out), f"{h.log} {out[-5:]}")
+    print("\n=== A3. 7 Dec 21:53-21:54: shortcuts learned as definitions ===")
+    from src.daemon import shortcuts
+    check("'the keyboard shortcut for copying' is the shortcut for copy", shortcuts.asked_for("the keyboard shortcut for copying") == "copy" and shortcuts._name("pasting") == "paste")
+    check("'keyboard shortcuts' / 'a list of keyboard shortcuts' is all of them", shortcuts.wants_all("keyboard shortcuts") and shortcuts.wants_all("a list of keyboard shortcuts")
+          and not shortcuts.wants_all("fix laptops"))
+    rt2 = tm.rig()
+    rt2.cfg.life_dir = tempfile.mkdtemp()
+    rt2.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
+    rt2._learn_fetch = lambda: (lambda q: "In computing, a keyboard shortcut is a sequence or combination of keystrokes on a computer keyboard.")
+    used, said = rt2.say("learn keyboard shortcuts")
+    sk = rt2._skills_obj().skills
+    check("every shortcut is a skill it can run, not a definition", not used and said and "27 shortcuts" in said[-1] and "say “copy”" in said[-1]
+          and "copy" in sk and sk["copy"]["steps"] == [{"do": "press", "keys": ["ctrl", "c"]}] and "sequence or combination" not in said[-1], f"{used} {said}")
+    rt3 = tm.rig()
+    rt3.cfg.life_dir = tempfile.mkdtemp()
+    rt3.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
+    rt3._learn_fetch = rt2._learn_fetch
+    used, said = rt3.say("learn the keyboard shortcut for copying")
+    check("'the shortcut for copying': Ctrl+C, as a skill named copy", said and "press Control plus C" in said[-1] and "copy" in rt3._skills_obj().skills
+          and "copying" not in rt3._learn_store().items, f"{said} {list(rt3._learn_store().items)}")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

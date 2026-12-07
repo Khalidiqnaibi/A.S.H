@@ -608,9 +608,25 @@ def pack_lookup(concept: str, dirs: Optional[List[str]] = None) -> str:
 
 def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], history: Callable[[str], List[str]], teach: Optional[Callable[[Dict[str, Any]], Any]] = None, embed=None) -> Dict[str, Any]:
     """Run the method. Returns {"concepts": [...], "from_history": [...], "from_web": [...], "queued": [...], "saved": [...]} -- what was done with each."""
-    cs = concepts(problem)
+    from . import shortcuts as _sc
+    one = _sc.asked_for(problem)
+    cs = [one] if one else concepts(problem)
     out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": [], "rejected": [], "gists": {}}
     store.last_saved = {}
+    if _sc.wants_all(problem):
+        # "learn keyboard shortcuts": each shortcut ASH has is taught as its own skill it can run ("copy", "take a screenshot"), not a dictionary blurb about shortcuts
+        n = 0
+        for act, (chord, _al) in _sc.TABLE.items():
+            if _sc.teach_atom(act, chord, teach):
+                n += 1
+        names = list(_sc.TABLE)
+        _save(store, "keyboard shortcuts", f"{n} shortcuts, each one I can run by name: " + ", ".join(f"{a} ({_sc.TABLE[a][0]})" for a in names[:8]) + ", and more.",
+              "my offline knowledge pack", None)
+        store.items["keyboard shortcuts"]["steps"] = n
+        out.update({"concepts": ["keyboard shortcuts"], "saved": ["keyboard shortcuts"], "from_pack": ["keyboard shortcuts"], "shortcuts": n})
+        out["gists"] = {"keyboard shortcuts": store.last_saved["keyboard shortcuts"]}
+        store.save()
+        return out
     for c in cs:
         mine = history(c) or []
         if mine:
