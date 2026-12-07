@@ -22,6 +22,29 @@ _COMMON = set("""about after again against because before between could during e
 something someone anything everything nothing really actually already always never might maybe""".split())
 
 
+_CARRY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:and|what\s+about|how\s+about|and\s+what\s+about)\s+(?P<f>(?:(?P<p>in|at|for|until|till|to|on|from)\s+[\w .'-]{2,40}?)|"
+                    r"(?P<w>tomorrow|today|tonight|yesterday|this\s+weekend|next\s+week))\s*\W*$", re.I)
+_WHEN = re.compile(r"\b(?:tomorrow|today|tonight|yesterday|this\s+weekend|next\s+week)\b", re.I)
+
+
+def carry(prev: str, text: str) -> Optional[str]:
+    """"What time is it?" then "and in Tokyo?": the last question asked again with the new place, time or target (156 in ideas-2026-12-06-more.md). The part after the
+    same preposition is replaced ("until Christmas" -> "until new year"), or the new part is added; a time word replaces a time word. None when it is not that shape."""
+    m = _CARRY.match((text or "").strip())
+    p = (prev or "").strip()
+    if not m or not p or len(p.split()) < 2 or _CARRY.match(p):
+        return None
+    body = p.rstrip(" ?.!")
+    f = m.group("f").strip()
+    if m.group("w"):
+        out = _WHEN.sub(f, body, count=1) if _WHEN.search(body) else f"{body} {f}"
+    else:
+        prep = m.group("p").lower()
+        hits = list(re.finditer(r"\b" + prep + r"\b", body, re.I))
+        out = body[:hits[-1].start()] + f if hits else f"{body} {f}"
+    return out + ("?" if p.rstrip().endswith("?") or re.match(r"^\W*(?:what|how|when|where|who|which|is|are|do|does|will|can)\b", p, re.I) else "")
+
+
 def kind(text: str) -> Optional[str]:
     t = (text or "").strip()
     if not t or len(t) > 60:

@@ -9833,6 +9833,7 @@ class AmbientRuntime:
         except Exception:
             logger.exception("Front of the router failed")
         self._join_cut_line(ev)                  # the rest of a cut-off line, said after 'say the rest?', goes with it
+        self._carry_and(ev)                      # "and in Tokyo?" after "what time is it": the last question again, with the new part
         self._expected_phrase(ev)                # ASH just said 'Say “open Claude”' and heard 'Organ, Claude': the phrase it asked for
         self._screen_context(ev)                 # a question about what is on the screen, for the model: the screen is read first and handed to it
         handled = self._rules(ev, now)
@@ -10002,6 +10003,55 @@ class AmbientRuntime:
                 ev.addressed = True
         elif heard == norm(best) and close:
             ev.addressed = True                                  # said exactly as asked, and already close to being for ASH
+
+    def _carry_and(self, ev) -> None:
+        """"What time is it?" -> "and in Tokyo?": the last line, with the new place or time, read as the whole question (followup.carry; 156). Within 90 s only."""
+        if not self._user_source(ev):
+            return
+        prev = getattr(self, "_prev_line_before", None)
+        if not prev or self.clock() - float(prev[1]) > 90.0:
+            return
+        from . import followup
+        out = followup.carry(str(prev[0]), str(getattr(ev, "text", "") or ""))
+        if out:
+            ev.meta = {**dict(getattr(ev, "meta", None) or {}), "carried": str(getattr(ev, "text", ""))}
+            ev.text = out
+            ev.addressed = True
+
+    _ZONES = {"tokyo": "Asia/Tokyo", "japan": "Asia/Tokyo", "london": "Europe/London", "uk": "Europe/London", "england": "Europe/London", "paris": "Europe/Paris", "france": "Europe/Paris",
+              "berlin": "Europe/Berlin", "germany": "Europe/Berlin", "new york": "America/New_York", "nyc": "America/New_York", "los angeles": "America/Los_Angeles", "la": "America/Los_Angeles",
+              "california": "America/Los_Angeles", "chicago": "America/Chicago", "toronto": "America/Toronto", "dubai": "Asia/Dubai", "uae": "Asia/Dubai", "riyadh": "Asia/Riyadh",
+              "saudi arabia": "Asia/Riyadh", "amman": "Asia/Amman", "jordan": "Asia/Amman", "cairo": "Africa/Cairo", "egypt": "Africa/Cairo", "istanbul": "Europe/Istanbul", "turkey": "Europe/Istanbul",
+              "moscow": "Europe/Moscow", "beijing": "Asia/Shanghai", "china": "Asia/Shanghai", "shanghai": "Asia/Shanghai", "hong kong": "Asia/Hong_Kong", "seoul": "Asia/Seoul", "korea": "Asia/Seoul",
+              "singapore": "Asia/Singapore", "sydney": "Australia/Sydney", "australia": "Australia/Sydney", "delhi": "Asia/Kolkata", "india": "Asia/Kolkata", "mumbai": "Asia/Kolkata",
+              "jerusalem": "Asia/Jerusalem", "beirut": "Asia/Beirut", "baghdad": "Asia/Baghdad", "doha": "Asia/Qatar", "qatar": "Asia/Qatar", "kuwait": "Asia/Kuwait", "madrid": "Europe/Madrid",
+              "rome": "Europe/Rome", "amsterdam": "Europe/Amsterdam", "mexico city": "America/Mexico_City", "sao paulo": "America/Sao_Paulo", "brazil": "America/Sao_Paulo",
+              "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles", "utc": "UTC", "gmt": "UTC"}
+    _WORLD_TIME = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|(?:what\s+)?time)\s+(?:now\s+)?in\s+(?P<p>[a-z .'-]{2,30}?)(?:\s+(?:now|right\s+now))?\W*$", re.I)
+
+    def _world_time_request(self, ev, now: float) -> bool:
+        """"What time is it in Tokyo?": from the clock and the time-zone table, by rule. A place not in the table is said to be unknown, never guessed."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        m = self._WORLD_TIME.match(str(getattr(ev, "text", "") or ""))
+        if not m:
+            return False
+        place = re.sub(r"^the\s+", "", m.group("p").strip(" .").lower())
+        zone = self._ZONES.get(place)
+        if not zone:
+            say = f"I don't know the time zone for {m.group('p').strip(' .')}. Name a nearby big city and I'll tell you."
+        else:
+            import datetime as _dt
+            from zoneinfo import ZoneInfo
+            here = _dt.datetime.fromtimestamp(self.clock()).astimezone()
+            t = here.astimezone(ZoneInfo(zone))
+            d = (t.replace(tzinfo=None) - here.replace(tzinfo=None)).total_seconds() / 3600.0
+            day = "" if t.date() == here.date() else (" tomorrow" if t.date() > here.date() else " yesterday")
+            ahead = "the same as here" if abs(d) < 0.01 else f"{abs(d):g} hour{'s' if abs(d) != 1 else ''} {'ahead of' if d > 0 else 'behind'} you"
+            say = f"It's {t.strftime('%I:%M %p').lstrip('0')}{day} in {m.group('p').strip(' .').title()} -- {ahead}."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
+        return True
 
     def _join_cut_line(self, ev) -> None:
         """The rest of a line ASH asked about ("Ash, learn from Google how to..." -> "How to do what?" -> "fix laptops") is joined to the cut part and read as one request. Before this
@@ -10546,6 +10596,8 @@ class AmbientRuntime:
         if self._ledger_request(ev, now):
             return True
         if self._known_issues_request(ev, now):
+            return True
+        if self._world_time_request(ev, now):
             return True
         if self._calibration_request(ev, now):
             return True
