@@ -10228,6 +10228,25 @@ class AmbientRuntime:
                            r"what\s+(?:goes|went|ends\s+up)\s+to\s+the\s+(?:language\s+)?model(?:\s+most)?|what\s+should\s+(?:i|we)\s+(?:make|write|add)\s+(?:a\s+)?(?:new\s+)?rules?\s+for|"
                            r"what\s+(?:do\s+you\s+)?need\s+(?:a\s+)?new\s+rules?(?:\s+for)?)\W*$", re.I)
 
+    _KNOWN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:do\s+you\s+have\s+)?any\s+known\s+(?:issues|bugs|problems)|what\s+are\s+your\s+known\s+(?:issues|bugs|problems)|"
+                        r"(?:what(?:'s|\s+is)|anything)\s+(?:still\s+)?(?:broken|not\s+built|missing)\s+(?:in|about|with)\s+you|what\s+(?:don'?t|do\s+you\s+not)\s+you\s+have\s+yet)\W*$", re.I)
+
+    def _known_issues_request(self, ev, now: float) -> bool:
+        """"Any known issues?": what the newest status note lists as not built, and the weakest part of the code -- read from the source (codegraph.next_steps; 230)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        if not self._KNOWN.match(str(getattr(ev, "text", "") or "")):
+            return False
+        from . import codegraph
+        try:
+            say = codegraph.answer("code_next", "")
+        except Exception:
+            logger.exception("Reading the status note failed")
+            say = "I couldn't read my own status note just now."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "self", "about": "known issues"}
+        return True
+
     def _ledger_request(self, ev, now: float) -> bool:
         """"How are you doing across the board?" (misslog.matrix; 242) and "what do you keep sending to the model?" (misslog.to_model; 235): from the scored turns."""
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
@@ -10525,6 +10544,8 @@ class AmbientRuntime:
         if self._latency_request(ev, now):
             return True
         if self._ledger_request(ev, now):
+            return True
+        if self._known_issues_request(ev, now):
             return True
         if self._calibration_request(ev, now):
             return True

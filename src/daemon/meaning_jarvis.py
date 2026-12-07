@@ -60,7 +60,7 @@ SEEDS: Dict[str, List[str]] = {
     "code_weak": ["what are the weak spots in your code", "what is the worst part of your code base", "which parts of your own code have no tests", "where is your code fragile",
                   "what is wrong with your code base", "what are your shortcomings as a program", "which modules of yours are too big"],
     "code_next": ["what should be improved next in your code", "what are the next steps for your code base", "what would you build next in your own code", "what is left to build in your source",
-                  "what is still missing from your code", "what is next on your own to-do list as a program"],
+                  "what is still missing from your code", "what is next on your own to-do list as a program", "do you have any known issues", "what are your known bugs"],
     "miss_report": ["where do you miss the most", "where are you weakest when answering me", "what do you get wrong most often", "which of my requests do you fail at",
                     "what mistakes do you keep making", "how often do I have to correct you", "which kinds of questions do you get wrong", "where do you let me down the most"],
     "needs_report": ["what should you get better at", "what do you need to improve", "where do you need work", "what do you need to learn about me", "what are your weak points that you could work on",
