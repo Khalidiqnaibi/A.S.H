@@ -6229,6 +6229,24 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    def _shortcut_request(self, ev, now: float) -> bool:
+        """'How to copy?' answered from the shortcut table; 'copy is Ctrl plus C' kept as a skill that presses the keys (7 Dec: it was a note, and the model answered)."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import shortcuts as _sc
+        r = _sc.parse(str(getattr(ev, "text", "") or ""))
+        if r is None:
+            return False
+        if r[0] == "how":
+            say = _sc.how_answer(r[1])
+        else:
+            sk = getattr(self, "skills", None)
+            if sk is None or not _sc.teach_atom(r[1], r[2], sk.teach):
+                return False
+            say = "Learned: %s is %s. Say %s and I will press it." % (r[1], _sc.say_chord(r[2]), r[1])
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        return True
+
     def _tab_request(self, ev, now: float) -> bool:
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
@@ -11066,6 +11084,8 @@ class AmbientRuntime:
         if self._booth_request(ev, now):
             return True
         if self._media_request(ev, now):
+            return True
+        if self._shortcut_request(ev, now):
             return True
         if self._control_request(ev, now):
             return True

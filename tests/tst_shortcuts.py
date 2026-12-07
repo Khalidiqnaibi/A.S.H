@@ -17,6 +17,9 @@ def main():
     out = lw.learn("copy and paste", store, None, lambda c: [], teach=taught.append)
     names = sorted(t["phrase"] for t in taught)
     assert names == ["copy", "paste"] and all(t["steps"][0]["do"] == "press" for t in taught), (names, out)
+    assert shortcuts.parse("How to copy?") == ("how", "copy")
+    assert shortcuts.parse("Ash, remember, copy is Ctrl plus C.") == ("teach", "copy", "ctrl+c")
+    assert shortcuts.parse("how do I banana") is None
     print("shortcuts ok")
 
 

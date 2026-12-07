@@ -71,3 +71,20 @@ def teach_atom(action: str, chord: str, teach) -> bool:
         return False
     teach({"phrase": action, "slots": [], "steps": [st]})
     return True
+
+
+_HOW = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?)[,\s]+)*(?:how\s+(?:do\s+(?:i|you)|can\s+(?:i|you)|to)\s+|what(?:'s|\s+is)\s+the\s+shortcut\s+(?:for|to)\s+)(?P<a>[a-z][a-z ]{1,24}?)(?:\s+(?:with|using|on)\s+(?:the\s+)?(?:keyboard|keys|a\s+shortcut|shortcuts?))?\W*$", re.I)
+_TEACH = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:please|ok(?:ay)?)[,\s]+)*(?:remember[,\s]+(?:that\s+)?)?(?P<a>[a-z][a-z ]{1,24}?)\s+is\s+(?P<k>(?:ctrl|control|alt|shift|win(?:dows)?)(?:\s*(?:\+|plus)\s*\w+)+|f\d{1,2})\W*$", re.I)
+
+
+def parse(text: str):
+    """('how', action) for 'how to copy?' when the chord is known; ('teach', action, chord) for 'remember, copy is Ctrl plus C'; None otherwise."""
+    t = (text or "").strip()
+    m = _TEACH.match(t)
+    if m:
+        chord = re.sub(r"\s*(?:\+|plus)\s*", "+", m.group("k").strip().lower()).replace("control", "ctrl").replace("win+", "windows+")
+        return ("teach", _name(m.group("a")), chord)
+    m = _HOW.match(t)
+    if m and known(m.group("a")):
+        return ("how", _name(m.group("a")))
+    return None
