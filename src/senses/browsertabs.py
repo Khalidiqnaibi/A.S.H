@@ -165,6 +165,86 @@ class BrowserTabSensor(Sensor):
         return True
 
     # -- cleaning -------------------------------------------------------------------
+    # -- the page in front, by its structure (HTML), on request only ------------------------
+    # The extension reads nothing until ASH asks: then only the NAMES of the links, buttons and fields on the tab in front (never text, values, passwords or cookies), so
+    # "click Sign in" or "type cats in the search box" can use the page itself instead of OCR. Sensitive hosts are dropped here, whatever the extension sent.
+    def _page_init(self):
+        if not hasattr(self, "_page_cv"):
+            self._page_cv = threading.Condition()
+            self._page_cmd: Optional[Dict[str, Any]] = None
+            self._page_res: Optional[Dict[str, Any]] = None
+            self._page_seen = 0.0
+
+    def page_connected(self) -> bool:
+        self._page_init()
+        return self.clock() - self._page_seen <= 40.0
+
+    def wait_page_command(self, timeout: float) -> Optional[Dict[str, Any]]:
+        self._page_init()
+        with self._page_cv:
+            self._page_seen = self.clock()
+            if self._page_cmd is None:
+                self._page_cv.wait(timeout)
+            c, self._page_cmd = self._page_cmd, None
+            self._page_seen = self.clock()
+            return c
+
+    def submit_page(self, rep: Dict[str, Any]) -> None:
+        from src.daemon.pagekind import host_of, is_sensitive
+        self._page_init()
+        if self.paused or not isinstance(rep, dict):
+            raise ValueError("paused")
+        url = str(rep.get("url", ""))
+        if "url" in rep and is_sensitive(host_of(url), str(rep.get("title", ""))):
+            rep = {"blocked": True}
+        else:
+            items = []
+            for it in (rep.get("items") or [])[:80]:
+                if isinstance(it, dict) and it.get("label"):
+                    items.append({"n": int(it.get("n", len(items))), "kind": str(it.get("kind", ""))[:12], "label": re.sub(r"\s+", " ", str(it["label"]))[:60]})
+            rep = {"items": items, "ok": bool(rep.get("ok", True)), "note": str(rep.get("note", ""))[:80]}
+        with self._page_cv:
+            self._page_res = rep
+            self._page_cv.notify_all()
+
+    def ask_page(self, cmd: Dict[str, Any], timeout: float = 6.0) -> Optional[Dict[str, Any]]:
+        """Send `cmd` ({"outline": true} or {"act": {...}}) to the extension and wait for its answer; None when it is not connected or too slow."""
+        self._page_init()
+        if not self.page_connected():
+            return None
+        with self._page_cv:
+            self._page_res = None
+            self._page_cmd = cmd
+            self._page_cv.notify_all()
+            t0 = time.time()
+            while self._page_res is None and time.time() - t0 < timeout:
+                self._page_cv.wait(0.2)
+            return self._page_res
+
+    def page_click(self, label: str) -> Optional[bool]:
+        """Click the link or button called `label` on the page in front by its structure. True: done. False: not on the page. None: no page access (use the screen)."""
+        r = self.ask_page({"outline": True})
+        if r is None or r.get("blocked"):
+            return None
+        want = re.sub(r"[^a-z0-9 ]", "", label.lower()).split()
+        for it in r.get("items", []):
+            if it["kind"] in ("link", "button") and want and all(w in re.sub(r"[^a-z0-9 ]", "", it["label"].lower()).split() for w in want):
+                a = self.ask_page({"act": {"n": it["n"], "do": "click"}})
+                return bool(a and a.get("ok"))
+        return False
+
+    def page_type(self, field: str, text: str) -> Optional[bool]:
+        """Type `text` into the field called `field` (a label, placeholder or name; never a password field)."""
+        r = self.ask_page({"outline": True})
+        if r is None or r.get("blocked"):
+            return None
+        want = re.sub(r"[^a-z0-9 ]", "", field.lower()).split()
+        for it in r.get("items", []):
+            if it["kind"] == "field" and want and all(w in re.sub(r"[^a-z0-9 ]", "", it["label"].lower()).split() for w in want):
+                a = self.ask_page({"act": {"n": it["n"], "do": "type", "text": str(text)[:300]}})
+                return bool(a and a.get("ok"))
+        return False
+
     # -- "switch to the Gemini tab" ----------------------------------------------------
     def find_tab(self, words: str) -> Optional[Dict[str, Any]]:
         """The open tab whose title or site holds all of `words` (private and sensitive tabs were never kept, so they are never found)."""
@@ -474,13 +554,36 @@ class BrowserTabSensor(Sensor):
                 body = b""
                 if 0 < n <= MAX_BODY:
                     body = self.rfile.read(n)             # read what was sent before answering, or the client sees a reset
-                ok = (self.path == "/tabs" and self._origin_ok()
+                ok = (self.path in ("/tabs", "/cmd", "/page") and self._origin_ok()
                       and hmac.compare_digest(self.headers.get("X-ASH-Token", "").encode("utf-8", "replace"),
                                               str(sensor.token).encode("utf-8", "replace")))
                 if not ok:
                     sensor.stats["rejected"] += 1
                     self.send_response(403)
                     self.send_header("Connection", "close")
+                    self.end_headers()
+                    return
+                if self.path == "/cmd":                   # the extension waits here (long poll) for something ASH wants done on the page in front
+                    cmd = sensor.wait_page_command(20.0)
+                    if cmd is None:
+                        self.send_response(204)
+                    else:
+                        out = json.dumps(cmd).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(out)))
+                    self._cors()
+                    self.end_headers()
+                    if cmd is not None:
+                        self.wfile.write(out)
+                    return
+                if self.path == "/page":
+                    try:
+                        sensor.submit_page(json.loads(body.decode("utf-8")))
+                        self.send_response(204)
+                    except Exception:
+                        self.send_response(400)
+                    self._cors()
                     self.end_headers()
                     return
                 try:

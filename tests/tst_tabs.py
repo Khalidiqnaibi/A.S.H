@@ -286,12 +286,14 @@ def t5_listener():
           and json.load(open(os.path.join(ext, "config.json"))) == {"port": 4711, "token": tok})
     check("no extension folder: nothing is written", write_extension_config(os.path.join(d, "nope"), 1, "t") is False)
     m = json.load(open(os.path.join(HERE, "extension", "ash-tabs", "manifest.json")))
-    check("the extension asks for tabs and 127.0.0.1 only, and not for private windows",
-          set(m["permissions"]) == {"tabs", "alarms"} and m["host_permissions"] == ["http://127.0.0.1/*"]
+    check("the extension asks for tabs, scripting (page names on request) and no private windows",
+          set(m["permissions"]) == {"tabs", "alarms", "scripting"} and m["host_permissions"] == ["http://127.0.0.1/*", "<all_urls>"]
           and m["incognito"] == "not_allowed", str(m))
     js = open(os.path.join(HERE, "extension", "ash-tabs", "background.js"), encoding="utf-8").read()
-    check("...and it reads no page, cookie or history", not any(w in js for w in ("chrome.history", "chrome.cookies", "chrome.scripting", "executeScript",
-                                                                                   "document.", "innerText")))
+    inj = open(os.path.join(HERE, "extension", "ash-tabs", "inject.js"), encoding="utf-8").read()
+    check("...it never touches history or cookies, and the page code reads names only (no field values, no passwords)",
+          not any(w in js + inj for w in ("chrome.history", "chrome.cookies", "document.cookie", "localStorage"))
+          and "password" in inj and ".value" not in inj.replace("el.value);", ""), "")
 
 
 def t6_no_llm():

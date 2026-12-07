@@ -3,6 +3,7 @@
 // Sent: for each tab its id, url, title, whether it is the active tab of its window, whether it is playing
 // sound, and whether the window is private. ASH decides what to keep (hosts only; private, banking, mail,
 // health and similar pages are dropped on its side). Never read: page content, forms, cookies, history.
+// Exception, only when ASH asks to click or type by name: the names of the links, buttons and fields on the tab in front (see the end of this file).
 // config.json (port + token) is written next to this file by ASH when it starts.
 
 let cfg = null;
@@ -70,5 +71,98 @@ chrome.tabs.onRemoved.addListener(soon);
 chrome.tabs.onCreated.addListener(soon);
 chrome.windows.onFocusChanged.addListener(soon);
 chrome.alarms.create("ash-heartbeat", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === "ash-heartbeat") report(); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "ash-heartbeat") { report(); pollCommands(); } });
 report();
+
+// ---- page structure, only when ASH asks -----------------------------------------------------------------------------------------------------------------
+// "click Sign in", "type cats in the search box": ASH holds a long poll open (/cmd, up to 20 s) and answers it when it wants the page in front listed or acted on.
+// Listed: only the NAMES of links, buttons and fields (inject.js) -- never page text, never what is in a field, never password fields. Private windows are not reachable.
+async function inject(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["inject.js"] });
+}
+
+async function outline(tabId) {
+  await inject(tabId);
+  const res = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const els = globalThis.ashEnumerate();
+      return { url: location.href, title: document.title, items: els.slice(0, 80).map((e, n) => ({ n, kind: e.kind, label: e.label })) };
+    },
+  });
+  return res && res[0] ? res[0].result : null;
+}
+
+async function act(tabId, a) {
+  await inject(tabId);
+  const res = await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [a],
+    func: (a) => {
+      const t = globalThis.ashEnumerate()[a.n];
+      if (!t) return false;
+      if (a.do === "click") { t.el.click(); return true; }
+      if (a.do === "type" && t.kind === "field") {
+        t.el.focus();
+        if (t.el.isContentEditable) { document.execCommand("insertText", false, a.text); return true; }
+        const proto = t.el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value").set.call(t.el, a.text);
+        t.el.dispatchEvent(new Event("input", { bubbles: true }));
+        t.el.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      }
+      return false;
+    },
+  });
+  return !!(res && res[0] && res[0].result);
+}
+
+async function post(path, body) {
+  const c = await loadConfig();
+  return fetch(`http://127.0.0.1:${c.port}/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-ASH-Token": c.token },
+    body: JSON.stringify(body),
+  });
+}
+
+let polling = false;
+async function pollCommands() {
+  if (polling) return;
+  polling = true;
+  try {
+    for (;;) {
+      const c = await loadConfig();
+      if (!c || !c.port || !c.token) break;
+      const r = await post("cmd", { hello: true });
+      if (r.status !== 200) {
+        if (r.status !== 204) await new Promise(res => setTimeout(res, 5000));
+        continue;
+      }
+      const cmd = await r.json();
+      let out = { ok: false };
+      try {
+        const w = await chrome.windows.getLastFocused();
+        const [tab] = await chrome.tabs.query({ active: true, windowId: w.id });
+        if (tab && !tab.incognito && /^https?:/.test(tab.url || "")) {
+          if (cmd.outline) {
+            const o = await outline(tab.id);
+            out = o ? { ok: true, url: o.url, title: o.title, items: o.items } : { ok: false };
+          } else if (cmd.act) {
+            out = { ok: await act(tab.id, cmd.act) };
+          }
+        } else {
+          out = { ok: false, note: "no ordinary page in front" };
+        }
+      } catch (e) {
+        out = { ok: false, note: "could not read the page" };
+      }
+      await post("page", out);
+    }
+  } catch (e) {
+    cfg = null;
+  } finally {
+    polling = false;
+  }
+}
+pollCommands();

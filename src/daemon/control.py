@@ -578,6 +578,7 @@ class Control:
         self._pending: Optional[Tuple[Action, float]] = None
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
+        self.web = None                                         # the browser extension (browsertabs): click and type by the page's own names when the screen has no text for it
         self._type_after = None                                 # text waiting for a numbered field to be picked
         self._recent: List[float] = []
         self.looker = None                                      # actlook.Looker: look at the screen after an action and say what was seen (None: no look)
@@ -692,6 +693,14 @@ class Control:
         elif a.kind == "type_into":
             what, field = a.arg
             hits = self.ex.find_all(field) if hasattr(self.ex, "find_all") else []
+            if not hits and self.web is not None:
+                try:
+                    r = self.web.page_type(field, what)
+                except Exception:
+                    r = None
+                if r:
+                    self.stats["done"] += 1
+                    return f"Typed it in {field} on the page."
             if not hits:
                 self.stats["failed"] += 1
                 return f"I can't see a “{field}” field. Click where it should go and say “type {what[:40]}”."
@@ -758,6 +767,14 @@ class Control:
                 self._numbered, self._numbered_at = list(many[:6]), now
                 return f"“{a.arg}” is on the screen {len(many[:6])} times: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(many[:6], 1)) + ". Say “click” and a number."
             where = (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
+            if where is None and self.web is not None:
+                try:                                       # not on the screen as text: ask the page itself (its links and buttons, by name)
+                    r = self.web.page_click(str(a.arg))
+                except Exception:
+                    r = None
+                if r:
+                    self.stats["done"] += 1
+                    return f"Clicked {a.arg} on the page."
             if where is None:
                 self.stats["failed"] += 1
                 near = self.nearest_labels(str(a.arg))

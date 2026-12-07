@@ -6828,6 +6828,11 @@ class AmbientRuntime:
             self._wonder_say(ev, type("R", (), {"say": "Keyboard and mouse control isn't set up on this machine, so I haven't done that.", "outcome": "desktop"})())
             self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
             return True
+        try:
+            bt_ = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
+            c.web = bt_ if (bt_ is not None and hasattr(bt_, "page_click") and bt_.page_connected()) else None
+        except Exception:
+            c.web = None
         if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False
