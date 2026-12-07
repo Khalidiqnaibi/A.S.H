@@ -4266,6 +4266,55 @@ class AmbientRuntime:
             c = self._claims_obj = _claims_mod.Claims(os.path.join(base, "claims.json") if base else None, clock=lambda: self.clock())
         return c
 
+    def _langs(self):
+        """The languages ASH has learned (langlearn.py): phrasebooks read by rule, then used to answer, quiz and greet."""
+        lp = getattr(self, "_langpacks", None)
+        if lp is None:
+            from . import langlearn, learnweb
+            base = getattr(self.cfg, "life_dir", None)
+
+            def fetch(url):
+                code, body = learnweb._get(url, 10.0)
+                return body if code == 200 else ""
+            lp = self._langpacks = langlearn.Packs(os.path.join(base, "languages") if base else None, fetch=getattr(self, "_lang_fetch", None) or fetch, clock=lambda: self.clock())
+        return lp
+
+    def _language_request(self, ev, now: float) -> bool:
+        """"Learn how to speak Japanese", then "how do you say thank you in Japanese", "quiz me on Japanese", "greet me in Japanese", "what do you know about Japanese grammar",
+        "what languages do you know" -- a language learned so it can be USED, read from its phrasebook by rule (langlearn.py). A quiz answer is taken first while a quiz runs."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from . import langlearn as L
+        text = str(getattr(ev, "text", "") or "").strip()
+        lp = self._langs() if (getattr(self, "_langpacks", None) is not None or re.search(r"\b(?:" + "|".join(L.LANGUAGES) + r"|languages?)\b", text, re.I)) else None
+        if lp is None:
+            return False
+        say = None
+        if lp.quiz is not None and not L.QUIZ.match(text):
+            say = lp.answer(text, now)
+        if say is None:
+            if not self._meant_for_ash(ev):
+                return False
+            m = L.LEARN.match(text) or L.SAY_IN.match(text) or L.QUIZ.match(text) or L.GREET.match(text) or L.GRAMMAR.match(text)
+            if L.LEARN.match(text):
+                say = lp.learn(m.group("lang"))
+            elif L.SAY_IN.match(text):
+                say = lp.say_in(m.group("lang"), m.group("what"))
+            elif L.QUIZ.match(text):
+                say = lp.ask(m.group("lang"), now)
+            elif L.GREET.match(text):
+                import datetime as _dt
+                say = lp.greet(m.group("lang"), _dt.datetime.fromtimestamp(self.clock()).hour)
+            elif L.GRAMMAR.match(text):
+                say = lp.grammar(m.group("lang"))
+            elif L.KNOWN.match(text):
+                say = lp.known()
+            else:
+                return False
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     def _learn_store(self):
         st = getattr(self, "_learnweb", None)
         if st is None:
@@ -10578,6 +10627,8 @@ class AmbientRuntime:
         # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
         ctl = getattr(self, "control", None)
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
+            return True
+        if self._language_request(ev, now):     # a language quiz answer, and the languages ASH learned (langlearn.py)
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)

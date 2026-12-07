@@ -406,7 +406,7 @@ def _get(url: str, timeout: float) -> Tuple[int, str]:
     """(status code, body) through net.fetch -- NoConnection only when the network is really down; a refusal (a 4xx, a bot check) is a code and no body."""
     from . import net
     ua = _UA["User-Agent"]
-    if "wikipedia.org" in url:
+    if "wikipedia.org" in url or "wikivoyage.org" in url:
         ua = "ASH/1.0 (a local personal assistant; reads a Wikipedia summary when asked to learn a topic)"       # Wikimedia asks for an honest client name; a browser's is rate-limited (429, 29 Nov)
     r = net.fetch(url, "learning how something is done", timeout, headers={k: v for k, v in _UA.items() if k != "User-Agent"} | {"User-Agent": ua})
     if r.status == "down":
