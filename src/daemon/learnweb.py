@@ -235,6 +235,16 @@ def howto_steps(text: str, limit: int = 8) -> List[Dict[str, Any]]:
     return steps
 
 
+_JUNK = re.compile(r"\b(?:look\s+up\s+\w[\w ]{0,30}\s+in\s+wiktionary|wiktionary|the\s+free\s+dictionary|merriam[- ]webster|dictionary\.com|thesaurus|"
+                   r"what\s+it\s+is:|up\s+\w+\s+in\s+wiktionary|definition\s+of\s+\w+|(?:noun|verb|adjective)\s*[:(]|pronunciation|"
+                   r"you(?:'ve|\s+have)?\s+mentioned\s+learning|(?:learn|learning)\s+how\s+to\s+learn)\b", re.I)
+
+
+def is_junk(text: str) -> bool:
+    """Dictionary and search-page boilerplate is not a lesson. 7 Dec 'learn how to copy and paste' kept 'Copy: Look up copy in Wiktionary, the free dictionary' (it passed because it contains the verb)."""
+    return bool(_JUNK.search(text or ""))
+
+
 def reads_like_steps(concept: str, text: str) -> bool:
     """Does `text` tell how to do `concept`? It uses the action's own verb (fix, fixing) or reads like instructions. 5 Dec 23:13 'learn how to fix laptops' kept
     'Dell Inspiron laptops are a discontinued consumer-oriented line of laptop computers' -- a definition, sharing only the word 'laptops'."""
@@ -287,6 +297,8 @@ def find_semantic(store: "Store", question: str, embed, floor: float = 0.55):
 
 def sound(name: str, item: Dict[str, Any], embed=None) -> bool:
     """May this lesson be given as an answer? Your own files and folders always; anything else only if what it says is about its name, and never what was made from your own chat history."""
+    if is_junk(str(item.get("summary", ""))):
+        return False
     if trust(item) >= 4:
         return True
     if str(item.get("source", "")).lower().startswith("your own history"):
@@ -301,7 +313,7 @@ def audit(store: "Store", embed=None) -> List[str]:
         if trust(v) >= 4:
             continue
         s = str(v.get("summary", ""))
-        if not relevant(k, s, embed) or str(v.get("source", "")).lower().startswith("your own history"):
+        if is_junk(s) or not relevant(k, s, embed) or str(v.get("source", "")).lower().startswith("your own history"):
             bad.append(k)
     return bad
 
@@ -615,6 +627,9 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
                 offline = True
             except Exception:
                 offline = not is_online() if fetch is web_fetch else True
+        if got and is_junk(got):
+            out["rejected"].append(c)
+            got = ""
         if got and procedural(c) and not reads_like_steps(c, got):
             out["rejected"].append(c)          # something to do, answered with something to know (a product line for 'fix laptops'): not a lesson
             got = ""
@@ -670,7 +685,7 @@ def drain(store: Store, fetch: Callable[[str], str], teach=None, embed=None) -> 
             break
         except Exception:
             continue
-        if got and relevant(c, got, embed):
+        if got and not is_junk(got) and relevant(c, got, embed):
             _save(store, c, got[:300], "google", teach)
             done.append(c)
     store.save()
