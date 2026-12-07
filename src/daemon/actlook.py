@@ -21,7 +21,7 @@ _TITLE_KEYS = {
     ("alt", "left"), ("alt", "right"), ("alt", "tab"),
 } | {("ctrl", str(n)) for n in range(1, 9)}
 # key combos whose effect is something moving on the screen
-_SCREEN_KEYS = {("f5",), ("ctrl", "home"), ("ctrl", "end"), ("pagedown",), ("pageup",), ("win", "d"), ("win", "down"), ("win", "up")}
+_SCREEN_KEYS = {("ctrl", "home"), ("ctrl", "end"), ("pagedown",), ("pageup",), ("win", "d"), ("win", "down"), ("win", "up")}
 
 
 @dataclass
@@ -51,7 +51,7 @@ def kind_of(action) -> str:
     keys = tuple(getattr(action, "keys", ()) or ())
     if k == "type":
         return "text"
-    if k in ("find_click", "click_n", "click_ord", "scroll"):
+    if k in ("find_click", "click_n", "click_ord"):                 # a scroll or a refresh is answered at once: 7 Dec they waited 12-25 s on two OCR passes for "the screen looks the same"
         return "screen"
     if k == "mouse":
         return "screen"

@@ -92,7 +92,7 @@ def main():
     check("a click that changed nothing is not called a success", "looks the same" in s and s.startswith("Clicked Join,"), s)
     w, ex, c = mk()
     s = c.hear("scroll down")
-    check("a scroll with no change says so (maybe the end)", "looks the same" in s, s)
+    check("a scroll is answered at once, with no look", s == "Scrolling down.", s)
     check("a jittering clock line is not a change", not actlook._changed(["12:01", "a", "b", "c", "d"], ["12:02", "a", "b", "c", "d"]))
     print("\n=== L4. Privacy ===")
     w, ex, c = mk()
@@ -101,7 +101,7 @@ def main():
     check("paused: no look at all, the plain reply", c.hear("new tab", privacy_paused=True).startswith("I'm paused"), "")
     w, ex, c = mk()
     w.react = lambda: (setattr(w, "title", "My Bank - Chrome"), setattr(w, "blocked", True))
-    s = c.hear("scroll down")
+    s = c.hear("new tab")
     check("a window that became blocklisted is not read", "privacy blocklist" in s and "Bank" not in s, s)
     w, ex, c = mk()
     w.paused = True
