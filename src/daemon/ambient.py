@@ -7191,6 +7191,16 @@ class AmbientRuntime:
                 self._reminder_pending.extend(self.arrivals.tick(now))
             except Exception:
                 logger.exception("Arrival check failed")
+            try:                                       # the places you move between, by network: home, or the network's name (temlink.py, step 31)
+                lk = self._tem_link() if not self.privacy.paused else None
+                if lk is not None and getattr(self.arrivals, "home", ""):
+                    ssid = (self.arrivals.ssid() or "").strip().lower()
+                    where = "home" if ssid and ssid == str(self.arrivals.home).lower() else (ssid or "")
+                    if where and where != getattr(self, "_tem_place", ""):
+                        self._tem_place = where
+                        lk.place("arrive", where)
+            except Exception:
+                logger.debug("place map failed", exc_info=True)
         if self.timetable is not None:
             try:
                 self._reminder_pending.extend(self.timetable.tick(now))     # "NoSQL starts in 8 minutes"

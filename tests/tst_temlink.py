@@ -118,6 +118,16 @@ def main():
     used, said = rt.say("what comes after the part about replay is interleaved?")
     check("a document read is in order too", said and "Old and new are mixed" in said[-1], str(said))
 
+    print("\n=== C7. One door: recall, the world model, places ===")
+    used, said = rt.say("pull up everything on chrome")
+    check("'everything on chrome' says where it was seen", said and "used on your computer" in said[-1], str(said))
+    from src.daemon.worldmodel import World
+    w = World(rt)
+    check("the world model asks the same engine", "pc:general" in w.where("slack") and w.next("pc:general", "switch_app") is not None)
+    lk.place("arrive", "home")
+    lk.place("arrive", "office-wifi")
+    check("places moved between are a map too", lk.engine.envs["place:home"].has_edge("home", "arrive", "office-wifi"))
+
     os.environ["ASH_TEM"] = "0"
     rt2 = tm.rig()
     used, said = rt2.say("where were we?")
