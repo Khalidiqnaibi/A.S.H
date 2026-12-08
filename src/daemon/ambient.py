@@ -4834,8 +4834,27 @@ class AmbientRuntime:
             hit = learnweb.find_semantic(self._sound_lessons(), text, embed, floor=0.55)
             if hit is not None:
                 self._last_lesson = (hit[0], now)
-                return say(learnweb.answer_topic(*hit, how=bool(re.match(r"^\W*(?:(?:so|and|ok(?:ay)?)[,\s]+)*(?:how|what\s+(?:are|were)\s+the\s+steps|walk\s+me)", text, re.I))))
+                return say(self._lesson_say(hit, text, how=bool(re.match(r"^\W*(?:(?:so|and|ok(?:ay)?)[,\s]+)*(?:how|what\s+(?:are|were)\s+the\s+steps|walk\s+me)", text, re.I))))
         return False
+
+    def _lesson_say(self, hit, text: str, how: bool = False) -> str:
+        """A lesson, answered from its relevant part: when the whole text of what was read or watched is kept (passages), the one sentence that answers the question and where it was
+        (8 Dec: "what did you learn from the video" gave the first 300 characters, whatever was asked)."""
+        from . import learnweb
+        base = learnweb.answer_topic(*hit, how=how)
+        try:
+            from . import passages as _ps
+            found = self._passages().search(text, k=1)
+            if found and found[0]["covers"] >= 0.5:
+                want = {_ps._stem(w) for w in _ps.content_words(text)}
+                sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", found[0]["text"]) if len(s.strip()) > 20]
+                best = max(sents, key=lambda s: sum(1 for w in want if w in s.lower()), default="")
+                if best and sum(1 for w in want if w in best.lower()) >= max(1, len(want) // 2):
+                    where = f"minute {found[0]['page']}" if "video" in str(hit[1].get("source", "")).lower() or str(found[0]["doc"]).lower() == str(hit[0]).split(" @")[0].lower() else f"page {found[0]['page']}"
+                    return f"{best[:300]} (from {found[0]['doc']}, {where})"
+        except Exception:
+            logger.debug("lesson passages failed", exc_info=True)
+        return base
 
     def _sound_lessons(self):
         """The lessons that may be given as answers (learnweb.sound): what an old learner kept that is not about its name -- an advertisement, an album -- is never said."""

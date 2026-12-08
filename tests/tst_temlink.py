@@ -146,6 +146,12 @@ def main():
     used, said = rt.say("what comes after the part about replay is interleaved?")
     check("a document read is in order too", said and "Old and new are mixed" in said[-1], str(said))
 
+    ps.add_document("Pipes talk", "https://example.test/v", [(1, "Welcome to this talk about pipes."), (3, "The important thing is that grep filters lines by a pattern. Remember that.")], note="video")
+    ans = rt._lesson_say(("pipes talk", {"summary": "A talk about pipes in the shell and what they do for you.", "source": "the video's captions"}), "what did he say about grep filtering lines")
+    check("a lesson is answered from the relevant part of what was kept, with where", ans.startswith("The important thing is that grep filters lines by a pattern.") and "minute 3" in ans, ans)
+    plain = rt._lesson_say(("pipes talk", {"summary": "A talk about pipes.", "source": "the video's captions"}), "what did he say about kayaks")
+    check("with nothing relevant kept, the lesson's own text is given", plain.startswith("pipes talk:"), plain)
+
     print("\n=== C7. One door: recall, the world model, places ===")
     used, said = rt.say("pull up everything on chrome")
     check("'everything on chrome' says where it was seen", said and "used on your computer" in said[-1], str(said))
