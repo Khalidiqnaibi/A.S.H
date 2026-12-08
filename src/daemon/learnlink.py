@@ -104,7 +104,7 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
         have = videofetch.available()
         deep = ocr is not None and (have["download"] and (have["frames"] or have["transcribe"]))
         if len(cues) >= 5 or deep:
-            tt = re.sub(r"\s+", " ", title or host)[:50].strip()
+            tt = learnweb.clean_title(title, host)[:50].strip()
             try:
                 if deep:                                                       # the video itself: frames read, a transcript made when there are no captions (videofetch.py)
                     job = videofetch.read_video(url, cues, ocr, resource_ok, title=tt, have=have, say=say_now)
@@ -135,9 +135,12 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
         except Exception:
             v = {"title": "", "text": "", "source": ""}
         text = "" if (_boilerplate(v.get("text", "")) or not v.get("source")) else v.get("text", "")                  # a title alone says nothing about what the video says
+        _sq = lambda s: re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+        if text and _sq(text) in (_sq(v.get("title")), _sq(title)):
+            text = ""                                                      # the description was the title said again (8 Dec: "I kept 'X': X")
         if not text:
             return {"error": "boilerplate", "host": host, "title": v.get("title") or title}
-        name = re.sub(r"\s+", " ", (v.get("title") or title or host))[:60].strip()
+        name = learnweb.clean_title(v.get("title") or title, host)[:60].strip()
         gist = text[:300]
         learnweb._save(store, name, gist, "the video's " + v["source"], None)
         store.save()
@@ -149,7 +152,7 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
         desc = body_text(page) or desc
     if not title and not desc:
         return {"error": "empty", "host": host}
-    name = re.sub(r"\s+", " ", (title or host))[:60].strip()
+    name = learnweb.clean_title(title, host)[:60].strip()
     gist = (desc or title)[:300]
     learnweb._save(store, name, gist, "the page " + host, None)
     store.save()

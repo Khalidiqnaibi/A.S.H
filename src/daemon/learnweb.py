@@ -310,6 +310,14 @@ def bad_name(name: str) -> bool:
     return bool(_BAD_NAME.match((name or "").strip()))
 
 
+def clean_title(title: str, fallback: str = "") -> str:
+    """A tab or page title as a lesson name: no '(2)' notification count in front, no ' - YouTube' behind, and never a bare number or file name."""
+    t = re.sub(r"^\s*\(\d+\)\s*", "", str(title or ""))
+    t = re.sub(r"\s*[-|\u2013\u2014]\s*(?:YouTube|Wikipedia|Google Search|Vimeo|Dailymotion)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip()
+    return fallback if (not t or bad_name(t)) else t
+
+
 def gist(text: str, n: int = 90) -> str:
     """The start of `text`, ended at a sentence or a word, never in the middle of one."""
     s = " ".join(str(text or "").split())

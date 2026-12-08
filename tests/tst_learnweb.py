@@ -198,6 +198,9 @@ def main():
     check("the gist ends at a sentence, not mid-word", "Bread made with a starter." in st_line and "hot oven" not in st_line, st_line)
     check("names: numbers and files are bad, subjects are not", lw.bad_name("3.6K") and lw.bad_name("(2) 12:30") and lw.bad_name("youtube.py") and not lw.bad_name("sourdough") and not lw.bad_name("Python 3"))
 
+    check("a tab title becomes a lesson name: no '(2)', no '- YouTube', never a number",
+          lw.clean_title("(2) The Modular Architecture of Intelligence - YouTube") == "The Modular Architecture of Intelligence" and lw.clean_title("3.6K", "youtube.com") == "youtube.com"
+          and lw.clean_title("", "host") == "host")
     from src.daemon import front
     check("what you told me: a statement is a telling; a request, or ASH's own words quoted back, is not",
           front.is_telling("My brother likes chess.") and not front.is_telling("Recommend me videos about my conspiracy theory")
