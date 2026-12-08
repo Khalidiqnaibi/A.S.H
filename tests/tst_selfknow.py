@@ -27,6 +27,9 @@ def main():
           sk.asks("How can I connect the extension?") == "extension" and sk.asks("What extension?") == "extension"
           and "Load unpacked" in sk.answer("extension", dict(F, tabs=False)) and "extension/ash-tabs" in sk.answer("extension", dict(F, tabs=False))
           and "sensor is on" in sk.answer("extension", dict(F, tabs=True)))
+    check("8 Dec: a model that says it will switch (nothing ran) or that it saw you clicking (nothing was watched) is replaced",
+          sk.ungrounded("Understood. I'll switch to Gemini now.", F).startswith("I haven't done that") and sk.ungrounded("You're building something fun, huh? I see you've been clicking around.", F).startswith("I haven't been watching")
+          and sk.ungrounded("Sure, I'll explain how Gemini differs from Claude.", F) is None)
     check("a muted microphone is said", "microphone is off" in sk.answer("hear", dict(F, muted=True)))
     print("\n=== S3. Claims that are not so ===")
     check("'I can see you look tired' with the camera off is replaced", sk.ungrounded("I can see you look tired today.", F) and "can't see you" in sk.ungrounded("I can see you look tired today.", F), str(sk.ungrounded("I can see you look tired today.", F)))

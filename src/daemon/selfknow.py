@@ -118,6 +118,9 @@ _HEAR_CLAIM = re.compile(r"\bI\s+(?:can\s+hear|heard|am\s+hearing|'m\s+hearing)\
 
 
 _OPEN_CLAIM = re.compile(r"\bI(?:'ve|\s+have)?\s+(?:just\s+|already\s+|now\s+)?(?:opened|launched|started|closed|switched\s+to|minimi[sz]ed|maximi[sz]ed|muted|unmuted|turned\s+(?:on|off)|set\s+the\s+volume)\b", re.I)
+# 8 Dec 15:21 "Understood. I'll switch to Gemini now." (nothing switched) and 15:05 "I see you've been clicking around" (nothing was watched):
+_WILL_CLAIM = re.compile(r"^\W*(?:understood|okay|ok|sure|got\s+it|alright)[.,!]*\s+(?:I(?:'ll|\s+will)|let\s+me)\s+(?:now\s+|just\s+)?(?:switch|open|launch|close|click|press|mute|unmute|minimi[sz]e|maximi[sz]e|go\s+to|scroll|search|play)\b", re.I)
+_WATCH_CLAIM = re.compile(r"\bI\s+(?:see|notice|can\s+tell|noticed)\s+(?:that\s+)?you(?:'ve|\s+have|\s+were|\s+are)\s+(?:been\s+)?(?:clicking|typing|working|scrolling|browsing|using|switching|opening)\b", re.I)
 _REMEMBER_CLAIM = re.compile(r"\bI\s+(?:do\s+)?(?:remember|recall)\s+(?:that\s+|when\s+|how\s+|you\s+|your\s+)?(?P<what>[^.?!]{6,160})", re.I)
 _STOP = {"that", "this", "with", "have", "were", "when", "what", "your", "about", "from", "they", "them", "then", "there", "told", "said", "just", "like", "also", "very", "really"}
 
@@ -133,7 +136,9 @@ def ungrounded(reply: str, f: Dict[str, Any], recall=None) -> Optional[str]:
         return "I can't see you right now -- " + answer("see", f)[len("Right now "):] if not f.get("paused") else "I can't see anything -- privacy is on."
     if _HEAR_CLAIM.search(r) and (f.get("muted") or f.get("paused")):
         return "I can't hear anything right now -- the microphone is off."
-    if _OPEN_CLAIM.search(r):
+    if _WATCH_CLAIM.search(r):
+        return "I haven't been watching what you do -- I only look at the screen when you ask me to."
+    if _OPEN_CLAIM.search(r) or _WILL_CLAIM.search(r):
         return "I haven't done that -- nothing ran. Say it as a command (“open chrome”, “mute the mic”) and I will."
     m = _REMEMBER_CLAIM.search(r)
     if m and not re.search(r"\b(?:earlier|just\s+(?:now|said)|a\s+(?:moment|minute)\s+ago|this\s+(?:chat|conversation)|you\s+just)\b", r, re.I) and (f.get("episodes", 1) == 0 or (recall is not None and _content_words(m.group("what")) and not recall(_content_words(m.group("what"))))):
