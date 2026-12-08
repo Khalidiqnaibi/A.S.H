@@ -4391,6 +4391,9 @@ class AmbientRuntime:
             from .passages import PassageStore
             base = getattr(self.cfg, "life_dir", None)
             p = self._passages_obj = PassageStore(os.path.join(base, "passages.db") if base else None, clock=lambda: self.clock())
+            _lk = self._tem_link()
+            if _lk is not None:
+                p.on_document = lambda title, texts, _l=_lk: _l.sequence("document", title, texts)
         return p
 
     def _claims(self):
@@ -4940,7 +4943,8 @@ class AmbientRuntime:
                 def _ok():
                     g = self.governor
                     return not (g is not None and g.squeezed) and float(self._memory_percent()) < 88.0
-                return learnlink.learn(url, st, getter, ocr=_ocr, resource_ok=_ok)
+                _lk = self._tem_link()
+                return learnlink.learn(url, st, getter, ocr=_ocr, resource_ok=_ok, sequence=_lk.sequence if _lk is not None else None)
 
             def done_link(out):
                 if out.get("learned"):

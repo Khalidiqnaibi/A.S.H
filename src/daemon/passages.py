@@ -106,6 +106,12 @@ class PassageStore:
                     pages.add(int(page))
             self.db.execute("UPDATE docs SET pages=?, passages=? WHERE id=?", (len(pages), n, did))
             self.db.commit()
+        cb = getattr(self, "on_document", None)
+        if cb is not None:                         # the document's parts in order, for "what comes after the part about X" (temlink.py)
+            try:
+                cb(title, [t for _p, t in pieces])
+            except Exception:
+                pass
         return {"passages": n, "pages": len(pages), "doc_id": did, "title": title}
 
     def forget(self, title: str) -> int:

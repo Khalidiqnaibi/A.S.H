@@ -142,6 +142,7 @@ def read_video(url: str, cues: List[Tuple[float, str]], ocr: Callable[[Any], str
                 duration = max(duration, fr.duration())
                 grab = fr.grab
         job = videojob.run(cues, duration, grab=grab, ocr=ocr if grab else None, resource_ok=resource_ok, title=title, source=source)
+        job["cues"] = cues
         if fr is not None:
             fr.close()
         job["transcribed"] = transcribed

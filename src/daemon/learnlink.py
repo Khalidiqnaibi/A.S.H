@@ -75,7 +75,8 @@ def body_text(page: str, limit: int = 600) -> str:
     return (t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0]) if out else ""
 
 
-def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None) -> Dict[str, Any]:
+def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None,
+          sequence: Callable[[str, str, List[str]], Any] = None) -> Dict[str, Any]:
     from . import learnweb
     host = (urlparse(url).netloc or "").lower().removeprefix("www.")
     try:
@@ -114,6 +115,11 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
                 job = videojob.run(cues, max([t for t, _ in cues] + [0]) + 5, title=tt) if cues else {"sections": []}
                 job.setdefault("missing", "")
             names: List[str] = []
+            if sequence is not None:                                        # the lines in order, for "what did he say right after X" (temlink.py)
+                try:
+                    sequence("video", tt, [s for _t, s in (job.get("cues") or cues)])
+                except Exception:
+                    pass
 
             def _keep(name, body, src):
                 learnweb._save(store, name, body, src, None)

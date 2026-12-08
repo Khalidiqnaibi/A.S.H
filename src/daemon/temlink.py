@@ -313,6 +313,8 @@ class Link:
         items = [str(x).strip() for x in items if str(x).strip()]
         if not items or not enabled() or family not in ("document", "video"):
             return 0
+        if family == "document":                     # a document's passages are long: its sentences are the parts
+            items = [s.strip() for x in items for s in re.split(r"(?<=[.!?])\s+", x) if len(s.strip()) > 2][:3000]
         name = f"{family}:{T.key(env)[:80]}"
         with self._lock:
             self.engine.forget_env(name)
