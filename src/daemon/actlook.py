@@ -24,6 +24,9 @@ _TITLE_KEYS = {
 _SCREEN_KEYS = {("ctrl", "home"), ("ctrl", "end"), ("pagedown",), ("pageup",), ("win", "d"), ("win", "down"), ("win", "up")}
 
 
+_TERMINAL = re.compile(r"\b(?:terminal|powershell|cmd\.exe|command prompt|bash|wsl|ubuntu|git bash|windows terminal|claude)\b", re.I)
+
+
 @dataclass
 class Look:
     title: str = ""
@@ -110,6 +113,8 @@ class Looker:
         if k == "title":
             if not (before.title or now.title):
                 return "", None
+            if _TERMINAL.search(before.title or "") or _TERMINAL.search(now.title or ""):
+                return "", None                                            # a terminal's title does not follow its tabs (8 Dec 14:37: "Tab closed, but the window title did not change")
             if _norm(before.title) != _norm(now.title):
                 self.stats["confirmed"] += 1
                 return f"The window now says “{now.title[:60]}”.", True

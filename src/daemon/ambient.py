@@ -7208,6 +7208,8 @@ class AmbientRuntime:
                 name = str(getattr(it, "item", "") if not callable(getattr(it, "item", None)) else it.item())
                 return f"Playing {name}." if name else "Playing."
             if time.time() >= deadline:
+                if re.search(r"youtube|netflix|twitch|vimeo|prime video|disney|\bvideo\b", str(self._front_title() or ""), re.I):
+                    return "I pressed play on the page in front; I can't tell from here whether the video is running."      # a video site is open: not "open Spotify" (8 Dec 14:44)
                 return "I pressed play, but nothing seems to be playing -- is a music app open? Say \u201copen Spotify\u201d, or \u201cplay <a song> on YouTube\u201d."
             time.sleep(0.25)
 

@@ -68,6 +68,10 @@ def main():
     w, ex, c = mk()
     s = c.hear("go back")
     check("a Back that changed nothing says it cannot tell it worked, never 'Back.' alone", "can't tell it worked" in s and s.startswith("Back, but the window title") and c.last["verified"] is False, s)
+    w, ex, c = mk()
+    w.title = "Windows PowerShell"
+    s = c.hear("go back")
+    check("8 Dec: in a terminal the title does not follow tabs, so no false doubt is added", "can't tell it worked" not in s, s)
     print("\n=== L2. Typing is looked for on the screen ===")
     w, ex, c = mk()
     w.react = lambda: w.lines.append("hello world")
