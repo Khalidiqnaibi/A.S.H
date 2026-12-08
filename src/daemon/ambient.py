@@ -11435,7 +11435,7 @@ class AmbientRuntime:
     _RECALL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+do\s+you\s+remember\s+about|do\s+you\s+remember|what\s+have\s+(?:we|i)\s+(?:said|talked)\s+about|"
                          r"remind\s+me\s+what\s+(?:we|i)\s+said\s+about)\s+(?P<x>.{2,60}?)\W*$", re.I)
 
-    def _recall_request(self, ev, now: float) -> bool:
+    def _remember_about_request(self, ev, now: float) -> bool:
         """"What do you remember about the Pi?": one recall over every store (recall.py), each hit said with where it came from."""
         m = self._RECALL.match(str(getattr(ev, "text", "") or ""))
         if not m or not self._meant_for_ash(ev):
@@ -11558,7 +11558,7 @@ class AmbientRuntime:
                 return True
             if self._which_part_request(ev, now):
                 return True
-            if self._recall_request(ev, now):
+            if self._remember_about_request(ev, now):
                 return True
             try:
                 from .situation import Situation, resolve
