@@ -432,6 +432,16 @@ class ControlExecutor:
             logger.exception("Scroll failed")
             return False
 
+    def reader_installed(self) -> bool:
+        """False only when the screen reader package is really absent (tests with a fake reader set `_reader`)."""
+        if getattr(self, "_reader", None) is not None:
+            return True
+        try:
+            import importlib.util
+            return importlib.util.find_spec("rapidocr_onnxruntime") is not None
+        except Exception:
+            return True
+
     def lines(self) -> List[Tuple[str, Tuple[int, int], int]]:
         """(text, centre, height in pixels) of each line of text on the screen, by the screen reader's OCR; [] when it can't be read."""
         try:
@@ -860,6 +870,8 @@ class Control:
                     return f"Clicked {a.arg} on the page."
             if where is None:
                 self.stats["failed"] += 1
+                if not getattr(self.ex, "reader_installed", lambda: True)():
+                    return f"I can't read the screen at all -- the screen reader (rapidocr-onnxruntime) isn't installed, so I can't find “{a.arg}”. Ask me what I'm missing and I'll offer to download it."
                 near = self.nearest_labels(str(a.arg))
                 if near:                                      # a misheard target: the closest things really on the screen, numbered so one word picks it
                     self._numbered, self._numbered_at = list(near), now

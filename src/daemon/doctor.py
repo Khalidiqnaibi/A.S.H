@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional
 CORE = [("numpy", "numpy==1.26.4"), ("requests", "requests"), ("psutil", "psutil"), ("sentence_transformers", "sentence-transformers==2.6.1"), ("transformers", "transformers==4.38.2"),
         ("spacy", "spacy==3.8.11"), ("torch", "torch"), ("flask", "flask")]
 OPTIONAL = [("faster_whisper", "faster-whisper", "local speech-to-text (the microphone)"), ("sounddevice", "sounddevice", "the microphone"), ("cv2", "opencv-python", "the camera"),
-            ("mss", "mss", "fast screenshots"), ("rapidocr_onnxruntime", "rapidocr-onnxruntime", "reading the screen"), ("pyautogui", "pyautogui", "keyboard and mouse control"),
+            ("mss", "mss", "fast screenshots"), ("rapidocr_onnxruntime", "rapidocr-onnxruntime", "reading the screen"), ("webrtcvad", "webrtcvad", "telling speech from noise"), ("pyautogui", "pyautogui", "keyboard and mouse control"),
             ("pyperclip", "pyperclip", "the clipboard"), ("kokoro_onnx", "kokoro-onnx==0.5.0 (with --no-deps)", "ASH's voice")]
 
 
@@ -116,8 +116,48 @@ def say(checks: List[Check]) -> str:
     return ". ".join(parts) + "."
 
 
-_ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:(?:check|verify|test|diagnose)\s+(?:your|my|the)\s+(?:own\s+)?(?:setup|install(?:ation)?|set[-\s]up|dependencies|requirements)|is\s+(?:everything|all)\s+(?:installed|set\s*up|in\s+place)|what(?:'s|\s+is)\s+(?:missing|not\s+installed)|run\s+(?:the\s+)?doctor)\W*$", re.I)
+_ASK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:(?:check|verify|test|diagnose)\s+(?:your|my|the)\s+(?:own\s+)?(?:setup|install(?:ation)?|set[-\s]up|dependencies|requirements)|is\s+(?:everything|all)\s+(?:installed|set\s*up|in\s+place)|what(?:'s|\s+is)\s+(?:missing|not\s+installed)|what\s+(?:are\s+you|do\s+you\s+need)\s+(?:missing|lacking)|what\s+do\s+you\s+need\s+(?:installed|downloaded)|run\s+(?:the\s+)?doctor)\W*$", re.I)
 
 
 def asks(text: str) -> bool:
     return bool(_ASK.match((text or "").strip()))
+
+
+# ---- Suggesting what is missing, and installing it only once the user said yes -------------------------------------------------------------------------------------------------------------------
+
+def installable(checks: List[Check]) -> List[Check]:
+    """The optional packages that are missing and that one plain `pip install <name>` fixes (a fix that needs extra flags is left to the user)."""
+    return [c for c in checks if not c.ok and not c.need and c.fix.startswith("pip install ") and "(" not in c.fix and "--" not in c.fix]
+
+
+def offer(checks: List[Check]) -> Optional[str]:
+    """The one question that suggests the download, naming what each piece is for; None when nothing is missing that can be fetched this way."""
+    todo = installable(checks)
+    if not todo:
+        return None
+    names = [f"{c.fix[len('pip install '):]} ({c.name.replace('optional: ', '')})" for c in todo[:4]]
+    return "I'm missing " + ", ".join(names) + (f" and {len(todo) - 4} more" if len(todo) > 4 else "") + ". Want me to download " + ("it" if len(todo) == 1 else "them") + "?"
+
+
+def pip_install(names: List[str]) -> Dict[str, bool]:
+    """Really installs (only after a yes): one `pip install` per name, in this Python. Returns {name: worked}."""
+    import subprocess
+    done: Dict[str, bool] = {}
+    for n in names:
+        try:
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", n], capture_output=True, timeout=1500)
+            done[n] = r.returncode == 0
+        except Exception:
+            done[n] = False
+    return done
+
+
+def installed_line(done: Dict[str, bool]) -> str:
+    ok = [n for n, w in done.items() if w]
+    bad = [n for n, w in done.items() if not w]
+    parts = []
+    if ok:
+        parts.append("Installed " + ", ".join(ok) + " -- I need a restart to use " + ("it" if len(ok) == 1 else "them"))
+    if bad:
+        parts.append("could not install " + ", ".join(bad) + " (try pip install " + bad[0] + " yourself to see why)")
+    return "; ".join(parts) + "."

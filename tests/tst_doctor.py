@@ -49,6 +49,32 @@ def main():
     rt._doctor_checks = doctor.run(probes(missing=("spacy",), spacy=False))
     used, said = rt.say("check your setup")
     check("through the runtime: answered by rule, no model", not used and said and said[-1].startswith("Missing and needed: core packages"), f"{used} {said}")
+    print("=== Y5. It suggests the download, and installs only after a yes ===")
+    cs = doctor.run(probes(missing=("rapidocr_onnxruntime", "webrtcvad", "kokoro_onnx")))
+    q = doctor.offer(cs)
+    check("the offer names each piece and what it is for", q and "rapidocr-onnxruntime (reading the screen)" in q and "webrtcvad" in q and "kokoro" not in q, str(q))
+    check("nothing missing, no offer", doctor.offer(doctor.run(probes())) is None)
+    check("what are you missing asks", doctor.asks("what are you missing"))
+    rt = tm.rig()
+    rt._doctor_checks = cs
+    got = []
+    rt._installer = lambda names: (got.append(list(names)) or {n: True for n in names})
+    rt._install_inline = True
+    used, said = rt.say("what are you missing")
+    check("it asks whether to download", said and "Want me to download" in said[-1], str(said))
+    check("nothing was installed before the yes", got == [])
+    used, said = rt.say("Yes.")
+    check("a yes installs exactly what was offered", got == [["rapidocr-onnxruntime", "webrtcvad"]], str(got))
+    check("it says it is done and needs a restart", any("Installed rapidocr-onnxruntime" in x and "restart" in x for x in said), str(said))
+    rt = tm.rig()
+    rt._doctor_checks = cs
+    got = []
+    rt._installer = lambda names: (got.append(list(names)) or {})
+    rt._install_inline = True
+    rt.say("what are you missing")
+    used, said = rt.say("No.")
+    check("a no installs nothing", got == [] and said and "won't download" in said[-1], str(said))
+
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

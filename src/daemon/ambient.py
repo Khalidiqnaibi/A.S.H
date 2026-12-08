@@ -4007,16 +4007,44 @@ class AmbientRuntime:
 
     def _doctor_request(self, ev, now: float) -> bool:
         """'Check your setup' / 'is everything installed' -- what is missing here and how to fix it (doctor.py)."""
-        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or not self._meant_for_ash(ev):
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")) or (not self._meant_for_ash(ev) and not getattr(self, "_install_offer", None)):
             return False
-        from . import doctor
-        if not doctor.asks(str(getattr(ev, "text", "") or "")):
+        from . import doctor, yesno
+        text = str(getattr(ev, "text", "") or "")
+        pend = getattr(self, "_install_offer", None)
+        if pend and now - pend["at"] <= 180 and (yesno.is_yes(text) or yesno.is_no(text)):
+            self._install_offer = None
+            if not yesno.is_yes(text):
+                self._wonder_say(ev, type("R", (), {"say": "Okay, I won't download anything.", "outcome": "answered"})())
+                return True
+            names = list(pend["names"])
+            run = getattr(self, "_installer", None) or doctor.pip_install
+
+            def work():
+                try:
+                    line = doctor.installed_line(run(names))
+                except Exception:
+                    logger.exception("install failed")
+                    line = "The install failed."
+                self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+            self._wonder_say(ev, type("R", (), {"say": "Downloading " + ", ".join(names) + " now. I'll say when it's done.", "outcome": "answered"})())
+            if getattr(self, "_install_inline", False):
+                work()
+            else:
+                threading.Thread(target=work, daemon=True, name="ash-install").start()
+            return True
+        if not doctor.asks(text):
             return False
         try:
-            ans = doctor.say(getattr(self, "_doctor_checks", None) or doctor.run())
+            checks = getattr(self, "_doctor_checks", None) or doctor.run()
+            ans = doctor.say(checks)
+            q = doctor.offer(checks)
         except Exception:
             logger.exception("doctor failed")
             return False
+        if q:
+            self._install_offer = {"names": [c.fix[len("pip install "):] for c in doctor.installable(checks)], "at": now}
+            ans = q if not [c for c in checks if not c.ok and c.need] else ans + " " + q
         self._wonder_say(ev, type("R", (), {"say": ans, "outcome": "answered"})())
         return True
 
