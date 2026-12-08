@@ -69,6 +69,7 @@ class Link:
         self.trail: deque = deque(maxlen=12)              # the conversation's subjects, in order (where were we)
         self.last_guess: Optional[Dict[str, Any]] = None  # the relation last offered as a guess, for "yes" / "no, she's my cousin"
         self.asked: set = set()
+        self.rejected: set = set()                        # (person, relation) guesses the person said no to
         self._want_prior = prior
 
     def _prior(self) -> None:
@@ -260,7 +261,7 @@ class Link:
             if a in GENERIC.values() and a not in ("cousin",):
                 continue                                            # "sibling" when "sister" is known says less
             for p in self.engine.predict("people:me", a, frm=ME):
-                if p.direct or p.node in told or p.conf < PEOPLE_CONF or (about and p.node != T.key(about)):
+                if p.direct or p.node in told or p.conf < PEOPLE_CONF or (about and p.node != T.key(about)) or (p.node, a) in self.rejected:
                     continue
                 if p.node not in out or p.conf > out[p.node][1].conf:
                     out[p.node] = (a, p)
@@ -299,17 +300,19 @@ class Link:
                     kb.store_relation(name, role=rel, via="confirmed", source=f"{name} is your {rel} (worked out, then confirmed)")
                 self._touch(5)
                 return f"Got it -- {name} is your {rel}."
+            before = {(p.obs, r) for r, p in self.guesses() if p.obs != name}
+            self.rejected.add((T.key(name), rel))                      # never offered again for this person
             st = (fam.rules.get(rel) or {}).get(tuple(g["path"]))
             if st is not None:
-                st.note(f"people:me|{ME}", 0.0)
-            changed = []
+                st.note(f"people:me|{ME}", 0.0)                        # one counterexample counts against the rule, here; it does not erase what held elsewhere
             if actual:
                 a = fam.action(actual)
                 if a:
                     self._tell(ME, a, name)
                     if kb is not None and hasattr(kb, "store_relation"):
                         kb.store_relation(name, role=a, via="corrected", source=f"{name} is your {a}")
-            after = {p.obs for _r, p in self.guesses()}
+            after = {(p.obs, r) for r, p in self.guesses() if p.obs != name}
+            changed = [f"{n} (your {r})" for n, r in sorted(before - after)]
             self._touch(5)
             return f"Okay, not your {rel}." + (f" {name} is your {fam.action(actual)} -- noted." if actual and fam.action(actual) else "") + \
                 (" I've also stopped assuming that for " + ", ".join(sorted(changed)) + "." if changed else "")
