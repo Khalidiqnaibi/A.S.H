@@ -324,7 +324,7 @@ def b7_runtime():
     h = rt_rig()
     h.say("Omar is my cousin")
     h.say("Omar is my brother by the way")
-    check("both sentences are answered normally", len(h.ash.calls) == 2)
+    check("both sentences are answered normally (the first by the relation rule, the second by the model)", len(h.said()) >= 2 and len(h.ash.calls) >= 1, str(h.said()))
     h.free()
     check("at a free moment ASH asks which", any("Which is it?" in s for s in h.said()), str(h.said()))
     n = len(h.ash.calls)

@@ -11461,8 +11461,8 @@ class AmbientRuntime:
     def _remember_about_request(self, ev, now: float) -> bool:
         """"What do you remember about the Pi?": one recall over every store (recall.py), each hit said with where it came from."""
         m = self._RECALL.match(str(getattr(ev, "text", "") or ""))
-        if not m or not self._meant_for_ash(ev):
-            return False
+        if not m or not self._meant_for_ash(ev) or re.match(r"(?:my|our|your)\b", m.group("x"), re.I):
+            return False                                           # "my idea" / "your name" belong to the claims and identity handlers
         from .memrecall import recall
         hits = [h for h in recall(self, m.group("x"), k=4, before=now - 1) if h.sure]
         if not hits:

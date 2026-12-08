@@ -55,8 +55,8 @@ class WorkingMemory:
 
 
 # A question whose only subject is a pronoun: "how does it work?", "what is that used for?", "tell me more about it", "why is this so slow?"
-_PRONOUN_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<lead>(?:how|what|why|where|when|who|which|is|are|does|do|can|could|should|would|will|tell\s+me|explain)\b[^?.!]*?)\b(?P<p>it|that|this|them|they)\b(?P<rest>[^?.!]*)[?.!]*\s*$", re.I)
-_NOT_REFERENT = re.compile(r"\b(?:it'?s|that'?s|what\s+is\s+it\s+like|is\s+it\s+(?:raining|cold|hot|late|early|time)|what\s+time|that\s+(?:is|was)\s+(?:it|all)|it\s+(?:is|was)\s+(?:fine|ok(?:ay)?|good|bad))\b", re.I)
+_PRONOUN_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<lead>(?:how|what|why|tell\s+me|explain|does|is)\b[^?.!]*?)\b(?P<p>it|that|this|them|they)\b(?P<rest>[^?.!]*)[?.!]*\s*$", re.I)
+_NOT_REFERENT = re.compile(r"\b(?:who(?:'s|\s+(?:is|was))\s+(?:that|this|it)|what\s+(?:is|was)\s+that|it'?s|that'?s|what\s+is\s+it\s+like|is\s+it\s+(?:raining|cold|hot|late|early|time)|what\s+(?:time|year|day|date|month|week)|(?:year|day|date|month|week|time)\s+is\s+it|that\s+(?:is|was)\s+(?:it|all)|it\s+(?:is|was)\s+(?:fine|ok(?:ay)?|good|bad))\b", re.I)
 _CONTENT = re.compile(r"\b[a-z]{5,}\b", re.I)
 _STOPWORDS = {"about", "there", "their", "which", "would", "could", "should", "where", "these", "those", "explain", "tell", "work", "works", "working", "mean", "means",
               "doing", "going", "really", "thing", "things", "something", "anything", "everything", "again", "other", "still", "first", "after", "before", "called",
