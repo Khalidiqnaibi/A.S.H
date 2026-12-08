@@ -1,0 +1,412 @@
+"""
+src/daemon/temlink.py
+
+Where ASH's "where" engine (src/concepts/tem.py) meets what ASH already does.  Phase C-E of
+documentation/design-2026-12-08-hippocampus-tem.md.  Every part of ASH that sees things happen
+in order feeds one engine, each as its own family of maps:
+
+    conversation   the subjects talked about (topicstack), moved between by new topic / follow up / back to
+    pc             the apps used in each project (the active-window events), by switching
+    day            what is usually going on at each hour of each weekday
+    people         who is who (the people ASH was told about), by relation -- with relations never stated
+                   worked out from the rest ("Lina is your niece": your sister Sara's daughter)
+    skill          each taught skill's steps and how each went
+    document/video the parts of a document or the lines of a video, in order
+    place          arriving at and leaving places and devices
+
+Rules for speaking (step 48): the engine always learns, silently, and writes what it expected and what
+happened to logs/tem_shadow.jsonl.  A family may say something only once it has been right often
+enough -- a bar per family, measured on its own predictions.  A relation worked out for people is
+always said as a guess ("I think") with the path that gave it, and kept only on a yes.
+ASH_TEM=0 turns the whole thing off and every hook falls back to what ASH did before.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from src.concepts import tem as T
+
+logger = logging.getLogger("ash.daemon.temlink")
+
+BARS = {"pc": 0.8, "conversation": 0.8, "day": 0.8, "skill": 0.8, "document": 0.8, "video": 0.8, "place": 0.8, "people": 0.9}
+MIN_PREDICTIONS = 20
+PEOPLE_CONF = 0.9
+ME = "me"
+GENERIC = {"brother": "sibling", "sister": "sibling", "father": "parent", "mother": "parent", "son": "child", "daughter": "child",
+           "husband": "partner", "wife": "partner", "spouse": "partner", "boyfriend": "partner", "girlfriend": "partner",
+           "grandfather": "grandparent", "grandmother": "grandparent", "grandson": "grandchild", "granddaughter": "grandchild"}
+SYMMETRIC = {"married": "partner", "partners": "partner", "siblings": "sibling", "cousins": "cousin", "colleagues": "colleague",
+             "friends": "friend", "neighbors": "neighbour", "neighbours": "neighbour", "roommates": "roommate"}
+_TOLD = re.compile(r"^\s*(?P<a>.+?)\s+is\s+(?P<b>.+?)'s\s+(?P<r>[a-z -]+?)\s*$", re.I)
+
+
+def enabled() -> bool:
+    return str(os.environ.get("ASH_TEM", "1")).strip().lower() not in ("0", "off", "false", "no")
+
+
+class Link:
+    def __init__(self, state_dir: str, clock: Callable[[], float] = time.time, log_dir: Optional[str] = None, prior: bool = True):
+        from src.concepts.hippocampus import Hippocampus
+        os.makedirs(state_dir, exist_ok=True)
+        self.clock = clock
+        self.engine = T.TEM(path=os.path.join(state_dir, "tem.json"), hippocampus=Hippocampus(), clock=clock)
+        self.shadow_path = os.path.join(log_dir or state_dir, "tem_shadow.jsonl")
+        self._lock = threading.RLock()
+        self._dirty = 0
+        self._synced: set = set()
+        self.trail: deque = deque(maxlen=12)              # the conversation's subjects, in order (where were we)
+        self.last_guess: Optional[Dict[str, Any]] = None  # the relation last offered as a guess, for "yes" / "no, she's my cousin"
+        self.asked: set = set()
+        if prior and not self.engine.families["people"].trusted_rules("cousin"):
+            T.kinship_prior(self.engine)
+            self.engine.save()
+
+    # ------------------------------------------------------------------ bookkeeping
+    def _shadow(self, family: str, env: str, action: str, r: Dict[str, Any]) -> None:
+        p = r.get("predicted")
+        if p is None or getattr(p, "direct", False):
+            return
+        try:
+            os.makedirs(os.path.dirname(self.shadow_path) or ".", exist_ok=True)
+            with open(self.shadow_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"t": round(self.clock(), 1), "family": family, "env": env, "action": action, "expected": p.obs,
+                                    "actual": (self.engine.envs[env].nodes.get(r.get("node")) or {}).get("obs", r.get("node")),
+                                    "hit": bool(r.get("hit")), "why": T.say_path(p.path)}) + "\n")
+        except OSError:
+            pass
+
+    def _touch(self, n: int = 1) -> None:
+        self._dirty += n
+        if self._dirty >= 25:
+            self.save()
+
+    def save(self) -> None:
+        with self._lock:
+            self._dirty = 0
+            try:
+                self.engine.save()
+            except OSError:
+                logger.debug("tem save failed", exc_info=True)
+
+    def may_speak(self, family: str) -> bool:
+        if not enabled():
+            return False
+        acc, n = self.engine.accuracy(family)
+        return n >= MIN_PREDICTIONS and acc >= BARS.get(family, 0.9)
+
+    def _observe(self, env: str, family: str, action: Optional[str], obs: str, **kw) -> Dict[str, Any]:
+        with self._lock:
+            r = self.engine.observe(env, family, action, obs, **kw)
+            if action and not r.get("refused"):
+                self._shadow(family, env, action, r)
+            self._touch()
+            return r
+
+    # ------------------------------------------------------------------ pc (step 21)
+    def window(self, app: str, project: str = "", private: bool = False) -> Optional[Dict[str, Any]]:
+        app = re.sub(r"\.exe$", "", str(app or "").strip(), flags=re.I).lower()
+        if private or not app or not enabled():
+            return None
+        env = "pc:" + (project.strip().lower() or "general")
+        e = self.engine.envs.get(env)
+        if e is not None and e.cur == T.key(app):
+            return None
+        return self._observe(env, "pc", "switch_app" if (e is not None and e.cur) else None, app)
+
+    def next_app(self, project: str = "") -> Optional[T.Prediction]:
+        env = "pc:" + (project.strip().lower() or "general")
+        p = self.engine.predict(env, "switch_app")
+        return p[0] if p and p[0].conf >= 0.6 else None
+
+    def usual_after(self, app: str, project: str = "", steps: int = 3) -> List[Tuple[str, int]]:
+        """What usually follows `app`, as a short chain: ("chrome", 9) -- from how often each link was taken."""
+        env = self.engine.envs.get("pc:" + (project.strip().lower() or "general"))
+        if env is None:
+            return []
+        out, cur = [], T.key(app)
+        for _ in range(steps):
+            nxt = sorted((env.out.get(cur) or {}).get("switch_app", ()), key=lambda w: -env.nodes[w]["seen"])
+            nxt = [w for w in nxt if w not in [o for o, _ in out] and w != T.key(app)]
+            if not nxt:
+                break
+            out.append((nxt[0], env.nodes[nxt[0]]["seen"]))
+            cur = nxt[0]
+        return out
+
+    # ------------------------------------------------------------------ conversation (steps 19-20)
+    def topic(self, focus: str, before: List[str]) -> None:
+        f = T.key(focus)
+        if not f or not enabled():
+            return
+        env = "conversation:" + datetime.fromtimestamp(self.clock()).date().isoformat()
+        if before and before[0] == f:
+            return
+        act = "back_to" if f in before else "new_topic"
+        e = self.engine.envs.get(env)
+        self._observe(env, "conversation", act if (e is not None and e.cur) else None, f)
+        if not self.trail or self.trail[-1] != f:
+            self.trail.append(f)
+
+    def where_were_we(self, asking: str = "") -> Optional[str]:
+        """The subject before the one just taken up: what "where were we?" goes back to (the question's own subject left out)."""
+        t = list(self.trail)
+        if t and asking and t[-1] == T.key(asking):
+            t = t[:-1]
+        return t[-2] if len(t) >= 2 else (t[-1] if t else None)
+
+    # ------------------------------------------------------------------ people (steps 25-26, 42-43)
+    def _tell(self, a: str, rel: str, b: str) -> None:
+        a_tag = None
+        b_tag = T.gender_of(rel)
+        r = self.engine.tell("people:me", "people", a, rel, b, a_tag, b_tag)
+        p = (r.get("predicted") or [None])[0]
+        if p is not None and not p.direct:
+            self._shadow("people", "people:me", rel, {"predicted": p, "node": T.key(b), "hit": r.get("hit")})
+        g = GENERIC.get(rel)
+        if g:
+            self.engine.tell("people:me", "people", a, g, b, a_tag, b_tag)
+
+    def sync_people(self, kb: Any) -> int:
+        """What ASH was told about people becomes the people map; once per fact."""
+        if kb is None or not enabled():
+            return 0
+        n = 0
+        with self._lock:
+            for k, p in list((getattr(kb, "people", {}) or {}).items()):
+                name = str((p or {}).get("name") or k)
+                rel = self.engine.families["people"].action(str((p or {}).get("relation") or ""))
+                if rel and ("me", rel, name) not in self._synced:
+                    self._synced.add(("me", rel, name))
+                    self._tell(ME, rel, name)
+                    n += 1
+                for other, label in ((p or {}).get("between") or {}).items():
+                    o = str(((getattr(kb, "people", {}) or {}).get(other) or {}).get("name") or other)
+                    sig = (name, str(label), o)
+                    if sig in self._synced:
+                        continue
+                    self._synced.add(sig)
+                    lab = str(label).strip().lower()
+                    m = _TOLD.match(lab)
+                    if m:                                          # "kate is mary's daughter": mary -daughter-> kate
+                        r = self.engine.families["people"].action(m.group("r"))
+                        if r and T.key(m.group("a")) == T.key(name):
+                            self._tell(o, r, name)
+                            n += 1
+                    elif lab in SYMMETRIC:
+                        self._tell(name, SYMMETRIC[lab], o)
+                        self._tell(o, SYMMETRIC[lab], name)
+                        n += 1
+            if n:
+                self._touch(n)
+        return n
+
+    def guesses(self, about: Optional[str] = None) -> List[Tuple[str, T.Prediction]]:
+        """Relations to you that were never said, worked out from the ones that were: (relation, prediction)."""
+        env = self.engine.envs.get("people:me")
+        if env is None:
+            return []
+        told = {w for d in (env.out.get(ME) or {}).values() for w in d}
+        out: Dict[str, Tuple[str, T.Prediction]] = {}
+        for a in self.engine.families["people"].actions:
+            if a in GENERIC.values() and a not in ("cousin",):
+                continue                                            # "sibling" when "sister" is known says less
+            for p in self.engine.predict("people:me", a, frm=ME):
+                if p.direct or p.node in told or p.conf < PEOPLE_CONF or (about and p.node != T.key(about)):
+                    continue
+                if p.node not in out or p.conf > out[p.node][1].conf:
+                    out[p.node] = (a, p)
+        return sorted(out.values(), key=lambda ap: (-ap[1].conf, ap[1].obs))
+
+    def why_line(self, p: T.Prediction) -> str:
+        env = self.engine.envs.get("people:me")
+        if env is not None and p.path:                       # "Sara is your sister", not "sibling", when the exact word was said
+            path = []
+            for i, (a, fw) in enumerate(p.path):
+                u, w = (p.via[i], p.via[i + 1]) if fw else (p.via[i + 1], p.via[i])
+                exact = [x for x, g in GENERIC.items() if g == a and env.has_edge(u, x, w)]
+                path.append((exact[0] if exact else a, fw))
+            p = T.Prediction(p.node, p.obs, p.conf, p.direct, tuple(path), p.via)
+        return p.why(env).replace("me's", "your").replace(" is me's", " is your").replace("me is", "you are")
+
+    def relation_line(self, name: str) -> Optional[str]:
+        g = self.guesses(name)
+        if not g:
+            return None
+        rel, p = g[0]
+        self.last_guess = {"name": p.obs, "rel": rel, "path": p.path}
+        return f"I think {p.obs} is your {rel} -- {self.why_line(p)}. Is that right?"
+
+    def confirm(self, yes: bool, kb: Any = None, actual: Optional[str] = None) -> Optional[str]:
+        """The answer to a guess: a yes keeps it (as told, step 42); a no, or the right relation, corrects the rules (step 43)."""
+        g, self.last_guess = self.last_guess, None
+        if not g:
+            return None
+        name, rel = g["name"], g["rel"]
+        fam = self.engine.families["people"]
+        with self._lock:
+            if yes:
+                self._tell(ME, rel, name)
+                if kb is not None and hasattr(kb, "store_relation"):
+                    kb.store_relation(name, role=rel, via="confirmed", source=f"{name} is your {rel} (worked out, then confirmed)")
+                self._touch(5)
+                return f"Got it -- {name} is your {rel}."
+            st = (fam.rules.get(rel) or {}).get(tuple(g["path"]))
+            if st is not None:
+                st.note(f"people:me|{ME}", 0.0)
+            changed = []
+            if actual:
+                a = fam.action(actual)
+                if a:
+                    self._tell(ME, a, name)
+                    if kb is not None and hasattr(kb, "store_relation"):
+                        kb.store_relation(name, role=a, via="corrected", source=f"{name} is your {a}")
+            after = {p.obs for _r, p in self.guesses()}
+            self._touch(5)
+            return f"Okay, not your {rel}." + (f" {name} is your {fam.action(actual)} -- noted." if actual and fam.action(actual) else "") + \
+                (" I've also stopped assuming that for " + ", ".join(sorted(changed)) + "." if changed else "")
+
+    def question(self) -> Optional[str]:
+        """A free moment's question from a gap: a relation it worked out but was never told (step 37)."""
+        for rel, p in self.guesses():
+            k = (p.node, rel)
+            if k in self.asked:
+                continue
+            self.asked.add(k)
+            self.last_guess = {"name": p.obs, "rel": rel, "path": p.path}
+            return f"Is {p.obs} your {rel}? I worked it out -- {self.why_line(p)} -- but you never said."
+        return None
+
+    # ------------------------------------------------------------------ skills (step 27)
+    def skill_ran(self, name: str, steps: List[Dict[str, Any]], res: Dict[str, Any]) -> Optional[str]:
+        """Each run is a walk through the skill's steps; a run that ends somewhere the last ones didn't is said."""
+        if not enabled():
+            return None
+        env = "skill:" + T.key(name)
+        failed_at = None if res.get("ok") else int(res.get("step") or 0)
+        e = self.engine.envs.get(env)
+        before = None
+        if e is not None and failed_at is not None:
+            before = [n for n in e.nodes if n == f"step {failed_at + 1}: ok"]
+        with self._lock:
+            self.engine.teleport(env, "skill", "start")
+            for i, _s in enumerate(steps):
+                if failed_at is not None and i > failed_at:
+                    break
+                outcome = "failed" if failed_at == i else "ok"
+                self.engine.observe(env, "skill", "step", f"step {i + 1}: {outcome}")
+            self._touch()
+        if before:
+            return f"That went differently from before: step {failed_at + 1} worked the other times."
+        return None
+
+    # ------------------------------------------------------------------ documents and videos (steps 29-30)
+    def sequence(self, family: str, env: str, items: List[str]) -> int:
+        items = [str(x).strip() for x in items if str(x).strip()]
+        if not items or not enabled() or family not in ("document", "video"):
+            return 0
+        name = f"{family}:{T.key(env)[:80]}"
+        with self._lock:
+            self.engine.forget_env(name)
+            self.engine.teleport(name, family, items[0])
+            for x in items[1:]:
+                self.engine.observe(name, family, "next", x)
+            self.save()
+        return len(items)
+
+    def neighbour(self, text: str, after: bool = True) -> Optional[Tuple[str, str]]:
+        """(source, the part right after / before the one that says `text`) in what was read or watched."""
+        q = T.key(text)
+        if len(q) < 3:
+            return None
+        for env in reversed(list(self.engine.envs.values())):
+            if env.family not in ("document", "video"):
+                continue
+            hit = next((n for n in env.nodes if q in n), None)
+            if hit is None:
+                continue
+            nxt = (env.out.get(hit) if after else env.back.get(hit)) or {}
+            ws = sorted(nxt.get("next", ()))
+            if ws:
+                return env.name.split(":", 1)[1], env.nodes[ws[0]]["obs"]
+        return None
+
+    # ------------------------------------------------------------------ place and day (steps 24, 31)
+    def place(self, event: str, where: str) -> Optional[Dict[str, Any]]:
+        if not where or not enabled():
+            return None
+        e = self.engine.envs.get("place:home")
+        return self._observe("place:home", "place", event if (e is not None and e.cur) else None, where)
+
+    def day(self, now: float, activity: str) -> Optional[Dict[str, Any]]:
+        a = T.key(activity)
+        if not a or not enabled():
+            return None
+        d = datetime.fromtimestamp(now)
+        env = "day:" + d.strftime("%A").lower()
+        e = self.engine.envs.get(env)
+        obs = f"{d.hour:02d}h {a}"
+        if e is not None and e.cur == obs:
+            return None
+        return self._observe(env, "day", "next_hour" if (e is not None and e.cur) else None, obs)
+
+    # ------------------------------------------------------------------ reading it
+    def where_seen(self, text: str) -> List[str]:
+        q = T.key(text)
+        out = []
+        for env in self.engine.envs.values():
+            if any(q == n or (len(q) >= 4 and q in n) for n in env.nodes):
+                out.append(env.name)
+        return out
+
+    def forget(self, name: str) -> List[str]:
+        q = T.key(name)
+        gone = [n for n in list(self.engine.envs) if n.split(":", 1)[-1] == q]
+        for n in gone:
+            self.engine.forget_env(n)
+        if gone:
+            self.save()
+        return gone
+
+    def sleep(self) -> Dict[str, Any]:
+        """Offline: every map's links are scored again against the rules (step 33), the rules that failed in many
+        places are dropped, and the state is written."""
+        with self._lock:
+            checked = 0
+            for env in list(self.engine.envs.values()):
+                for u, d in list(env.out.items()):
+                    for a, ws in list(d.items()):
+                        for w in list(ws)[:4]:
+                            self.engine._learn(env, u, a, w)
+                            checked += 1
+                            if checked > 4000:
+                                break
+            dropped = 0
+            for fam in self.engine.families.values():
+                for a, rs in fam.rules.items():
+                    for r in [r for r, st in rs.items() if st.places >= 3 and st.precision < 0.5]:
+                        del rs[r]
+                        dropped += 1
+            self.save()
+        return {"checked": checked, "dropped": dropped}
+
+    def status_line(self) -> str:
+        st = self.engine.status()["families"]
+        if not st:
+            return "I haven't mapped anything yet."
+        parts = []
+        for fam, s in sorted(st.items()):
+            if fam == "grid":
+                continue
+            acc = f", right {round(100 * s['accuracy'])}% of {s['predictions']} guesses" if s["predictions"] else ""
+            parts.append(f"{fam}: {s['environments']} map{'s' if s['environments'] != 1 else ''}, {s['places']} places, "
+                         f"{s['rules_trusted']} rules{acc}" + (" (speaking)" if self.may_speak(fam) else ""))
+        return "What I've mapped -- " + "; ".join(parts) + "."

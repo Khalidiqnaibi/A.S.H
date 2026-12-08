@@ -1,0 +1,101 @@
+"""tst_temlink.py -- the where-engine connected to what ASH does (src/daemon/temlink.py, phase C of
+documentation/design-2026-12-08-hippocampus-tem.md): relations never said worked out from the ones that were and offered as a
+guess; "where were we"; what usually comes after an app; what came after a part of something read; a skill that went differently;
+what it has mapped; forgetting one map; and ASH_TEM=0 leaving everything as it was. Fake hands only.
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_temlink.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["ASH_BRAIN_STATE"] = tempfile.mkdtemp()
+os.environ.setdefault("ASH_NO_VIDEO_TOOLS", "1")
+import tst_wondering as tw  # noqa: E402
+import tst_modellast as tm  # noqa: E402
+from src.daemon import temlink  # noqa: E402
+
+check = tw.check
+
+
+def main():
+    print("\n=== C1. People: a relation never said, worked out and offered as a guess ===")
+    rt = tm.rig()
+    rt.cfg.life_dir = tempfile.mkdtemp()
+    kb = rt.wonder.kb
+    kb.store_relation("Sara", role="sister")
+    kb.store_between("Lina", "Sara", "Lina is Sara's daughter")
+    kb.store_relation("Omar", role="brother")
+    kb.store_between("Omar", "Ali", "cousins")
+    used, said = rt.say("who is Lina to me?")
+    check("'who is Lina to me': I think she is your niece, with the path", not used and said and said[-1].startswith("I think Lina is your niece")
+          and "Sara" in said[-1] and said[-1].endswith("Is that right?"), str(said))
+    used, said = rt.say("why did you say that?")
+    check("'why?' says it was worked out by rule", said and "worked it out" in said[-1] and "not by the language model" in said[-1], str(said))
+    rt.say("who is Lina to me?")
+    used, said = rt.say("yes")
+    check("a yes keeps it as told", said and "Lina is your niece" in said[-1] and kb.people["lina"]["relation"] == "niece", f"{said} {kb.people.get('lina')}")
+    used, said = rt.say("how is Ali related to me?")
+    check("Ali, my brother's cousin, is my cousin", said and said[-1].startswith("I think Ali is your cousin"), str(said))
+    used, said = rt.say("no, he's my friend")
+    check("'no, he's my friend' corrects it, and keeps the right one", said and "not your cousin" in said[-1] and kb.people["ali"]["relation"] == "friend", f"{said} {kb.people.get('ali')}")
+    used, said = rt.say("who is Sara to me?")
+    check("someone said outright is left to the people memory", not any("I think" in s for s in said), str(said))
+    lk = rt._tem_link()
+    kb.store_relation("Maya", role="sister")
+    kb.store_between("Noor", "Maya", "Noor is Maya's son")
+    lk.sync_people(kb)
+    q = lk.question()
+    check("a free moment's question from a gap", q and "Noor your nephew" in q and "you never said" in q, str(q))
+
+    print("\n=== C2. The conversation: where were we ===")
+    lk.trail.clear()
+    lk.topic("black holes", [])
+    lk.topic("dinner plans", ["black holes"])
+    used, said = rt.say("what were we talking about before this?")
+    check("'what were we talking about before this' goes back to the subject before this one", said and said[-1] == "We were on black holes.", str(said))
+
+    print("\n=== C3. The computer: what usually comes after an app ===")
+    for _ in range(5):
+        for app in ("code.exe", "chrome.exe", "slack.exe"):
+            lk.window(app)
+    used, said = rt.say("what do I usually open after code?")
+    check("after VS Code: Chrome, then Slack, counted", said and said[-1].startswith("After code you usually open chrome") and "then slack" in said[-1], str(said))
+    p = lk.next_app()
+    check("and what comes next now is predicted", p is not None and p.obs == "code", str(p))
+    check("a private window is not mapped", lk.window("bank.exe", private=True) is None and "bank" not in lk.engine.envs["pc:general"].nodes)
+
+    print("\n=== C4. Something read or watched, in order ===")
+    lk.sequence("video", "Can we build an artificial hippocampus", ["The position module tracks where you are.", "The memory module binds what and where.",
+                                                                      "Grid cells emerge from prediction."])
+    used, said = rt.say("what did he say right after the memory module?")
+    check("what came right after a part", said and "Grid cells emerge" in said[-1], str(said))
+    used, said = rt.say("what came before the part about grid cells?")
+    check("and right before", said and "binds what and where" in said[-1], str(said))
+
+    print("\n=== C5. Skills, status, forgetting, the switch ===")
+    steps = [{"do": "open_app", "app": "notepad"}, {"do": "press", "keys": ["ctrl", "s"]}]
+    lk.skill_ran("save note", steps, {"ok": True})
+    check("a skill that fails where it worked before is said", lk.skill_ran("save note", steps, {"ok": False, "step": 1}) == "That went differently from before: step 2 worked the other times.")
+    used, said = rt.say("what have you mapped?")
+    check("what it has mapped, per kind", said and said[-1].startswith("What I've mapped") and "people:" in said[-1] and "pc:" in said[-1], str(said))
+    lk.window("code.exe", "thesis")
+    used, said = rt.say("forget what happened in thesis")
+    check("forgetting one map", said and said[-1].startswith("Forgotten") and "pc:thesis" not in lk.engine.envs, str(said))
+    check("nothing speaks before it has been right often enough", not lk.may_speak("pc") or lk.engine.accuracy("pc")[1] >= temlink.MIN_PREDICTIONS)
+    lk.save()
+    back = temlink.Link(os.environ["ASH_BRAIN_STATE"], prior=False)
+    check("it all survives a restart", back.engine.envs.get("pc:general") is not None and back.guesses() is not None)
+    sleep = lk.sleep()
+    check("sleep scores every map again", sleep["checked"] > 0, str(sleep))
+    check("the shadow log has what it expected and what happened", os.path.exists(lk.shadow_path))
+    os.environ["ASH_TEM"] = "0"
+    rt2 = tm.rig()
+    used, said = rt2.say("where were we?")
+    check("ASH_TEM=0: the engine is off and nothing of it answers", rt2._tem_link() is None and not any("We were on" in s for s in said), str(said))
+    os.environ.pop("ASH_TEM")
+    print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
+    sys.exit(0 if tw.OK else 1)
+
+
+if __name__ == "__main__":
+    main()

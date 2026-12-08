@@ -2550,6 +2550,111 @@ class AmbientRuntime:
             sk = self.skills = _sk.Skills(p, clock=lambda: self.clock())
         return sk
 
+    def _tem_link(self):
+        """The where-engine's door (temlink.py): None when ASH_TEM=0 or it could not start."""
+        lk = getattr(self, "_temlink", None)
+        if lk is None and not getattr(self, "_temlink_failed", False):
+            try:
+                from . import temlink
+                if not temlink.enabled():
+                    return None
+                state = os.environ.get("ASH_BRAIN_STATE", os.path.join(os.getcwd(), "state", "brain"))
+                logs = os.path.dirname(os.path.abspath(self.cfg.repair_path)) if getattr(self.cfg, "repair_path", None) else None
+                lk = self._temlink = temlink.Link(state, clock=lambda: self.clock(), log_dir=logs)
+            except Exception:
+                logger.exception("The where-engine could not start")
+                self._temlink_failed = True
+                return None
+        return lk
+
+    def _tem_surprise(self, s: float) -> None:
+        """What the where-engine did not see coming raises surprise, which turns up how strongly the moment is kept (step 32)."""
+        try:
+            nm = getattr(getattr(getattr(self.ash, "concepts", None), "bindings", None), "neuromod", None) or getattr(getattr(self.ash, "concepts", None), "neuromod", None)
+            if nm is not None and s >= 1.0:
+                nm.update(novelty=0.5, surprise=1.0)
+        except Exception:
+            logger.debug("surprise hand-off failed", exc_info=True)
+
+    _TEM_WHO = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:who|what)\s+is\s+(?P<a>[\w' -]{2,30}?)\s+to\s+me|how\s+am\s+i\s+related\s+to\s+(?P<b>[\w' -]{2,30}?)|"
+                          r"how\s+is\s+(?P<c>[\w' -]{2,30}?)\s+related\s+to\s+me)\W*$", re.I)
+    # "Where were we?" is the topic stack's (it says the subjects still open); this is the one before the current one.
+    _TEM_WHERE_WERE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:so[,\s]+|anyway[,\s]+|okay[,\s]+)?(?:what\s+were\s+we\s+(?:talking\s+about|on)\s+before\s+(?:this|that)|"
+                                 r"(?:what\s+was|go\s+back\s+to)\s+the\s+(?:last|previous|other)\s+(?:thing|topic|subject))\W*$", re.I)
+    _TEM_AFTER_APP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+i\s+(?:usually|normally)\s+(?:open|use|go\s+to|switch\s+to)\s+after\s+(?P<a>[\w .+-]{2,30}?)\W*$", re.I)
+    _TEM_NEIGHBOUR = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:comes|came|did\s+(?:he|she|they|it)\s+say|was\s+said)\s+(?:right\s+|just\s+)?(?P<d>after|before)\s+"
+                                r"(?:the\s+(?:part|bit|line)\s+(?:about|on)\s+)?(?P<x>.{3,60}?)\W*$", re.I)
+    _TEM_STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:have\s+you\s+mapped|(?:structures?|maps?)\s+have\s+you\s+(?:learned|learnt|built|made))\W*$", re.I)
+    _TEM_FORGET = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?forget\s+(?:what\s+happened|everything|the\s+map)\s+(?:at|in|on|for)\s+(?P<x>[\w .-]{2,40}?)\W*$", re.I)
+    _TEM_NO_IS = re.compile(r"^\W*no\W+(?:(?:she|he|they)(?:'s|\s+is|\s+are|'re)|it'?s)\s+(?:my|your)\s+(?P<r>[a-z -]{3,20}?)\W*$", re.I)
+
+    def _tem_request(self, ev, now: float) -> bool:
+        """The where-engine's questions (temlink.py): who someone is to you when it was never said, where the
+        conversation was, what usually comes after an app, what came before or after a part of something read."""
+        if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        lk = self._tem_link() if text else None
+        if lk is None:
+            return False
+
+        def out(line: str, why: str = "") -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            self._last_why = {"kind": "structure", "because": why}
+            return True
+        g = lk.last_guess
+        if g and now - float(g.get("at", now)) <= 180:
+            from . import yesno
+            m = self._TEM_NO_IS.match(text)
+            if m or yesno.is_no(text) or yesno.is_yes(text):
+                line = lk.confirm(bool(not m and yesno.is_yes(text)), self.wonder.kb if self.wonder is not None else None, m.group("r") if m else None)
+                if line:
+                    return out(line, "you answered my guess about " + g["name"])
+        m = self._TEM_WHO.match(text)
+        if m:
+            name = (m.group("a") or m.group("b") or m.group("c") or "").strip()
+            if self.wonder is not None:
+                lk.sync_people(self.wonder.kb)
+            known = ((getattr(self.wonder.kb, "people", {}) or {}).get(name.lower()) or {}) if self.wonder is not None else {}
+            if known.get("relation"):
+                return False                                           # said outright: the people memory answers it
+            line = lk.relation_line(name)
+            if not line:
+                return False
+            lk.last_guess["at"] = now
+            return out(line, "I worked it out from the relations you told me, by rules I learned for how families fit together")
+        if self._TEM_WHERE_WERE.match(text):
+            t = lk.where_were_we(str(getattr(getattr(self, "_last_reading", None), "focus", "") or ""))
+            if not t:
+                return False
+            return out(f"We were on {t}.", "it is the subject we were on before this one")
+        m = self._TEM_AFTER_APP.match(text)
+        if m:
+            chain = lk.usual_after(m.group("a"))
+            if not chain:
+                return out(f"I haven't seen what you open after {m.group('a')} yet.")
+            first, n = chain[0]
+            rest = [a for a, _n in chain[1:]]
+            return out(f"After {m.group('a')} you usually open {first} ({n} times)" + (", then " + ", then ".join(rest) if rest else "") + ".",
+                       "that is the path you took most often from there")
+        m = self._TEM_NEIGHBOUR.match(text)
+        if m:
+            hit = lk.neighbour(m.group("x"), after=m.group("d").lower() == "after")
+            if not hit:
+                return False
+            src, part = hit
+            return out(f"{'Right after' if m.group('d').lower() == 'after' else 'Right before'} that, in {src}: {part}", "it is the next part in the order it was read")
+        if self._TEM_STATUS.match(text):
+            if self.wonder is not None:
+                lk.sync_people(self.wonder.kb)
+            return out(lk.status_line(), "you asked what I've mapped")
+        m = self._TEM_FORGET.match(text)
+        if m:
+            gone = lk.forget(m.group("x"))
+            if gone:
+                return out(f"Forgotten -- the map of {m.group('x')} is gone; what I learned about how things fit together stays.")
+        return False
+
     def _skill_hands(self):
         h = getattr(self, "_hands", None)
         return h if h is not None else __import__("src.daemon.skills", fromlist=["RealHands"]).RealHands(self)
@@ -2569,6 +2674,13 @@ class AmbientRuntime:
             try:
                 res = sk.run(self._skill_hands(), name, args, say)
                 say(sk.outcome_line(name, res, args))
+                try:
+                    lk = self._tem_link()
+                    extra = lk.skill_ran(name, list((sk.skills.get(name) or {}).get("steps") or []), res) if lk is not None else None
+                    if extra:
+                        say(extra)
+                except Exception:
+                    logger.debug("skill map failed", exc_info=True)
             except Exception:
                 logger.exception("A taught skill failed")
                 say("Something went wrong running that.")
@@ -9992,6 +10104,14 @@ class AmbientRuntime:
                     self._presence().apps.see(str(m.get("process") or ""))
                 except Exception:
                     pass
+                try:
+                    _lk = self._tem_link() if not self.privacy.paused else None
+                    if _lk is not None:
+                        _r = _lk.window(str(m.get("process") or ""), str(m.get("project") or ""))
+                        if _r and _r.get("surprise") is not None:
+                            self._tem_surprise(float(_r["surprise"]))
+                except Exception:
+                    logger.debug("app map failed", exc_info=True)
             if self.dwell is not None:
                 self.dwell.window(str(m.get("process") or ""), str(m.get("subject") or ""), str(m.get("project") or ""), now,
                                   private=bool(m.get("private")), blocked=bool(m.get("blocked")))
@@ -10077,7 +10197,14 @@ class AmbientRuntime:
                     _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
                                                                everyday=lambda w, _w=_words: w.lower() in _w)
                     if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
+                        _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
+                        try:
+                            _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused else None
+                            if _lk is not None:
+                                _lk.topic(_rd.focus, _before)
+                        except Exception:
+                            logger.debug("topic map failed", exc_info=True)
                     self._topic_stack = self._tstack.topics()
                     if _rd.act == "command" and self._meant_for_ash(ev) and not self.privacy.paused:
                         _mc = re.match(comprehend._LEAD + r"(?:please\s+)?(\w+)", _rd.text, re.I)
@@ -10916,6 +11043,8 @@ class AmbientRuntime:
         if self._method_request(ev, now):       # a learned method ("learn how to learn from YouTube") and its use (methods.py)
             return True
         if self._language_request(ev, now):     # a language quiz answer, and the languages ASH learned (langlearn.py)
+            return True
+        if not loose and self._tem_request(ev, now):   # the where-engine's narrow questions, before the code lookup reads "after" as a name (temlink.py)
             return True
         if self._thinking_request(ev, now):
             return True                          # thinking out loud: kept, not answered (thinking.py)
@@ -13149,6 +13278,14 @@ class AmbientRuntime:
                                                     self.cfg.repair_path, self.cfg.unrouted_path, extra=self._taught_digest())
         except Exception:
             logger.exception("Writing the digest failed")
+        try:
+            lk = self._tem_link()
+            if lk is not None:
+                if self.wonder is not None:
+                    lk.sync_people(self.wonder.kb)
+                report["tem"] = lk.sleep()
+        except Exception:
+            logger.exception("Where-engine consolidation failed")
         try:
             from ..senses.screen import SCREEN_DIR
             report["privacy_sweep"] = self.privacy.sweep(self.journal.dir, SCREEN_DIR)

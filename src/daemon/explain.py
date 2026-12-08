@@ -280,6 +280,9 @@ def _explain(why: Optional[Dict[str, Any]]) -> str:
         if tool and mode == "llm":
             return s + " The language model then put the tool's result into words."
         return s + (f" The reply came from {how}." if how else "")
+    if kind == "structure":
+        b = str(why.get("because") or "").strip()
+        return ("I said that because " + b + "." if b else "That came from the map I keep of how things follow each other.") + " It's worked out by rule from what I've seen, not by the language model."
     if kind == "self":
         return "You asked about me, so I answered from my own live state -- the model I loaded, this machine and what I hold in memory -- not from the language model."
     if kind == "wonder":
