@@ -7845,7 +7845,9 @@ class AmbientRuntime:
         elif ch is None or len(text.split()) > 16 or ch.classify(text).label != "invite":
             return False                                           # not by the patterns, and not by meaning either
         if self._moment_inflight is not None or self._wonder_inflight is not None:
-            return False                                   # one is already on its way
+            # one is already on its way: 8 Dec "Ask." then "Ask me." -- the second went to the model, which answered as if asked to ask itself
+            self._wonder_say(ev, type("R", (), {"say": "It's coming -- one moment.", "outcome": "moment"})())
+            return True
         self._free_until = now + (self.wonder.cfg.free_moment_s if self.wonder else 180.0)
         idle = self._idle_seconds()
         idle_s = 30.0 if idle is None else max(idle, 30.0)

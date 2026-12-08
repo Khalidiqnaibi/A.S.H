@@ -6,5 +6,9 @@
  {
   "heard": "Yes.",
   "not": "own voice"
+ },
+ {
+  "heard": "Ask me.",
+  "not": "MODEL"
  }
 ]
