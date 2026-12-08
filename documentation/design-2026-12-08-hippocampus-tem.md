@@ -103,3 +103,14 @@ Source: `documentation/hipocamus.md` and Artem Kirsanov, *Can We Build an Artifi
 - **Then 17, 25, 26 and 27.** People and skills give the clearest wins and are the easiest to test.
 - **The rest of C, then D** follow.
 - **E** wraps around everything.
+
+## Status (8 Dec)
+- **Built and tested:**
+  - Phases A and B (steps 1–16): `src/concepts/tem.py`, `src/concepts/hippocampus.py`, `tests/tst_tem.py`.
+  - Phase C: steps 17–19 and 21–34.
+  - Phase D: steps 35–44.
+  - Phase E: steps 45–49. The flag is `ASH_TEM`, on by default. Each family speaks only once its own measured accuracy clears its bar.
+
+  Code is in `src/daemon/temlink.py`, with tests in `tests/tst_temlink.py`. The replay tool is `tools/tem_replay.py`.
+- **Not wired:** step 20 ("it"/"that" from the engine). The topic stack already handles it.
+- **Step 50:** the first pass is `documentation/review-2026-12-08-tem.md`. The two-week review is due around 22 Dec.
