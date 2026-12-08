@@ -224,3 +224,31 @@ Source: `state/brain/tem.json`, `state/tem_shadow.jsonl`, `documentation/review-
 7. Hour-conditioned app map, the review's own idea: "after Edge" has three equally likely answers and the hour of day splits them.
 
 Do 1 to 5 now; the review plans a second look around 22 Dec.
+
+---
+
+# Addendum 3: what was done about it (8 Dec, evening)
+
+Each item is its own commit on master, with its own test, all fake hands.
+
+| Dissection item | Done |
+|---|---|
+| W-C 1, F: "who is Afif's daughter", "Afif's son is Hadi" | `Link.relative_of` and `told_relative`; answered from the people map with the path when worked out; a stated relative is kept as a link |
+| W-C 2: junk conversation nodes | commands and 3-letter mishearings are not subjects; the reading act "command" is not pushed |
+| W-C 3: thin project maps | a project gets its own map after 20 switches; sleep drops any under 3 places |
+| W-C 4: the 1.3 MB `tem.json` | evidence from the made-up families is not saved (about 230 KB); it is learned again the first time people are needed |
+| W-C 5: shadow log place | goes to `logs/` when that folder exists |
+| D, L-E 6-7: junk in the list, ASH's words as things you told me | the list skips junk, number or file names and chat-made lessons; gists end at a sentence; `is_telling` keeps requests and quoted replies out of "what did I tell you" |
+| G: stale numbers | a list lasts 60 s, is spent by one pick, and is dropped on a window change |
+| E: the extension | "how do I connect the extension" / "what extension" answered by rule, with the steps |
+| A: ASH clicks its own transcript | `EchoGuard`: marked lines (a `$`, `>`, "Click", "Ash") that match what was just heard, and long lines matching what ASH just said, are dropped from what is read |
+| B: three OCR passes per click | one read of the screen is shared for 2 s, cleared on any key, click, type or scroll |
+| C: video named "3.6K" or "(2) ..." | `clean_title`; a description equal to the title is not kept |
+| I: the model claims | "Understood. I'll switch..." and "I see you've been clicking" are replaced by what is true |
+| J: false doubts | a terminal's title is not doubted; play with a video site in front does not suggest Spotify |
+| H: commas | "Ash, click, youtube." is parsed |
+| L-E 5, 2: transcript and answering | the whole transcript is kept as passages by the minute; a lesson is answered from the sentence that answers, with its minute or page |
+| L-E 1: pipes | `take what you learned about X, then ...` is a pipe source |
+| Backspace characters | two older patterns held a backspace instead of a word boundary (README files read as algorithms; "what I told you" notes never matched) |
+
+Not done: the number-the-screen window rectangle check (A's second half), the near-window offer for mishearings like "this card" (H), the one-filler rule (K), wishes list, "Nope" naming which lesson (L-C 13), and `recommend(code, lesson)`. Order for videos learned before this change is not rebuilt (W-C 6 second half).
