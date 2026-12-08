@@ -65,6 +65,10 @@ def main():
     rt3._learn_fetch = lambda: (lambda q: "")
     used, said = rt3.say("learn how to make a new folder")
     check("'make a new folder' is the shortcut, runnable by the words asked", not used and "make a new folder" in rt3._skills_obj().skills and "ctrl + shift + n" in said[-1], str(said))
+    st3 = rt3._learn_store()
+    st3.items["entropy"] = {"summary": "Entropy is a thermodynamic state variable that measures disorder in a system.", "source": "google", "at": rt3.clock()}
+    used, said = rt3.say("quiz me on entropy")
+    check("'quiz me on <something learned>' asks from that lesson, not the notes", not used and said and said[-1].startswith("About “entropy”"), str(said))
     print("\n=== A3. 7 Dec 21:53-21:54: shortcuts learned as definitions ===")
     from src.daemon import shortcuts
     check("'the keyboard shortcut for copying' is the shortcut for copy", shortcuts.asked_for("the keyboard shortcut for copying") == "copy" and shortcuts._name("pasting") == "paste")

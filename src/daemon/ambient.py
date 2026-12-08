@@ -5168,7 +5168,17 @@ class AmbientRuntime:
                 self._last_why = {"kind": "memory"}
                 return say(study.compare(st, dt[0], dt[1], learnweb.find_learned))
         if re.search(r"\b(?:on|about)\s+(?!(?:what|everything|all|things|stuff|the\s+(?:things|lessons|terms|stuff)|my\s+(?:lessons|studies|notes)|it|that)\b)\w", text, re.I) and (route is not None and route.label == "quiz" or re.match(r"^\W*quiz\s+me\b", text, re.I)):
-            return False                                   # "quiz me on NoSQL": the notes quiz (pocket.py) has a topic; this one asks from everything learned
+            # 8 Dec: "learn about entropy", then "quiz me on entropy" answered "I couldn't find enough in your notes" -- a topic ASH learned is quizzed from the lesson
+            _tm = re.search(r"\b(?:on|about)\s+(?P<t>.+?)\W*$", text, re.I)
+            from . import learnweb as _lwq
+            _nm = _lwq.find_learned(st, _tm.group("t")) if _tm else None
+            _nm = _nm[0] if isinstance(_nm, tuple) else _nm
+            if _nm and _nm in st.items:
+                q = study.make_question(_nm, str(st.items[_nm].get("summary", "")))
+                if q is not None:
+                    self._study_quiz = {"q": q, "at": now}
+                    return say(q["text"])
+            return False                                  # "quiz me on NoSQL": the notes quiz (pocket.py) has a topic; this one asks from everything learned
         if route is not None and route.sure and route.label == "quiz" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?quiz\s+me\W*$", text, re.I):
             return ask()
         if route is not None and route.sure and route.label == "glossary" or re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:show|open|read)\s+(?:me\s+)?(?:my|the)\s+glossary\W*$", text, re.I):
