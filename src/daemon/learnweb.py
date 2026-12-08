@@ -696,6 +696,16 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
     from . import shortcuts as _sc
     one = _sc.asked_for(problem)
     cs = [one] if one else concepts(problem)
+    whole = re.sub(r"^(?:how\s+to|to)\s+", "", (problem or "").strip(" .?!"), flags=re.I)
+    if len(cs) > 1 and fetch is not None and procedural(whole):
+        # 8 Dec: "change my desktop background in windows" was split at "in" and kept Wikipedia's "Windows is an operating system"; a how-to found for the
+        # whole sentence (wikiHow names its pages that way) is the one thing to learn
+        try:
+            got_whole = fetch(whole) or ""
+        except Exception:
+            got_whole = ""
+        if got_whole.startswith("How to "):
+            cs = [whole]
     out: Dict[str, Any] = {"concepts": cs, "from_history": [], "from_web": [], "queued": [], "saved": [], "empty": [], "from_pack": [], "rejected": [], "gists": {}}
     store.last_saved = {}
     if _sc.wants_all(problem):

@@ -58,6 +58,27 @@ def main():
     check("page names in wikiHow's style, 'make' also tried as 'create', computer things also 'on Windows'",
           learnweb.wikihow_titles("make a new folder") == ["Make a New Folder", "Create a New Folder", "Make a New Folder on Windows", "Create a New Folder on Windows"]
           and learnweb.wikihow_titles("cook rice") == ["Cook Rice"], str(learnweb.wikihow_titles("make a new folder")))
+    WT2 = ("==Steps==\n===Object===\n#The goal is to checkmate the king.\n===The Pieces===\n#Rooks (the towers){endbold} They move in lines.\n"
+           "===Settings===\n#Click {{MacButton|Personalize}}. It opens settings.\n")
+    check("'==Steps==' without spaces, one step per section, button templates kept, the bold marker ends the headline",
+          learnweb.steps_from_wikitext(WT2) == ["The goal is to checkmate the king.", "Rooks (the towers).", "Click Personalize."], str(learnweb.steps_from_wikitext(WT2)))
+    asked = []
+
+    def fetch_whole(q):
+        asked.append(q)
+        return "How to change your desktop background in windows (wikiHow): 1. Right-click the desktop. 2. Click Personalize." if q == "change my desktop background in windows" else "Windows is an operating system."
+
+    class St:
+        items, queue, last_saved = {}, [], {}
+
+        def save(self):
+            pass
+
+        def clock(self):
+            return 0.0
+    out = learnweb.learn("change my desktop background in windows", St(), fetch_whole, lambda c: [], None)
+    check("a how-to found for the whole sentence is not split at 'in' (no lesson on 'windows')", out["concepts"] == ["change my desktop background in windows"] and "windows" not in St.items,
+          f"{out['concepts']} {list(St.items)}")
     check("a how-to verb is a how-to ('keep', 'play')", learnweb.procedural("keep a notepad note") and learnweb.procedural("play chess") and not learnweb.procedural("black holes"))
     rt3 = tm.rig()
     rt3.cfg.life_dir = tempfile.mkdtemp()
