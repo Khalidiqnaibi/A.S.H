@@ -71,6 +71,14 @@ class Link:
         self.asked: set = set()
         self.rejected: set = set()                        # (person, relation) guesses the person said no to
         self._want_prior = prior
+        self._side = os.path.join(state_dir, "temlink.json")     # what was asked and refused, kept across restarts
+        try:
+            with open(self._side, encoding="utf-8") as f:
+                d = json.load(f)
+            self.asked = {tuple(x) for x in d.get("asked", [])}
+            self.rejected = {tuple(x) for x in d.get("rejected", [])}
+        except (OSError, ValueError, TypeError):
+            pass
 
     def _prior(self) -> None:
         """The kinship rules, learned once per process from made-up families, the first time people are needed -- not at
@@ -115,6 +123,9 @@ class Link:
             self._dirty = 0
             try:
                 self.engine.save()
+                with open(self._side + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump({"asked": sorted(self.asked), "rejected": sorted(self.rejected)}, f)
+                os.replace(self._side + ".tmp", self._side)
             except OSError:
                 logger.debug("tem save failed", exc_info=True)
 

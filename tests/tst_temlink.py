@@ -90,7 +90,7 @@ def main():
     check("nothing speaks before it has been right often enough", not lk.may_speak("pc") or lk.engine.accuracy("pc")[1] >= temlink.MIN_PREDICTIONS)
     lk.save()
     back = temlink.Link(os.environ["ASH_BRAIN_STATE"], prior=False)
-    check("it all survives a restart", back.engine.envs.get("pc:general") is not None and back.guesses() is not None)
+    check("it all survives a restart, what was refused included", back.engine.envs.get("pc:general") is not None and ("zaid", "cousin") in back.rejected)
     sleep = lk.sleep()
     check("sleep scores every map again", sleep["checked"] > 0, str(sleep))
     check("the shadow log has what it expected and what happened", os.path.exists(lk.shadow_path))
