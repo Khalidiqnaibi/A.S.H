@@ -522,16 +522,22 @@ def wikihow_titles(core: str) -> List[str]:
 
 def steps_from_wikitext(wt: str, limit: int = 8) -> List[str]:
     """The numbered steps of a wikiHow page's first method, each its first sentence (the action), markup dropped."""
-    body = wt.split("== Steps ==", 1)[1] if "== Steps ==" in wt else wt
-    parts = re.split(r"\n===[^=\n]+===\n", body)
-    first = next((p for p in parts if re.search(r"^#[^*:#]", p, re.M)), "")
+    sp = re.split(r"^==\s*Steps\s*==\s*$", wt, maxsplit=1, flags=re.M)       # "== Steps ==" or "==Steps==" (8 Dec: "Play Chess" is written the second way)
+    body = sp[1] if len(sp) > 1 else wt
+    parts = re.split(r"^===[^=\n]+===\s*$", body, flags=re.M)
+    withsteps = [p for p in parts if re.search(r"^#[^*:#]", p, re.M)]
+    # the first method when it has several steps; when each section holds one ("Object of the Game", "Setting Up", ...), the sections in order
+    first = next((p for p in withsteps if len(re.findall(r"^#[^*:#]", p, re.M)) >= 2), "\n".join(withsteps))
     out: List[str] = []
     for line in re.findall(r"^#([^*:#].*)$", first, re.M):
         t = re.sub(r"<ref[^>]*?/>|<ref[^>]*>.*?</ref>", "", line)
         t = re.sub(r"\[\[(?:Image|File):[^\]]*\]\]", "", t, flags=re.I)
         t = re.sub(r"\[\[[^\]|]*\|([^\]]*)\]\]", lambda m: m.group(1), t)
         t = re.sub(r"\[\[([^\]]*)\]\]", lambda m: m.group(1), t)
+        # "Click {{button|Personalize}}" keeps the button's name (8 Dec: it read "Click ."); a key template ("{{keypress|Ctrl|C}}") keeps the keys
+        t = re.sub(r"\{\{\s*\w*(?:button|keypress|kbd|key|menu|path)\w*\s*\|([^}]*)\}\}", lambda m: "+".join(x.strip() for x in m.group(1).split("|") if x.strip()), t, flags=re.I)
         t = re.sub(r"\{\{[^}]*\}\}|<[^>]+>|'''?|__\w+__", "", t)
+        t = re.sub(r"\{(?:end)?bold\}", ". ", t)        # wikiHow's bold marker ends the step's headline
         t = re.sub(r"\s+", " ", t).strip()
         s = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].strip()
         if len(s) > 3:
