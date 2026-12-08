@@ -143,11 +143,16 @@ class Family:
         return out
 
     def prune(self, a: str) -> None:
+        """Rules that were tried in several places and failed go first; a rule seen once is never crowded out by older ones
+        just for being new (it would never get the second place it needs to be trusted)."""
         rs = self.rules.get(a) or {}
         if len(rs) <= MAX_RULES_PER_ACTION:
             return
-        keep = sorted(rs.items(), key=lambda kv: (-(kv[1].precision * min(kv[1].places, 5)), len(kv[0])))[:MAX_RULES_PER_ACTION]
-        self.rules[a] = dict(keep)
+        for r in [r for r, st in rs.items() if st.places >= 3 and st.precision < 0.5]:
+            del rs[r]
+        if len(rs) > 2 * MAX_RULES_PER_ACTION:
+            keep = sorted(rs.items(), key=lambda kv: (-(kv[1].precision * min(kv[1].places, 5)), len(kv[0])))[:MAX_RULES_PER_ACTION]
+            self.rules[a] = dict(keep)
 
 
 class Env:
@@ -283,10 +288,10 @@ class TEM:
 
     def _paths(self, env: Env, u: str, w: str, exclude: Tuple[str, str, str]) -> List[Rule]:
         out: List[Rule] = []
-        stack: List[Tuple[str, Rule, Tuple[str, ...]]] = [(u, (), (u,))]
+        stack: deque = deque([(u, (), (u,))])            # shortest paths first, so a busy map cannot crowd them out
         eu, ea, ew = exclude
         while stack:
-            x, path, seen = stack.pop()
+            x, path, seen = stack.popleft()
             if len(path) >= MAX_RULE_LEN:
                 continue
             for (a, fw), y in env.neighbours(x):
@@ -471,3 +476,76 @@ class TEM:
             self.envs, self.score = {}, {}
             return False
         return True
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# A prior for the people family.  The video's model learns kinship from many family trees before it meets yours; ASH does the same,
+# once, from made-up families (seeded, so every install learns the same rules).  Your own people are then one more environment.
+_F = {"mother", "wife", "daughter", "sister", "aunt", "niece", "grandmother", "granddaughter", "fiancee"}
+_M = {"father", "husband", "son", "brother", "uncle", "nephew", "grandfather", "grandson", "fiance"}
+
+
+def gender_of(relation: str) -> Optional[str]:
+    return "f" if relation in _F else "m" if relation in _M else None
+
+
+def synthetic_family(m: "TEM", name: str, rng) -> None:
+    ids = iter(range(10 ** 6))
+
+    def person(g):
+        return (f"{name}-{next(ids)}", g)
+    links: List[Tuple[Tuple[str, str], str, Tuple[str, str]]] = []
+
+    def rel(a, gendered_m, gendered_f, generic, b):
+        links.append((a, gendered_m if b[1] == "m" else gendered_f, b))
+        if generic:
+            links.append((a, generic, b))
+    gp = [person("m"), person("f")]
+    rel(gp[0], "husband", "wife", "partner", gp[1])
+    rel(gp[1], "husband", "wife", "partner", gp[0])
+    kids = [person(rng.choice("mf")) for _ in range(3)]
+    fams = []
+    for k in kids:
+        for p in gp:
+            rel(p, "son", "daughter", "child", k)
+            rel(k, "father", "mother", "parent", p)
+        for o in kids:
+            if o != k:
+                rel(k, "brother", "sister", "sibling", o)
+        mate = person("f" if k[1] == "m" else "m")
+        rel(k, "husband", "wife", "partner", mate)
+        rel(mate, "husband", "wife", "partner", k)
+        gk = [person(rng.choice("mf")) for _ in range(2)]
+        fams.append((k, mate, gk))
+        for g in gk:
+            for p in (k, mate):
+                rel(p, "son", "daughter", "child", g)
+                rel(g, "father", "mother", "parent", p)
+            for p in gp:
+                rel(p, "grandson", "granddaughter", "grandchild", g)
+                rel(g, "grandfather", "grandmother", "grandparent", p)
+            for o in gk:
+                if o != g:
+                    rel(g, "brother", "sister", "sibling", o)
+            for o in kids:
+                if o != k:
+                    rel(g, "uncle", "aunt", None, o)
+                    rel(o, "nephew", "niece", None, g)
+    for i, (_k, _m, gk) in enumerate(fams):
+        for j, (_k2, _m2, gk2) in enumerate(fams):
+            if i != j:
+                for g in gk:
+                    for o in gk2:
+                        rel(g, "cousin", "cousin", None, o)
+    rng.shuffle(links)
+    for a, r, b in links:
+        m.tell(name, "people", a[0], r, b[0], a[1], b[1])
+
+
+def kinship_prior(m: "TEM", trees: int = 6, seed: int = 0x7E4) -> None:
+    import random as _r
+    rng = _r.Random(seed)
+    for i in range(trees):
+        synthetic_family(m, f"__prior{i}", rng)
+    for i in range(trees):
+        m.envs.pop(f"__prior{i}", None)            # the rules stay; the made-up people go
