@@ -136,11 +136,16 @@ class Link:
         app = re.sub(r"\.exe$", "", str(app or "").strip(), flags=re.I).lower()
         if private or not app or not enabled():
             return None
-        env = "pc:" + (project.strip().lower() or "general")
-        e = self.engine.envs.get(env)
-        if e is not None and e.cur == T.key(app):
-            return None
-        return self._observe(env, "pc", "switch_app" if (e is not None and e.cur) else None, app)
+        # Every switch goes on the computer's one map (8 Dec replay: split by project, 297 switches made 35 maps too thin
+        # to learn a habit from); a project with a name also keeps its own.
+        out = None
+        for env in ["pc:general"] + (["pc:" + project.strip().lower()] if project.strip() else []):
+            e = self.engine.envs.get(env)
+            if e is not None and e.cur == T.key(app):
+                continue
+            r = self._observe(env, "pc", "switch_app" if (e is not None and e.cur) else None, app)
+            out = out or r
+        return out
 
     def next_app(self, project: str = "") -> Optional[T.Prediction]:
         env = "pc:" + (project.strip().lower() or "general")
