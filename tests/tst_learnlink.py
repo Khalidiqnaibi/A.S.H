@@ -27,6 +27,10 @@ def main():
     t, d = learnlink.read(ARTICLE)
     check("an article: the title without the site name, and the description tag", t == "Pipeline (Unix)" and "inter-process communication" in d, f"{t!r} {d!r}")
     check("a page with neither says so", learnlink.read("<html><body>hi</body></html>") == ("", ""))
+    WIKI = ("<html><head><title>Entropy - Wikipedia</title></head><body><nav><p>Main menu and a great many navigation links that are not the article at all, really none of them.</p></nav>"
+            "<p class='mw-empty-elt'></p><p><b>Entropy</b> is a thermodynamic state variable that quantifies the distribution of accessible microstates in a system.<sup>[1]</sup></p></body></html>")
+    check("8 Dec: no description tag (Wikipedia): the opening paragraph, not the menu, citation marks gone",
+          learnlink.body_text(WIKI) == "Entropy is a thermodynamic state variable that quantifies the distribution of accessible microstates in a system.", learnlink.body_text(WIKI))
     print("\n=== K2. In the runtime ===")
 
     def rig(get):

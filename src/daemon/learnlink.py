@@ -59,6 +59,21 @@ def read(page: str) -> Tuple[str, str]:
     return title, " ".join(desc.split())
 
 
+def body_text(page: str, limit: int = 600) -> str:
+    """The page's opening paragraphs as plain text (citation marks like [1] dropped), up to `limit` characters; '' when it has none worth keeping."""
+    page = re.sub(r"<(script|style|nav|header|footer|aside|table)\b.*?</\1>", " ", page or "", flags=re.I | re.S)
+    out: List[str] = []
+    for p in re.findall(r"<p\b[^>]*>(.*?)</p>", page, re.I | re.S):
+        t = _html.unescape(re.sub(r"<[^>]+>", "", p))
+        t = re.sub(r"\[\s*(?:\d+|[a-z]|citation needed|note \d+)\s*\]", "", t, flags=re.I)
+        t = " ".join(t.split())
+        if len(t) >= 80 and not _boilerplate(t) and not re.search(r"\bcookies?\b|javascript|subscribe", t, re.I):
+            out.append(t)
+        if sum(len(x) for x in out) >= limit:
+            break
+    return " ".join(out)[:limit].rsplit(" ", 1)[0] if out else ""
+
+
 def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None) -> Dict[str, Any]:
     from . import learnweb
     host = (urlparse(url).netloc or "").lower().removeprefix("www.")
@@ -122,6 +137,9 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
         return {"learned": [name], "title": name, "host": host, "gist": gist, "source": v["source"]}
     if _boilerplate(desc):
         desc = ""
+    if len(desc) < 80:
+        # 8 Dec: a Wikipedia article has no description tag, and "learn from <its link>" kept the one word "Entropy". Its opening paragraphs say what it is.
+        desc = body_text(page) or desc
     if not title and not desc:
         return {"error": "empty", "host": host}
     name = re.sub(r"\s+", " ", (title or host))[:60].strip()
