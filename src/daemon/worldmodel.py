@@ -16,7 +16,7 @@ Pure reading; nothing is written. Each store is optional: one that is missing or
 
 from __future__ import annotations
 
-from typing import Any, List, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 from . import groundcheck, knowabout
 
@@ -30,6 +30,20 @@ class World:
             return knowabout.gather(self.rt, topic)
         except Exception:
             return []
+
+    # The where-engine (temlink.py): where something was seen, what is at a place, what usually comes next.
+    def where(self, thing: str) -> List[str]:
+        lk = self.rt._tem_link() if hasattr(self.rt, "_tem_link") else None
+        return lk.where_seen(thing) if lk is not None else []
+
+    def what_at(self, env: str, place: str) -> Optional[str]:
+        lk = self.rt._tem_link() if hasattr(self.rt, "_tem_link") else None
+        return lk.engine.what_at(env, place) if lk is not None else None
+
+    def next(self, env: str, action: str) -> Optional[str]:
+        lk = self.rt._tem_link() if hasattr(self.rt, "_tem_link") else None
+        p = lk.engine.predict(env, action) if lk is not None else []
+        return p[0].obs if p else None
 
     def confidence(self, topic: str) -> str:
         n = len({src.split(",")[0] for src, _t in self.about(topic)})

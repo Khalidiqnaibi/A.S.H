@@ -118,6 +118,21 @@ def dossier(rt: Any, subject: str, now: Optional[float] = None) -> str:
                 bits.append("files: " + ", ".join(names[:3]))
     except Exception:
         logger.debug("dossier: files failed", exc_info=True)
+    try:                                         # where it was seen, and how it ties to people (the where-engine, temlink.py)
+        lk = rt._tem_link() if hasattr(rt, "_tem_link") else None
+        if lk is not None:
+            if kb is not None:
+                lk.sync_people(kb)
+            g = lk.guesses(q) if not (kb is not None and (kb.people.get(qn) or {}).get("relation")) else []
+            if g:
+                bits.append(f"I think {g[0][1].obs} is your {g[0][0]} ({lk.why_line(g[0][1])}) -- you never said")
+            seen = [w.split(":", 1) for w in lk.where_seen(q) if not w.startswith(("people:", "conversation:", "skill:"))]
+            kinds = {"pc": "used in the {} project", "document": "in the document “{}”", "video": "in the video “{}”", "day": "on {}s", "place": "at {}"}
+            places = list(dict.fromkeys("used on your computer" if (f, n) == ("pc", "general") else kinds.get(f, "{}").format(n) for f, n in seen))[:3]
+            if places:
+                bits.append("seen " + ", ".join(places))
+    except Exception:
+        logger.debug("dossier: where-engine failed", exc_info=True)
     if not bits:
         return f"I don't have anything on {q} yet -- not in my notes, my memory of your time, your timetable or your files."
     s = f"On {shown}: " + "; ".join(bits) + "."
