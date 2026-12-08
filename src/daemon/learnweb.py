@@ -34,7 +34,7 @@ _LEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:please|ok(?:ay)?|so|and)
                    # 28 Nov: "From Google, learn how to open Discord" (said three times) went to the model: only "learn how to X from google" was read.
                    r"(?:(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)[,\s]+)?"
                    r"(?:(?:go\s+(?:and\s+)?)?learn(?:\s+from\s+(?:google|the\s+(?:web|internet)|online))?(?:\s+(?:about|how\s+to|to))?|teach\s+yourself(?:\s+(?:about|how\s+to|to))?|figure\s+out\s+how\s+to|find\s+out\s+how\s+to|"
-                   r"google\s+how\s+to|research\s+how\s+to)\s+(?P<p>.{3,160}?)(?:\s+(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)|\s+by\s+(?:googling|searching)(?:\s+it)?)?\W*$", re.I)
+                   r"google\s+how\s+to|research\s+how\s+to|research|study(?:\s+up\s+on)?|read\s+up\s+(?:on|about)|look\s+into\s+how)\s+(?P<p>.{3,160}?)(?:\s+(?:from|on|using|through|with)\s+(?:google|the\s+(?:web|internet)|online)|\s+by\s+(?:googling|searching)(?:\s+it)?)?\W*$", re.I)
 _SPLIT = re.compile(r"\s*(?:,|;|\band\s+then\b|\bthen\b|\band\b|\bwith\b|\busing\b|\bin\b|\bon\b|\bfor\b)\s+", re.I)
 _STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+(?:have\s+you|did\s+you)\s+learn(?:ed|t)?(?:\s+from\s+(?:google|the\s+web|online))?(?:\s+(?:today|this\s+morning|this\s+afternoon|so\s+far(?:\s+today)?))?|what\s+are\s+you\s+learning|what'?s\s+(?:in\s+)?(?:your|the)\s+learning\s+queue)\W*$", re.I)
 _METHOD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+do\s+you\s+learn(?:\s+(?:things|stuff|something\s+new))?(?:\s+from\s+(?:google|the\s+web|online))?|how\s+(?:do|would)\s+you\s+learn\s+something\s+(?:new|you\s+don'?t\s+know))\W*$", re.I)
@@ -45,6 +45,9 @@ def parse(text: str) -> Optional[str]:
     m = _LEAD.match((text or "").strip())
     if m and re.match(r"^(?:from|on|about)\s+(?:(?:this|that|the)\s+(?:video|page|article|site|website|tutorial|lecture|talk|presentation|document|paper|lesson|course|window|tab|screen|slides?)|what(?:'s|\s+is)\s+(?:on|in\s+front\s+of)\s+(?:my|the)\s+(?:screen|display|monitor)|what\s+i(?:'m|\s+am)\s+(?:looking\s+at|watching|reading))\b", m.group("p").strip(), re.I):
         return None                    # 'learn from this video everything it has to offer' is the video in front, not a topic to search (pipeline.learn_this)
+    if m and (m.group("p").strip(" .!?").lower() in ("this", "that", "it", "this one", "that one")
+              or re.match(r"(?:for|with|at|tonight|today|tomorrow|later|now)\b", m.group("p").strip(), re.I)):   # "study for my exam" is not a topic
+        return None                    # "learn this": whatever is in front (pipeline.learn_this), not a topic called "this"
     return m.group("p").strip() if m else None
 
 
