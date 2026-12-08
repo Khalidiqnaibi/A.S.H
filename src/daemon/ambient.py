@@ -2700,6 +2700,8 @@ class AmbientRuntime:
                 return say("I couldn't read that file.")
             sk.save()
             return say(f"Imported {len(added)} skill{'s' if len(added) != 1 else ''}" + (f"; refused {len(refused)} that had steps I never take" if refused else "") + ". They'll ask first.")
+        if getattr(self, "tasks", None) is not None and re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:when(?:ever)?|if)\s+i\s+say\b", text, re.I):
+            return False                  # with the task planner on, "when I say X, ..." is a task it reads back (tasks.py)
         try:
             lesson = sk_mod.parse_lesson(text)
         except sk_mod.LessonError as e:
