@@ -302,9 +302,34 @@ def find_semantic(store: "Store", question: str, embed, floor: float = 0.55):
     return names[best], store.items[names[best]]
 
 
+_BAD_NAME = re.compile(r"^(?:\(\d+\)\s*)?(?:[\d.,:]+\s*[kmb]?|[\w-]+\.(?:py|js|json|txt|md|exe|html|css|pdf|docx?))$", re.I)
+
+
+def bad_name(name: str) -> bool:
+    """A lesson is never named after a number on the screen ('3.6K', '12:30') or a file ('youtube.py'): 8 Dec's list led with both."""
+    return bool(_BAD_NAME.match((name or "").strip()))
+
+
+def gist(text: str, n: int = 90) -> str:
+    """The start of `text`, ended at a sentence or a word, never in the middle of one."""
+    s = " ".join(str(text or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[:n]
+    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+    if end >= 20:
+        return cut[:end + 1]
+    return cut[:cut.rfind(" ")].rstrip(",;:") + "..." if " " in cut else cut + "..."
+
+
+def listable(name: str, item: Dict[str, Any]) -> bool:
+    """Fit to be named in 'what did you learn': not junk, not named after a number or a file, not made from your own chat. (Whether it answers a question is `sound`'s job.)"""
+    return not (is_junk(str(item.get("summary", ""))) or bad_name(name) or str(item.get("source", "")).lower().startswith("your own history"))
+
+
 def sound(name: str, item: Dict[str, Any], embed=None) -> bool:
     """May this lesson be given as an answer? Your own files and folders always; anything else only if what it says is about its name, and never what was made from your own chat history."""
-    if is_junk(str(item.get("summary", ""))):
+    if is_junk(str(item.get("summary", ""))) or bad_name(name):
         return False
     if trust(item) >= 4:
         return True
@@ -320,7 +345,7 @@ def audit(store: "Store", embed=None) -> List[str]:
         if trust(v) >= 4:
             continue
         s = str(v.get("summary", ""))
-        if is_junk(s) or not relevant(k, s, embed) or str(v.get("source", "")).lower().startswith("your own history"):
+        if is_junk(s) or bad_name(k) or not relevant(k, s, embed) or str(v.get("source", "")).lower().startswith("your own history"):
             bad.append(k)
     return bad
 
@@ -415,8 +440,10 @@ class Store:
             def line(k: str) -> str:
                 v = self.items[k]
                 s = " ".join(str(v.get("summary", "")).split())
-                return f"{k} ({v.get('source', 'the web')})" + (f": {s[:90]}{'...' if len(s) > 90 else ''}" if s else "")
-            bits.append("I've learned " + "; ".join(line(k) for k in sorted(self.items, key=lambda k: -float(self.items[k].get('at', 0) or 0))[:4]) + (f" (and {len(self.items) - 4} more)" if len(self.items) > 4 else ""))
+                return f"{k} ({v.get('source', 'the web')})" + (f": {gist(s)}" if s else "")
+            ok = [k for k in self.items if listable(k, self.items[k])]    # junk is not listed (8 Dec: 'I've learned youtube.py')
+            if ok:
+                bits.append("I've learned " + "; ".join(line(k) for k in sorted(ok, key=lambda k: -float(self.items[k].get('at', 0) or 0))[:4]) + (f" (and {len(ok) - 4} more)" if len(ok) > 4 else ""))
         if self.queue:
             bits.append("waiting for a connection: " + ", ".join(self.queue[:6]))
         return ("; ".join(bits).rstrip(".") + ".") if bits else "Nothing learned from the web yet -- say “learn how to ...”."

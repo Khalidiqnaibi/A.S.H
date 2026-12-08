@@ -188,6 +188,16 @@ def main():
     out = lw.learn("linux pipes", st, lambda c: "A pipeline in Unix connects the output of one command to the input of the next.", lambda c: [])
     check("something to know is still learned from a definition", "linux pipes" in st.items, str(out))
 
+    print("\n=== The list: no junk, no number or file names, no cut sentences ===")
+    ls = lw.Store(os.path.join(tempfile.mkdtemp(), "l.json"))
+    ls.items["youtube.py"] = {"summary": "a YouTube video is a type of video on YouTube", "source": "your own history", "at": 3}
+    ls.items["3.6K"] = {"summary": "Some transcript piece", "source": "video", "at": 2}
+    ls.items["sourdough"] = {"summary": "Bread made with a starter. It is left to rise for hours before baking in a hot oven until golden.", "source": "wikipedia", "at": 1}
+    st_line = ls.status()
+    check("a file name, a number and a chat-made lesson are not listed", "youtube.py" not in st_line and "3.6K" not in st_line and "sourdough" in st_line, st_line)
+    check("the gist ends at a sentence, not mid-word", "Bread made with a starter." in st_line and "hot oven" not in st_line, st_line)
+    check("names: numbers and files are bad, subjects are not", lw.bad_name("3.6K") and lw.bad_name("(2) 12:30") and lw.bad_name("youtube.py") and not lw.bad_name("sourdough") and not lw.bad_name("Python 3"))
+
     print("\n=== Today, and forgetting one lesson (189 in ideas-2026-12-06-more.md) ===")
     import tst_modellast as tm
     rt = tm.rig()
