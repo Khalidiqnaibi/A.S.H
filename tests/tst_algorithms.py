@@ -101,6 +101,7 @@ def main():
     rt.cfg.life_dir = tempfile.mkdtemp()
     rt.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
     rt._skills_sync = True
+    rt.jobs.sync = True                         # the folder is read in this thread: the answer is in this turn, however long the reading takes
     rt._hands = Screen(["", "views", "views"])
     rt._skills_obj().pause = lambda x: None
     used, said = rt.say("learn from the folder " + d)
