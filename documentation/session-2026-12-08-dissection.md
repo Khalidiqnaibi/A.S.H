@@ -123,3 +123,104 @@ Fixes 1, 2, 3, 4 and 7 are about two hours together and remove most of today's w
 
 - I did not replay today's lines against the new code. The nearest-label, bare-number, scroll and plan-stop fixes show in the journal as working; the rest of section 4 is read from the journal and the source, not reproduced.
 - The page-structure extension (HTML navigation) could not have run today: the extension was not connected (section 4E).
+
+---
+
+# Addendum 1: everything wrong with learning (from the stored lessons and today's replies)
+
+Source: `state/life/learned.json` (14 lessons), `state/life/passages.db`, today's remarks, the code.
+
+## L-A. What it stores (the garbage)
+
+| Lesson | Problem |
+|---|---|
+| `(2) The Modular Architecture of Intelligence` | The body is text from a different window ("Makemea sleeproutinebased on all the expert advice frommatthewwalker..."): the screen reader read a chat window, not the video, with words glued together. |
+| `3.6K` | Named after a number on the screen. The text is a real transcript piece but cut to about 300 characters. |
+| `from Google how to chunk tasks to smaller tasks` | Named after the whole spoken request. The body is Google's own blurb ("Search the world's information, including webpages, images, videos and more"), which the junk filter missed. |
+| `youtube.py` | A file name. The body ("a YouTube video is a type of video that is on YouTube that can teach you a lot of things") is something said in chat, not knowledge. |
+| `make matrix multiplication faster`, `use fpga's`, `use Linux pipes` | Names keep the verb of the request. Bodies are encyclopedia intros that do not answer "how". `use Linux pipes` has no steps. |
+| `what an ARM chip is` and `ARM chip` | Two lessons for one subject. |
+| All | One blob of about 300 characters: no steps, no sections, no page or time, no link to the source. |
+
+## L-B. What it says back
+
+1. "What did you learn?" lists the newest lessons cut mid-sentence. `learnweb.py` line 419 lists `store.items` with no `sound()` check, so `youtube.py` leads the answer and the junk filter never applies to the listing.
+2. Asking about one thing returns the whole lesson, or the model's paraphrase. "What did you learn from the last video?" gave the first 300 characters of the transcript; "what can we take?" was a model guess ("some logical reasoning and perhaps some machine learning concepts"). Nothing finds the one relevant sentence, although the passage store does that for folders.
+3. Remarks are truncated at about 120 characters when stored, so journals show cut-off sentences.
+4. ASH's own replies are stored as things you told it ("About my conspiracy theory I told you about: what you told me -- You told me: ...") and then quoted back nested ("I said: ...").
+5. "Yes" after "Drop what you learned" went to the model, which said "I dropped what I learned. What did you learn?".
+
+## L-C. How it learns
+
+6. "Learn from this video" cannot find the video: "I couldn't read that video" three times, because the tab extension is not connected and nothing reads the address bar (`control.address_bar()` exists).
+7. The screen-text fallback reads whatever window is in front (a sleep-routine chat was learned as the video).
+8. Description-only learning keeps the title repeated ("I kept 'The Modular Architecture of Intelligence': The Modular Architecture of Intelligence").
+9. Names come from the tab title with "(2)" notification counts, or from a number on screen ("3.6K").
+10. The whole transcript is not kept: `passages.db` has no documents, so only about 300 characters of two minutes can be searched. One lesson per section did not happen.
+11. Learning is one search result of about 300 characters, not understanding.
+12. A request is learned by its wording ("use X", "make X faster"), giving a definition where a method was wanted.
+13. "Nope" forgets everything from the last learning ("forgot 1 of them"), not the one thing that was wrong.
+14. Telling it a fact ("Afif's daughter is Linda") is answered, not learned; "Yes, that's right" with nothing attached went to the model.
+
+## L-D. What it does with what it learned (the new requirements)
+
+15. Lessons are not used for anything:
+    - **Pipes** (`pipeline.py`) cannot take a lesson as input, so "take what you learned from the video, compare it with your code, list what to add or remove" cannot run.
+    - **Self-knowledge and the code graph** (`codegraph.py`) cannot be combined with a lesson. "From the video you transcribed, what can we take and add to your code" went to the model with 300 characters and no code.
+    - **Conversation** does not use lessons unless asked for by name; a related question does not retrieve one.
+    - **Skills** are only made from how-to text, so knowledge from a video never becomes something it can do.
+16. Knowledge is spread over `learned.json`, concepts, claims, passages, the graph, notes and the corpus; a lesson reaches them only sometimes.
+17. No trust or freshness: a Wikipedia intro, a chat window's text and your own chat history have the same weight. Only "Nope" corrects.
+
+## L-E. Fixes, most upside first (not started)
+
+1. **Pipe-ready lessons.** Keep a lesson as sections with a source (video, time, page), stored as searchable passages. Add pipe verbs `learned(X)` and `recommend(code, lesson)` so "from the video, what should I add to your code" runs: retrieve the relevant passages, find the matching modules in the code graph, list add / change / remove with the reason.
+2. **Answer from the relevant part.** For "what did you learn about X" and any related question, search the passages and reply with the one or two best sentences and their section or time; list only titles for "what did you learn". Weave a matching lesson into ordinary conversation.
+3. **Clean what is stored.** One audit at start with rules: a name never comes from a number, a file name or the request wording; a search-engine blurb, a chat message or ASH's own reply is rejected; a body with no spaces between words is rejected; one subject with two names is merged. Fixes the four bad lessons.
+4. **Video source of truth.** Get the address from the address bar; make sure the window in front is the video before reading the screen and refuse screen text whose title does not match; name the lesson from the video title.
+5. **Store the whole transcript as passages** and write one lesson per section, each with its source and time.
+6. **Fix the listing:** apply `sound()`, show names with a short gist, never cut mid-sentence.
+7. **Never store ASH's own replies or your questions as things you told it.**
+8. **Make "Nope" precise:** "Nope, the second one" or "the screen one"; by default forget only the newest lesson and ask which.
+9. **Learn a statement as a fact:** "Afif's daughter is Linda" goes to the people graph and is said back.
+
+Order: 3, 6, 7 (cleanup, about an hour), then 4 and 5, then 1 and 2 (the real features).
+
+---
+
+# Addendum 2: the where-engine, what worked and what did not
+
+Source: `state/brain/tem.json`, `state/tem_shadow.jsonl`, `documentation/review-2026-12-08-tem.md`, `temlink.py`, the `_tem_request` handler, and a direct run of the engine on today's family facts. The engine had almost no effect on today's session: none of the 176 replies came from it, and it was never wrong out loud, because it mostly stayed silent.
+
+## W-A. What worked
+
+- **The engine on the video's own tests (`tst_tem.py`):** on an unseen grid it predicted links it had never crossed 64 of 68 times; with under half the links seen, 43 of 45; from "John's sister is Mary; Mary's daughter is Kate" it worked out Kate's uncle is John; it found every uncle and aunt in a new family tree; 0.05 ms per event.
+- **Silence when unsure:** next-app accuracy on real logs was 47% (71 of 151), under its 80% bar, so the app map said nothing. From two stated relatives it made no guess.
+- **Shadow log:** `tem_shadow.jsonl` recorded today's guesses without speaking them, so nothing wrong reached you.
+- **People map from today's facts:** told Afif is your father and Linda your sister, it predicts Afif's daughter is Linda (confidence 1.0), checked by running it directly.
+- **Persistence and refusals:** the map and the asked/rejected lists are saved; a refused guess stays refused across restarts.
+
+## W-B. What did not work
+
+1. **Today's family questions never reached it.** "Who is Afif's daughter?" got "I couldn't find a Wikipedia page" and "whos afif's daughter" went to the model. The handler only answers "who is [NAME]" for someone never described to you, and the shortest chain between two people. Nothing handles "who is [PERSON]'s [relation]", where the engine already has the answer. "Afif's daughter is Linda" was answered as a question, so no link was learned.
+2. **The conversation map is fed junk.** The shadow log shows 4 wrong guesses of 4 for the next subject ("click", "breath escape", "keyboard shortcuts"); its score today is 2 hits in 11. One environment has 48 nodes after an hour, made of control commands and mishearings ("click", "click youtube", "build fun shit"), so "where were we?" would say "We were on click".
+3. **The app map is thin and fragmented.** Five of 8 environments have 0-1 nodes ("youtube", "bindersoft", "a.s.h", "google search", "tuesday"); `pc` is 5 of 11.
+4. **The day map has no data;** it speaks only after being right 20 times at 80% or better.
+5. **`tem.json` is 1.3 MB for 98 events,** almost all of it the saved kinship prior (made-up families), rewritten every 25 events.
+6. **Two items the review itself lists as not done:** "it"/"that" resolved by the engine (step 20) is not wired; rooms and devices are not fed into the place map.
+7. **Order from videos and documents** only exists for things learned after the change; today's video lesson has no order, so "what comes after the part about X" has nothing to read.
+8. **Skills by analogy** only swap the one differing word, only where steps use it.
+9. **The log is in the wrong place:** the review says `logs/tem_shadow.jsonl` but the file is `state/tem_shadow.jsonl`, because the folder comes from the repair path.
+10. **Nothing used it for what was asked today;** the free-moment question and the "I think X is your sister, is that right?" guess never fired.
+
+## W-C. Fixes, most upside first (not started)
+
+1. Answer "who is [PERSON]'s [relation]" and "[PERSON]'s [relation] is [NAME]" from the engine: say "Afif's daughter is Linda, your sister" and keep a told relation as a new link. (small, biggest visible win)
+2. Feed the conversation map real subjects only: skip control commands, mishearings and filler. (small; 48 nodes become about 5)
+3. Drop the empty per-project maps or merge them into the one computer map. (tiny)
+4. Build the kinship prior on start and do not save it. (small; 1.3 MB becomes a few KB)
+5. Put the shadow log in `logs/` so the review's own command finds it. (tiny)
+6. Store video and document order when reading, and rebuild it for existing lessons. (medium)
+7. Hour-conditioned app map, the review's own idea: "after Edge" has three equally likely answers and the hour of day splits them.
+
+Do 1 to 5 now; the review plans a second look around 22 Dec.
