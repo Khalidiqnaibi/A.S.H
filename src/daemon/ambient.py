@@ -10192,6 +10192,7 @@ class AmbientRuntime:
                 _u[_n] = _u.get(_n, 0) + 1
             if self._user_source(ev):
                 self.misslog.route(_n[:-8] if _n.endswith("_request") else ("front" if _n == "_say" else _n), self.clock())      # which handler took the line, for the score
+                self._trace_turn(ev, _n[:-8] if _n.endswith("_request") else ("front" if _n == "_say" else _n), getattr(rep, "say", ""))
         except Exception:
             pass
         if self._capture is not None:            # a step of a task: said once, all together
@@ -11292,6 +11293,43 @@ class AmbientRuntime:
         jarvis.pending_set(self, "look into " + topic, lambda t=topic: (r.ask(t, self.clock()) or f"Looking into {t}."), self.clock(), no="Okay.")
         return f"Want me to look into {topic} more and tell you what I find?"
 
+    _WHICH_PART = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:which|what)\s+(?:part\s+of\s+you|handler|rule|bit\s+of\s+you)\s+(?:answered|handled|took|said)\s+(?:that|it|this)\W*$", re.I)
+
+    def _trace_turn(self, ev, handler: str, said: Any) -> None:
+        """One line per turn in the log: what was heard, how it was read, which handler took it, and the dial -- so 'why did it do that' is answerable
+        from the log alone, and 'which part of you answered that?' from ASH."""
+        text = str(getattr(ev, "text", "") or "")
+        key = (text, handler)
+        if getattr(self, "_trace_last", None) == key:
+            return
+        self._trace_last = key
+        rd = getattr(self, "_last_reading", None)
+        us = getattr(self, "_userstate", None)
+        try:
+            tier = us.tier(now=self.clock()) if us is not None else "-"
+        except Exception:
+            tier = "-"
+        prev = getattr(self, "_route_now", None)
+        if prev and prev.get("text") != text:
+            self._route_prev = prev
+        self._route_now = {"text": text, "handler": handler, "act": str(getattr(rd, "act", "") or ""), "focus": str(getattr(rd, "focus", "") or "")}
+        logger.info("Turn: %r -> %s (act=%s focus=%r dial=%s): %r", text[:80], handler, self._route_now["act"], self._route_now["focus"][:40], tier, str(said or "")[:80])
+
+    def _which_part_request(self, ev, now: float) -> bool:
+        """"Which part of you answered that?": the handler that took the last line, and how the line was read."""
+        if not self._user_source(ev) or not self._WHICH_PART.match(str(getattr(ev, "text", "") or "")):
+            return False
+        r = getattr(self, "_route_now", None)
+        if r and r.get("text") == str(getattr(ev, "text", "") or ""):
+            r = getattr(self, "_route_prev", None)
+        if not r:
+            line = "Nothing has been answered yet."
+        else:
+            who = "the language model" if r["handler"] == "model" else f"my {r['handler'].strip('_').replace('_', ' ')} rule"
+            line = f"{who[0].upper() + who[1:]} answered “{r['text'][:60]}”" + (f" -- I read it as a {r['act']}" + (f" about {r['focus']}" if r['focus'] else "") if r["act"] else "") + "."
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+        return True
+
     def _ustate(self):
         """The one record of how the person is now (userstate.py): the engagement dial and the mood, read by whatever decides how much ASH says."""
         us = getattr(self, "_userstate", None)
@@ -11341,6 +11379,8 @@ class AmbientRuntime:
             return True
         if not guest and not loose and self._user_source(ev):
             if self._ustate_heard(ev, now):
+                return True
+            if self._which_part_request(ev, now):
                 return True
             try:
                 from . import dialogue as _dlg
@@ -12144,6 +12184,7 @@ class AmbientRuntime:
         if to_ash:
             try:
                 self.misslog.route("model", self.clock())            # the language model took this one (a rule would have answered already)
+                self._trace_turn(ev, "model", "")
             except Exception:
                 pass
         offer = None if to_ash else meta.get("offer")

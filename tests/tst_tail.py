@@ -46,6 +46,8 @@ def main():
     rt.say("ash, talk more")
     used, said = rt.say("how does a quantum computer work?")
     check("chatty: the answer and one more thing", said and said[-1].startswith("MODEL ") and "quantum computer" in said[-1], str(said))
+    used, said = rt.say("which part of you answered that?")
+    check("which part answered: the model, and how the line was read", said and said[-1].startswith("The language model answered") and "question" in said[-1], str(said))
     used, said = rt.say("open notepad")
     check("never after a command", not said or not any("?" in x and "notepad" in x.lower() and "MODEL" in x for x in said), str(said))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
