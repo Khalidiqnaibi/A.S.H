@@ -93,7 +93,7 @@ def handle(rt, ev, now: float) -> bool:
             _bt, _net, _awake, vol = rt._devices()
             return _say(rt, ev, vol.answer("set", n))
         c = getattr(rt, "control", None)
-        if c is not None and c._numbered and now - float(getattr(rt, "_num_ctx", -1e9)) <= 180.0 and 1 <= n <= len(c._numbered):
+        if c is not None and c._numbered and now - float(getattr(rt, "_num_ctx", -1e9)) <= 60.0 and 1 <= n <= len(c._numbered):
             return bool(rt._rules(rt._as_said(ev, f"click {n}", "number"), now))
     mood = ctlmore.mood_face(text)
     if mood and len(mood) == 1 and text.lower().find(mood[0]) < 0:

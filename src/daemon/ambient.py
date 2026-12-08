@@ -10196,6 +10196,9 @@ class AmbientRuntime:
                 except Exception:
                     pass
                 try:
+                    _ctl = getattr(self, "control", None)
+                    if _ctl is not None and hasattr(_ctl, "window_changed"):
+                        _ctl.window_changed(str(m.get("process") or ""))
                     _lk = self._tem_link() if not self.privacy.paused else None
                     if _lk is not None:
                         _r = _lk.window(str(m.get("process") or ""), str(m.get("project") or ""))

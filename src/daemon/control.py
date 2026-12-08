@@ -144,6 +144,9 @@ def _count(s: Optional[str]) -> int:
 _BARE_KEY = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?P<k>(?:up|down|left|right)\s*arrow|page\s*(?:up|down)|backspace)(?:\s+(?:key|please|again))?(?:\s+(?P<n>\d{1,2}|(?:once|twice|two|three|four|five|six|seven|eight|nine|ten)(?:\s+times)?))?\W*$", re.I)
 
 
+NUM_TTL = 60.0          # how long a numbered list stays pickable (8 Dec 15:10: a list three minutes old, about another page, was picked from)
+
+
 # After "number the screen": a bare number ("one", "to", "too", "click 2") is the pick. 7 Dec: a bare "one" after the numbered list was not taken, and "click to" clicked a label called "to".
 _PICK = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:click|press|tap|select|choose|number|item)\s+)*(?P<n>\d{1,2}|one|two|to|too|tu|tool|three|free|four|for|fore|five|six|seven|eight|ate|nine|ten|eleven|twelve)\W*$", re.I)
 _HOMO = {"to": 2, "too": 2, "tu": 2, "tool": 2, "free": 3, "for": 4, "fore": 4, "ate": 8}
@@ -578,6 +581,7 @@ class Control:
         self._pending: Optional[Tuple[Action, float]] = None
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
+        self._num_proc = ""
         self.web = None                                         # the browser extension (browsertabs): click and type by the page's own names when the screen has no text for it
         self._type_after = None                                 # text waiting for a numbered field to be picked
         self._recent: List[float] = []
@@ -629,7 +633,7 @@ class Control:
             if privacy_paused:
                 return "I'm paused for privacy, so I'm not typing."
             return dn.start()
-        if self._numbered and now - self._numbered_at <= 180.0 and not self._pending:
+        if self._numbered and now - self._numbered_at <= NUM_TTL and not self._pending:
             pn = pick_number(t)
             if pn is not None:
                 return self._do(Action("click_n", arg=pn, say="Clicked it."), now, title, blocked, privacy_paused)
@@ -659,6 +663,14 @@ class Control:
             self.stats["asked"] += 1
             return a.ask
         return self._do(a, now, title, blocked, privacy_paused)
+
+    def window_changed(self, process: str) -> None:
+        """A different window in front: the numbered list was about the last one."""
+        process = str(process or "").lower()
+        if process and process != self._num_proc:
+            if self._num_proc:
+                self._numbered = []
+            self._num_proc = process
 
     def nearest_labels(self, target: str, k: int = 3):
         """The k on-screen labels spelled closest to `target`: [(text, x, y)]."""
@@ -734,13 +746,14 @@ class Control:
             self._numbered, self._numbered_at = list(items), now
             return "I see: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(items, 1)) + ". Say “click” and a number."
         elif a.kind == "click_n":
-            if not self._numbered or now - self._numbered_at > 180.0:
+            if not self._numbered or now - self._numbered_at > NUM_TTL:
                 return "Say “number the screen” first, then pick one."
             n = int(a.arg)
             if not 1 <= n <= len(self._numbered):
                 return f"There are only {len(self._numbered)} numbered."
             t, x, y = self._numbered[n - 1]
             ok = self.ex.click("click", (x, y))
+            self._numbered = []                       # the screen has changed: a list is for one pick (8 Dec: "Clicked number 1" from a list minutes old)
             a.say = f"Clicked {t}."
             if getattr(self, "_type_after", None):
                 ok = ok and self.ex.type_text(self._type_after)
