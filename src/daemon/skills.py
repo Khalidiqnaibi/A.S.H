@@ -524,7 +524,13 @@ class Skills:
     def plan_line(self, name: str, args: Dict[str, str]) -> str:
         sk = self.skills[name]
         steps = [say_step(self._fill(s, args, {}), sk["slots"]) for s in sk["steps"]]
-        return f"{name}" + (f" for {', '.join(args.values())}" if args else "") + ": " + ", then ".join(steps) + ". Go ahead?"
+        said, rest = name, []
+        for k, v in args.items():                   # "search youtube for topic" with topic=lofi beats is said "search youtube for lofi beats" (8 Dec: "...for topic for lofi beats")
+            new = re.sub(r"\b" + re.escape(k) + r"\b", lambda m: v, said, count=1, flags=re.I)
+            if new == said:
+                rest.append(v)
+            said = new
+        return said + (f" for {', '.join(rest)}" if rest else "") + ": " + ", then ".join(steps) + ". Go ahead?"
 
     def trusted(self, name: str) -> bool:
         sk = self.skills[name]

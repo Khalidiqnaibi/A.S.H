@@ -110,7 +110,7 @@ def main():
     check("the document is still read as a document", "meeting" in rt._learn_store().items, str(list(rt._learn_store().items)))
     check("not half-learned", "water the plants" not in rt._skills_obj().skills)
     used, said = rt.say("search youtube for lofi beats")
-    check("then it is used by name, with the input: read back first", not used and said and said[-1].startswith("search youtube for topic") and "lofi beats" in said[-1] and said[-1].endswith("Go ahead?"), f"{used} {said}")
+    check("then it is used by name, with the input: read back first", not used and said and said[-1].startswith("search youtube for lofi beats:") and said[-1].endswith("Go ahead?"), f"{used} {said}")
     rt.say("yes")
     check("and a yes runs it", ("type", "lofi beats") in rt._hands.log, str(rt._hands.log))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
