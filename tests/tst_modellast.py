@@ -17,6 +17,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
+os.environ.setdefault("ASH_NO_VIDEO_TOOLS", "1")   # tests never download or transcribe a real video, even where yt-dlp is installed
 
 import tst_wondering as tw  # noqa: E402
 from src.daemon import AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy  # noqa: E402

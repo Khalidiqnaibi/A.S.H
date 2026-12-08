@@ -30,6 +30,8 @@ def _has(mod: str) -> bool:
 
 
 def available() -> Dict[str, bool]:
+    if os.environ.get("ASH_NO_VIDEO_TOOLS"):        # the tests: never a real download, whatever is installed
+        return {"download": False, "transcribe": False, "frames": False}
     return {"download": _has("yt_dlp"), "transcribe": _has("faster_whisper"), "frames": _has("cv2")}
 
 
