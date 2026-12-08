@@ -176,6 +176,7 @@ class ExN(Ex):
 
 def c6_numbers():
     print("\n=== C6. Click by number ===")
+    check("8 Dec 14:55: commas the recogniser put between words do not break an addressed click", control.parse("Ash, click, youtube.").kind == "find_click" and control.parse("Ash, click, youtube.").arg.lower().startswith("youtube"), str(control.parse("Ash, click, youtube.")))
     check("parsed", control.parse("number the screen").kind == "number" and control.parse("what can I click").kind == "number" and control.parse("click number 3").kind == "click_n"
           and control.parse("click 2").arg == 2 and control.parse("select five").arg == 5 and control.parse("click subscribe").kind == "find_click")
     t = [1000.0]

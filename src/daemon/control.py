@@ -165,6 +165,8 @@ def parse(text: str, title: str = "") -> Optional[Action]:
     t = (text or "").strip()
     if not t or len(t) > 220:
         return None
+    if "," in t and re.match(r"^\W*(?:hey\s+)?ash\W+(?:click|press)\b", t, re.I) and not re.search(r"\b(?:then|and|after)\b", t, re.I):
+        t = re.sub(r"\s*,\s*", " ", t)                       # the recogniser puts commas between spoken words: "Ash, click, youtube." (8 Dec 14:55: "I don't know.")
     bare = _BARE_KEY.match(t)
     if bare:
         # 3 Dec 11:25: "uparrow" and "up arrow" said alone went to the model ("That arrow just points nowhere..."); "click up arrow" a minute later worked.
