@@ -4963,6 +4963,8 @@ class AmbientRuntime:
         _v = _ch.classify(text) if _ch is not None else None
         if _v is not None and _v.label in ("tidy", "forget", "compare"):
             return False                                   # "clean up what you learned", "forget linux pipes": the kept-lessons handler's, not a request for the list
+        if re.sub(r"^(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?|[^\w ]+$", "", text.lower()).strip() in (getattr(sk, "skills", None) or {}):
+            return False                                   # 8 Dec: "select all" (a learned shortcut) was taken for "list all you learned"
         route = self._meaning_route(text) if len(text.split()) <= 12 else None
         if not (route is not None and route.sure and route.label == "learned_list") and not learned.asks(text):
             return False
