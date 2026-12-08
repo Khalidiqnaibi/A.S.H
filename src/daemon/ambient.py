@@ -2620,6 +2620,8 @@ class AmbientRuntime:
 
     _TEM_WHO = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:who|what)\s+is\s+(?P<a>[\w' -]{2,30}?)\s+to\s+me|how\s+am\s+i\s+related\s+to\s+(?P<b>[\w' -]{2,30}?)|"
                           r"how\s+is\s+(?P<c>[\w' -]{2,30}?)\s+related\s+to\s+me)\W*$", re.I)
+    _TEM_POSS_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:who(?:'s|\s+is)|whos|what(?:'s|\s+is))\s+(?P<x>[A-Za-z][\w -]{1,28}?)'s\s+(?P<r>[a-z]{3,12})\W*$", re.I)
+    _TEM_POSS_S = re.compile(r"^\W*(?P<x>[A-Za-z][\w -]{1,28}?)'s\s+(?P<r>[a-z]{3,12})\s+is\s+(?P<y>[A-Za-z][\w -]{1,28}?)\W*$", re.I)
     # "Where were we?" is the topic stack's (it says the subjects still open); this is the one before the current one.
     _TEM_WHERE_WERE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:so[,\s]+|anyway[,\s]+|okay[,\s]+)?(?:what\s+were\s+we\s+(?:talking\s+about|on)\s+before\s+(?:this|that)|"
                                  r"(?:what\s+was|go\s+back\s+to)\s+the\s+(?:last|previous|other)\s+(?:thing|topic|subject))\W*$", re.I)
@@ -2667,6 +2669,19 @@ class AmbientRuntime:
                 return False
             lk.last_guess["at"] = now
             return out(line, "I worked it out from the relations you told me, by rules I learned for how families fit together")
+        m = self._TEM_POSS_Q.match(text)
+        if m:
+            if self.wonder is not None:
+                lk.sync_people(self.wonder.kb)
+            line = lk.relative_of(m.group("x"), m.group("r"), self.wonder.kb if self.wonder is not None else None)
+            if line:
+                return out(line, "it is in the family I hold, said or worked out by the rules for how families fit together")
+        m = self._TEM_POSS_S.match(text)
+        if m and self.wonder is not None:
+            lk.sync_people(self.wonder.kb)
+            line = lk.told_relative(m.group("x"), m.group("r"), m.group("y"), self.wonder.kb)
+            if line:
+                return out(line, "you told me, so I kept it as a link between them")
         if self._TEM_WHERE_WERE.match(text):
             t = lk.where_were_we(str(getattr(getattr(self, "_last_reading", None), "focus", "") or ""))
             if not t:

@@ -53,6 +53,16 @@ def main():
     q = lk.question()
     check("a free moment's question from a gap", q and "Noor your nephew" in q and "you never said" in q, str(q))
 
+    print("\n=== C1b. Who is X's relation ===")
+    kb.store_relation("Afif", role="father")
+    kb.store_relation("Linda", role="sister")
+    used, said = rt.say("who is Afif's daughter?")
+    check("Afif's daughter is Linda, your sister -- from the people map, not Wikipedia", said and "Linda, your sister" in said[-1] and "Wikipedia" not in said[-1], str(said))
+    used, said = rt.say("Afif's son is Hadi")
+    check("a stated relative is kept as a link and not answered as a question", said and said[-1].startswith("Got it -- Afif's son is Hadi"), str(said))
+    used, said = rt.say("who is Afif's son?")
+    check("and asked back", said and "Hadi" in said[-1], str(said))
+
     print("\n=== C2. The conversation: where were we ===")
     lk.trail.clear()
     lk.topic("black holes", [])

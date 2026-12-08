@@ -289,6 +289,47 @@ class Link:
             p = T.Prediction(p.node, p.obs, p.conf, p.direct, tuple(path), p.via)
         return p.why(env).replace("me's", "your").replace(" is me's", " is your").replace("me is", "you are")
 
+    def relative_of(self, name: str, word: str, kb: Any = None) -> Optional[str]:
+        """"Who is Afif's daughter?": asked of the people map, whether it was said or only worked out. None when the map holds nothing."""
+        if not enabled():
+            return None
+        self._prior()
+        rel = self.engine.families["people"].action(word)
+        if not rel:
+            return None
+        ps = [p for p in self.engine.predict("people:me", rel, frm=name) if p.node != T.key(name) and p.conf >= PEOPLE_CONF]
+        if not ps:
+            return None
+        parts = []
+        for p in ps[:3]:
+            if p.node == ME:
+                parts.append("you")
+                continue
+            known = ((getattr(kb, "people", {}) or {}).get(p.node) or {}) if kb is not None else {}
+            mine = f", your {known['relation']}" if known.get("relation") else ""
+            parts.append(f"{p.obs}{mine}")
+        owner = self.engine.envs["people:me"].nodes.get(T.key(name), {}).get("obs") or name
+        how = "" if ps[0].direct else " (I worked it out -- " + self.why_line(ps[0]) + ")"
+        parts.sort(key=lambda x: x == "you")
+        return f"{owner}'s {rel} is " + " and ".join(parts) + how + "."
+
+    def told_relative(self, owner: str, word: str, other: str, kb: Any) -> Optional[str]:
+        """"Afif's daughter is Linda": kept as a link, never answered as if it were a question. None if the word is not a relation."""
+        rel = self.engine.families["people"].action(word)
+        if not rel or not enabled() or T.key(owner) in ("my", "your", "me", "you") or T.key(other) in ("me", "you"):
+            return None
+        known = getattr(kb, "people", {}) or {}
+        if T.key(owner) not in known and T.key(owner) not in (self.engine.envs.get("people:me").nodes if "people:me" in self.engine.envs else {}):
+            return None
+        with self._lock:
+            if hasattr(kb, "store_between"):
+                kb.store_between(other.strip().title(), owner.strip().title(), f"{other.strip().title()} is {owner.strip().title()}'s {rel}")
+            self._synced.discard((other.strip().title(), f"{other.strip().title()} is {owner.strip().title()}'s {rel}", owner.strip().title()))
+            self._tell(T.key(owner), rel, other.strip().title())
+            self._touch(3)
+        rel_me = ((known.get(T.key(other)) or {}).get("relation"))
+        return f"Got it -- {owner.strip().title()}'s {rel} is {other.strip().title()}" + (f", your {rel_me}" if rel_me else "") + "."
+
     def relation_line(self, name: str) -> Optional[str]:
         g = self.guesses(name)
         if not g:
