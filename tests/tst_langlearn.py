@@ -105,6 +105,11 @@ def main():
     used, said = rt3.say("learn Japanese")
     check("no phrasebook found: nothing learned, nothing guessed", said and "couldn't find a Japanese phrasebook" in said[-1], str(said))
     check("'learn python' is not a language", not L.LEARN.match("learn python"))
+    print("\n=== G3. 8 Dec: Spanish basics, written with no space before the colon ===")
+    es = L.Packs(tempfile.mkdtemp(), fetch=lambda u: "== Basics ==\n; Hello/Hi (informal): Hola (''OH-lah'')\n; Good morning : Buenos días (''BWEH-nohs DEE-ahs'')\n; morning : mañana (''mah-NYAH-nah'')\n; Yes : Sí (''SEE'')\n; No : No (''NOH'')\n; Thank you: Gracias (''GRAH-syahs'')\n")
+    es.learn("Spanish")
+    check("'hello' is Hola (one of 'Hello/Hi')", "Hola" in es.say_in("Spanish", "hello"), es.say_in("Spanish", "hello"))
+    check("'good morning' is Buenos días, not 'morning'", "Buenos días" in es.say_in("Spanish", "good morning"), es.say_in("Spanish", "good morning"))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

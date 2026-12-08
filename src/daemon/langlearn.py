@@ -74,7 +74,7 @@ def _latin(s: str) -> bool:
     return bool(letters) and all("LATIN" in unicodedata.name(c, "") for c in letters)
 
 
-_PHRASE = re.compile(r"^;\s*(?P<en>[^:]{1,80}?)\s+:\s+(?P<rest>.+)$")
+_PHRASE = re.compile(r"^;\s*(?P<en>[^:]{1,80}?)\s*:\s+(?P<rest>.+)$")      # 8 Dec: "; Hello/Hi (informal): Hola" (no space before the colon) was skipped, so no "hello"
 
 
 def parse(raw: str) -> Dict[str, Any]:
@@ -187,7 +187,7 @@ class Packs:
         w = _key(re.sub(r"^(?:a|an|the)\s+", "", what.strip(), flags=re.I))
         if not w:
             return None
-        exact = [ph for ph in p["phrases"] if _key(ph["en"]) == w]
+        exact = [ph for ph in p["phrases"] if _key(ph["en"]) == w or w in [_key(x) for x in ph["en"].split("/")]]
         if exact:                                   # several ("Thank you. (formal)", "(normal)"): the plain or normal one first
             return sorted(exact, key=lambda ph: (0 if "(" not in ph["en"] or "(normal)" in ph["en"] else 1, len(ph["roman"] or ph["native"])))[0]
         best, score = None, 0.0
