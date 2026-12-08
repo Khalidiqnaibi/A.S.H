@@ -494,10 +494,78 @@ def clean_snippets(text: str) -> str:
     return " ".join(keep).strip()
 
 
+_WH_SMALL = {"a", "an", "the", "on", "in", "to", "and", "of", "for", "with", "or", "at", "by", "from", "into", "as"}
+
+
+def _wh_title(s: str) -> str:
+    w = s.split()
+    return " ".join(x if (i and x.lower() in _WH_SMALL) else x[:1].upper() + x[1:] for i, x in enumerate(w))
+
+
+def wikihow_titles(core: str) -> List[str]:
+    """The wikiHow page names a how-to is likely filed under ("make a new folder" -> "Make a New Folder", "Create a New Folder", ... "on Windows"): its
+    search is closed to programs, but a page asked for by name is open, and its titles follow one style."""
+    c = re.sub(r"\bmy\b", "your", re.sub(r"^(?:how\s+to|to)\s+", "", (core or "").strip(" .?!"), flags=re.I).lower())
+    bases = [c] + ([re.sub(r"^make\b", "create", c)] if c.startswith("make ") else []) + ([re.sub(r"^create\b", "make", c)] if c.startswith("create ") else [])
+    out: List[str] = []
+    for b in bases:
+        out.append(_wh_title(b))
+    if re.search(r"\b(?:folder|file|screenshot|screen|wallpaper|desktop|window|taskbar|keyboard|mouse|wifi|wi-fi|bluetooth|printer|app|program|computer|pc|laptop|"
+                 r"settings|password|drive|usb|zip|copy|paste|font|volume|brightness|update)\b", c):
+        out += [_wh_title(b) + " on Windows" for b in bases]
+    return out[:4]
+
+
+def steps_from_wikitext(wt: str, limit: int = 8) -> List[str]:
+    """The numbered steps of a wikiHow page's first method, each its first sentence (the action), markup dropped."""
+    body = wt.split("== Steps ==", 1)[1] if "== Steps ==" in wt else wt
+    parts = re.split(r"\n===[^=\n]+===\n", body)
+    first = next((p for p in parts if re.search(r"^#[^*:#]", p, re.M)), "")
+    out: List[str] = []
+    for line in re.findall(r"^#([^*:#].*)$", first, re.M):
+        t = re.sub(r"<ref[^>]*?/>|<ref[^>]*>.*?</ref>", "", line)
+        t = re.sub(r"\[\[(?:Image|File):[^\]]*\]\]", "", t, flags=re.I)
+        t = re.sub(r"\[\[[^\]|]*\|([^\]]*)\]\]", lambda m: m.group(1), t)
+        t = re.sub(r"\[\[([^\]]*)\]\]", lambda m: m.group(1), t)
+        t = re.sub(r"\{\{[^}]*\}\}|<[^>]+>|'''?|__\w+__", "", t)
+        t = re.sub(r"\s+", " ", t).strip()
+        s = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].strip()
+        if len(s) > 3:
+            out.append(s if s[-1] in ".!?" else s + ".")
+        if len(out) >= limit:
+            break
+    return out
+
+
+def wikihow(core: str, timeout: float = 6.0) -> str:
+    """'How to X (wikiHow): 1. ... 2. ...' from the first wikiHow page that exists under a likely name; '' when none does. 8 Dec: with the search engines
+    answering programs with a bot check, 'learn how to make a new folder' kept a Wikipedia line about the Mac Finder -- a definition, not how to do it."""
+    import urllib.parse
+    for t in wikihow_titles(core):
+        try:
+            st, body = _get("https://www.wikihow.com/api.php?action=parse&format=json&prop=wikitext&redirects=1&page=" + urllib.parse.quote(t.replace(" ", "-")), timeout)
+        except NoConnection:
+            raise
+        except Exception:
+            continue
+        if st != 200 or not body:
+            continue
+        try:
+            js = json.loads(body)
+        except ValueError:
+            continue
+        wt = ((js.get("parse") or {}).get("wikitext") or {}).get("*", "")
+        steps = steps_from_wikitext(wt)
+        if len(steps) >= 2:
+            title = (js.get("parse") or {}).get("title") or t
+            return f"How to {title[:1].lower() + title[1:]} (wikiHow): " + " ".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    return ""
+
+
 def web_fetch(q: str, timeout: float = 6.0) -> str:
     """One search, once a day per question (net.cached); see _web_fetch."""
     from . import net
-    return net.cached("learn:" + q.lower().strip(), 86400.0, lambda: clean_snippets(_web_fetch(q, timeout))) or ""
+    return net.cached("learn2:" + q.lower().strip(), 86400.0, lambda: clean_snippets(_web_fetch(q, timeout))) or ""
 
 
 def _web_fetch(q: str, timeout: float = 6.0) -> str:
@@ -512,6 +580,10 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
         enc = _wiki_summary(core, timeout)
         if enc:
             return enc
+    if procedural:
+        got = wikihow(core if core.lower() != q.lower() else q, timeout)
+        if got:
+            return got
     status, page = _get("https://html.duckduckgo.com/html/?q=" + qq, timeout)
     got = snippet_from_html(page) if status == 200 else ""
     if not got:
@@ -521,7 +593,7 @@ def _web_fetch(q: str, timeout: float = 6.0) -> str:
         # 29 Nov: "use linux" came back empty twice -- "use linux how to" is an odd search. The topic alone, as a question, is an ordinary one.
         status, page = _get("https://www.bing.com/search?setlang=en-US&cc=US&mkt=en-US&ensearch=1&q=" + urllib.parse.quote_plus("what is " + core), timeout)
         got = snippet_from_bing(page) if status == 200 else ""
-    if not got:
+    if not got and not procedural:     # 8 Dec: for "make a new folder" this kept a line about the Mac Finder -- a definition is not how to do it
         status, page = _get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + urllib.parse.quote_plus(core), timeout)
         got = snippet_from_wikipedia(page) if status == 200 else ""
     return got                                 # no encyclopedia fallback for something to do: a definition is not how to do it
