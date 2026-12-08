@@ -83,3 +83,31 @@ Said in chat tonight:
 6. The handler router with a per-turn trace.
 7. The capability registry (finishing the download suggestion, including a once-only calm-moment suggestion).
 8. The replay harness.
+
+## 4. Built the same night (the build order, steps 1-8)
+
+Every step is its own commit on master, with its tests.
+
+| Step | Commit | What it does now |
+|---|---|---|
+| 1 | `4c5f025` | The where-engine is saved in `Ambient.stop()`. A subject that is the recogniser's noise (filler words only, a word glued to digits, no word of 4+ letters: "huh yo", "breath f11") never enters the conversation map. |
+| 2 | `8e7a0f5` | For 20 s after ASH asks a question, the answer is heard without the wake word (`echo.guard.awaiting`). The recogniser's hint said "Talking to Ash, my assistant." -- that is the likely reason "sister" came out as "assistant"; it is now "Talking to Ash." |
+| 3 | `734add6` | `userstate.py`: one record of the person (engagement, mood). The dial rises when they take up what ASH offered, falls on "ok" and on three ignored offers, drifts back over ~20 min, and is set by "talk more" / "talk less" (held for an hour). Focus mode is always quiet. |
+| 4 | `671e6ab` | `tail.py`: after an answer about a subject, at most one more thing. Quiet: nothing. Normal: only a real memory ("We talked about X on 3 December too.", from the where-engine's day maps). Chatty: a memory, an offer to look further (a yes really starts the look-up) or a curious question, ordered by which kind the person takes up most. Never after a command or ASH's own question; one per two minutes; a subject once per half hour. |
+| 5 | `60bfeb5` | A bare yes or no answers the newest open question: older offers are closed first (`dialogue.newest_only`). The install, relation and JARVIS offers are now in the dialogue card. |
+| 6 | `e4b9a83`, `b762160` | One log line per turn: `Turn: 'heard' -> handler (act, focus, dial): 'said'`. "Which part of you answered that?" says the handler and how the line was read. This is a trace on the existing chain, not the full router rewrite. |
+| 7 | `1adf144` | Missing optional tools are offered once at a calm moment (a free-moment activity): not again for a day, nor for a week after a no. "What are you missing?" asks any time. |
+| 8 | `4096819`, `9ca8d37` | `tests/replay_day.py`: a day's heard lines from `logs/ashd.log`, said again to the test runtime (fake executors, fake model), as a table, checked against `tests/replay/*.json`. Tonight's file checks "Ash, Linda is my assistant." and the "Yes." lines. |
+
+### What the replay of tonight (19:00-21:33, 93 lines) found
+- "Ash, Linda is my assistant." -- the real line had "Ash," in front, which the new relation handler did not accept. Fixed in `4096819`.
+- The replayed "Yes." to the download offer started a **real** pip install in a background thread. The process ended first and nothing was installed (checked: none of the packages is present; onnxruntime dates from August). Fixed in `9ca8d37`: only `ashd.py` (which sets `ASH_ALLOW_INSTALL=1`) may install.
+- "Ask." and "Ask me." still get no answer at all. Open.
+- "A.S." (a mishearing of the name) goes to the model. Open.
+
+### Not done
+- The handler router as data (priorities instead of the hand-ordered chain): only the trace was added.
+- One memory recall call over all stores, and a write gate beyond the topic filter (people and facts still take what was heard).
+- A per-user mishearing lexicon learned from corrections (`misheard.py` exists for "I said X, not Y"; it is not fed by the relation offer).
+- Day and place maps of the where-engine are still not fed.
+- The speech-model (`small.en`) download is not part of the offer (it is not a pip package).
