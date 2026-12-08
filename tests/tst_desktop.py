@@ -280,6 +280,12 @@ def d9_split_names():
     d = drig()
     check("'open out look' is Outlook", d.hear("open out look") == "Opening Outlook.", "")
     d = drig()
+    d = drig()
+    r = d.hear("switch to this card")
+    check("8 Dec: 'switch to this card' near Discord is offered, not guessed or sent to the model", r == "Did you mean Discord?", str(r))
+    y = d.hear("yes")
+    check("and a yes carries it out on that app", y is not None and "discord" in y.lower(), str(y))
+    d = drig()
     check("two real words are not an app ('chrome tabs', 'the readme')", d.hear("open chrome tabs") is None and d.hear("open the readme") is None)
 
 

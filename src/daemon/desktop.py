@@ -358,6 +358,14 @@ class Desktop:
         found = self._fuzzy_candidates(n)
         return found[0] if len(found) == 1 else None
 
+    def _loose_candidate(self, n: str) -> Optional[str]:
+        """The one known app a two- or three-word mishearing is near enough to ask about: the words run together, the ending the same, about two thirds alike."""
+        if " " not in n or not 2 <= len(n.split()) <= 3:
+            return None
+        joined = n.replace(" ", "")
+        found = [k for k in self.apps if " " not in k and len(k) >= 5 and abs(len(k) - len(joined)) <= 4 and joined[-2:] == k[-2:] and SequenceMatcher(None, joined, k).ratio() >= 0.65]
+        return found[0] if len(found) == 1 else None
+
     def _fuzzy_candidates(self, n: str) -> List[str]:
         if " " in n and 2 <= len(n.split()) <= 3:
             # 28 Nov: the microphone split one name into two words: "which took this cord" for "switch to discord". The words run together, compared with the
@@ -545,6 +553,11 @@ class Desktop:
     def _which(self, spoken: str, verb: str, now: float) -> Optional[str]:
         """Two or three apps sound like what was heard: asked which, once, rather than guessed at or sent to the model. None when it is not that."""
         cands = self._fuzzy_candidates(_norm(spoken))
+        if not cands:
+            one = self._loose_candidate(_norm(spoken))
+            if one:                                                    # "this card", "this chord" for Discord (8 Dec 14:50): one near name is offered, never acted on
+                self._say_back = (f"{verb} {one}", now)
+                return f"Did you mean {one.title()}?"
         if not (2 <= len(cands) <= 3):
             return None
         self._choose = (verb, cands, now)
