@@ -356,7 +356,7 @@ class Notes:
         told = _TOLD.match(t)
         if told:
             subject = told.group("s")
-            if re.match(r"^(?:what|everything|anything|all|the\s+things?)\s+(?:that\s+)?i\s+(?:have\s+|just\s+)?(?:told|said|mentioned)", subject.strip(), re.I):
+            if re.match(r"^(?:what|everything|anything|all|the\s+things?)\s+(?:that\s+)?i\s+(?:have\s+|just\s+)?(?:told|said|mentioned)\b", subject.strip(), re.I):
                 return None                  # 5 Dec 23:00: "what do you remember about what I told you" was answered "You haven't told me anything about what you told you": a clause, not a subject
             if _ABOUT_ASH.match(subject.strip()):
                 return None                  # 27 Nov: "what do you know about your code" is about ASH, not a note -- left to the self-knowledge rules

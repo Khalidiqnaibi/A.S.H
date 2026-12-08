@@ -282,7 +282,7 @@ def scan(folder: str, read=None) -> List[Dict[str, Any]]:
         if not looks_like(text):
             continue
         stem = re.sub(r"[_\-]+", " ", os.path.splitext(os.path.basename(p))[0]).strip()
-        if re.match(r"^(?:readme|license|changelog)", os.path.basename(p), re.I):
+        if re.match(r"^(?:readme|license|changelog)\b", os.path.basename(p), re.I):
             continue
         for a in parse(text, stem):
             if len(a["errors"]) * 2 > count_steps(a["steps"]) + len(a["errors"]):
