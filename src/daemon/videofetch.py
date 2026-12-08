@@ -51,8 +51,9 @@ def download(url: str, folder: str, want: str = "video", ydl_factory: Optional[C
     if ydl_factory is None:
         import yt_dlp  # type: ignore
         ydl_factory = yt_dlp.YoutubeDL
-    fmt = "worstaudio/worst" if want == "audio" else "worst[ext=mp4][height>=240]/worst[ext=mp4]/worst"
-    opts = {"format": fmt, "outtmpl": os.path.join(folder, want + ".%(ext)s"), "quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20, "retries": 2, "max_filesize": 700 * 1024 * 1024}
+    # A video can carry dubbed tracks (7 Dec: an English talk came down as its German dub); the English or the original track first.
+    fmt = "worstaudio[language^=en]/worstaudio[format_note*=original]/worstaudio/worst" if want == "audio" else "worst[ext=mp4][height>=240]/worst[ext=mp4]/worst"
+    opts = {"format": fmt, "outtmpl": os.path.join(folder, want + ".%(ext)s"), "quiet": True, "noprogress": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20, "retries": 2, "max_filesize": 700 * 1024 * 1024}
     try:
         with ydl_factory(opts) as y:
             y.download([url])
@@ -69,8 +70,14 @@ def transcribe(path: str, model_factory: Optional[Callable[[], Any]] = None) -> 
     if model_factory is None:
         def model_factory():
             from faster_whisper import WhisperModel  # type: ignore
-            return WhisperModel("base.en", device="cpu", compute_type="int8", cpu_threads=2)
-    segs, _info = model_factory().transcribe(path, beam_size=1, vad_filter=True)
+            return WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=2)
+    # The multilingual model: an English-only one turns other speech into English-sounding nonsense. Speech in another language is translated to English
+    # (what ASH learns in), and greedy decoding conditioned on its own output loops ("we started the first time" over and over), so neither is used.
+    model = model_factory()
+    opts = dict(beam_size=5, vad_filter=True, condition_on_previous_text=False)
+    segs, info = model.transcribe(path, **opts)          # lazy: the language is known before any segment is decoded
+    if getattr(info, "language", "en") not in ("en", None):
+        segs, info = model.transcribe(path, task="translate", **opts)
     return [(float(s.start), s.text.strip()) for s in segs if s.text.strip()]
 
 
