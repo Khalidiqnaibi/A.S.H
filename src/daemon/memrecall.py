@@ -48,6 +48,7 @@ class Episodes:
     def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time):
         self.path, self.clock = path, clock
         self.items: List[Dict[str, Any]] = []
+        self.interests: List[str] = []
         self._lock = threading.Lock()
         if path and os.path.exists(path):
             try:
@@ -80,6 +81,32 @@ class Episodes:
             if self.items:
                 self.items[-1]["bad"] = bool(bad)
 
+    def consolidate(self, now: Optional[float] = None, keep_days: float = 30.0) -> Dict[str, Any]:
+        """Sleep: subjects that came back on two or more days become interests (kept, used for callbacks); one-off episodes older than `keep_days` that
+        were never recalled and did not go badly are let go (brain-50-changes.md #9, #16)."""
+        now = self.clock() if now is None else now
+        import datetime as _dt
+        days: Dict[str, set] = {}
+        with self._lock:
+            for e in self.items:
+                t = (e.get("topic") or "").strip().lower()
+                if t and e.get("sure", True):
+                    days.setdefault(t, set()).add(_dt.date.fromtimestamp(e["at"]).isoformat())
+            self.interests = sorted((t for t, d in days.items() if len(d) >= 2), key=lambda t: -len(days[t]))[:40]
+            before = len(self.items)
+            self.items = [e for e in self.items if now - e["at"] <= keep_days * 86400 or e.get("recalled") or e.get("bad")
+                          or (e.get("topic") or "").strip().lower() in self.interests]
+            dropped = before - len(self.items)
+            if self.path and dropped:
+                try:
+                    with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+                        for e in self.items:
+                            f.write(json.dumps(e) + chr(10))
+                    os.replace(self.path + ".tmp", self.path)
+                except OSError:
+                    pass
+        return {"interests": len(self.interests), "dropped": dropped}
+
     def search(self, cue: str, k: int = 5, before: Optional[float] = None) -> List[Hit]:
         want = set(words(cue))
         if not want:
@@ -93,6 +120,7 @@ class Episodes:
             have = set(words(e["heard"] + " " + e.get("topic", "")))
             n = len(want & have)
             if n:
+                e["recalled"] = True                         # recalled once: kept past the forgetting
                 out.append(Hit(f"you said “{e['heard']}”" + (f" and I said “{e['said'][:120]}”" if e.get("said") else ""), "episode", e["at"],
                                n / len(want) + 0.01 * (e["at"] / 1e10), e.get("sure", True)))
         out.sort(key=lambda h: -h.score)

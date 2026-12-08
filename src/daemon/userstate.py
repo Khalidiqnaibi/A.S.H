@@ -41,6 +41,8 @@ class UserState:
         self.ignored = 0
         self.mood: Optional[float] = None            # -1 .. 1, from the sentiment the brain already reads (freemoment.mood_of)
         self.pinned_until = 0.0                      # the person set the dial: it does not drift until then
+        self._lines: list = []                       # (at, words) of the last lines: the pace
+        self.misses = 0                              # bad turns in a row (misslog's verdict on the line before)
 
     def _decay(self, now: float) -> None:
         if now < self.pinned_until:
@@ -60,6 +62,7 @@ class UserState:
         if not t:
             return
         n = len(t.split())
+        self._lines = (self._lines + [(now, n)])[-6:]
         after_tail = self._tail_at is not None and now - self._tail_at <= TAIL_WINDOW_S
         if after_tail:
             self._tail_at = None
@@ -75,6 +78,21 @@ class UserState:
             self._add(0.05)
         if t.endswith("?") and n >= 5:
             self._add(0.03)
+
+    def outcome(self, bad: bool) -> None:
+        self.misses = self.misses + 1 if bad else 0
+
+    def modulators(self, now: Optional[float] = None) -> dict:
+        """Three signals that change behaviour together (brain-50-changes.md #8), each 0..1:
+        curiosity  (dopamine-like)     engagement, and the person taking up what was offered: more questions and tails
+        arousal    (noradrenaline-like) short lines in quick succession: the person is busy or in a hurry -> shorter answers, nothing extra
+        patience   (serotonin-like)    falls with bad turns in a row -> doubtful lines are checked before acting, not guessed"""
+        now = self.clock() if now is None else now
+        self._decay(now)
+        recent = [(a, n) for a, n in self._lines if now - a <= 120]
+        quick = len(recent) >= 3 and sum(n for _, n in recent) / len(recent) <= 5
+        arousal = 0.8 if quick else (0.5 if len(recent) >= 3 else 0.2)
+        return {"curiosity": round(self.engagement, 3), "arousal": arousal, "patience": round(max(0.0, 1.0 - 0.3 * self.misses), 3)}
 
     def note_mood(self, value: Optional[float]) -> None:
         if value is not None:

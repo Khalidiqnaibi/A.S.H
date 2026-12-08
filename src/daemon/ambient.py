@@ -11287,6 +11287,9 @@ class AmbientRuntime:
         us = self._ustate()
         us.lapse(now)
         busy = bool(self.focus is not None and self.focus.active(now))
+        mods = us.modulators(now)
+        if mods["arousal"] >= 0.8:
+            return None                                              # quick short lines: the person is busy, nothing extra
         sources = {"callback": self._tail_callback, "suggest": self._tail_suggest}
         got = tl.pick(topic, us.tier(busy=busy, now=now), sources, now)
         if not got:
@@ -11296,7 +11299,18 @@ class AmbientRuntime:
         return got[1]
 
     def _tail_callback(self, topic: str) -> Optional[str]:
-        """When this subject came up on an earlier day (the where-engine's day maps): said only if it really did."""
+        """When this subject came up on an earlier day (the where-engine's day maps, or an episode from before today): said only if it really did."""
+        try:
+            eps = self._episode_store()
+            today0 = __import__("datetime").datetime.fromtimestamp(self.clock()).replace(hour=0, minute=0, second=0).timestamp()
+            old = eps.search(topic, k=1, before=today0)
+            if old and old[0].sure and old[0].score >= 0.5:
+                when = __import__("datetime").datetime.fromtimestamp(old[0].at).strftime("%d %B").lstrip("0")
+                return f"Last time, on {when}, {old[0].text}."
+            if topic.strip().lower() in (getattr(eps, "interests", None) or []):
+                return f"You keep coming back to {topic} -- what's the latest with it?"
+        except Exception:
+            logger.debug("episode callback failed", exc_info=True)
         lk = self._tem_link()
         emb = getattr(self.cfg, "chooser_embed", None)
         if lk is None or emb is None:
@@ -11419,7 +11433,11 @@ class AmbientRuntime:
         if src not in ("microphone", "mic", "voice"):
             return False
         try:
-            return meta.get("asr_conf") is not None and float(meta["asr_conf"]) < self.DOUBT_LOGPROB
+            bar = self.DOUBT_LOGPROB
+            us = getattr(self, "_userstate", None)
+            if us is not None and us.modulators().get("patience", 1.0) < 0.5:
+                bar = -0.2                                    # after misses in a row, more lines are checked before they are acted on
+            return meta.get("asr_conf") is not None and float(meta["asr_conf"]) < bar
         except (TypeError, ValueError):
             return False
 
@@ -11524,6 +11542,7 @@ class AmbientRuntime:
             return
         try:
             self._episode_store().outcome(bad)
+            self._ustate().outcome(bad)
         except Exception:
             pass
         rec = self.__dict__.setdefault("_rewards", {})
@@ -13850,6 +13869,10 @@ class AmbientRuntime:
                 report["tem"] = lk.sleep()
         except Exception:
             logger.exception("Where-engine consolidation failed")
+        try:
+            report["episodes"] = self._episode_store().consolidate()
+        except Exception:
+            logger.exception("Episode consolidation failed")
         try:
             from ..senses.screen import SCREEN_DIR
             report["privacy_sweep"] = self.privacy.sweep(self.journal.dir, SCREEN_DIR)
