@@ -6,7 +6,7 @@ Every `_xxx_request` / step handler in ambient._rules is listed here as one of:
   regex             -- reached by wording rules only: the work queue. tests/tst_coverage.py fails when this list GROWS or a handler is missing, so converting one shrinks the number and adding one by regex alone is caught.
 """
 COVERAGE = {
-    "_ustate_heard": "conversational", "_which_part_request": "conversational", "_role_statement": "conversational",
+    "_ustate_heard": "conversational", "_which_part_request": "conversational", "_role_statement": "conversational", "_recall_request": "conversational",
     # reached by meaning (encoder + example sentences)
     "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish", "_constraints_request": "meaning:my_rules", "_lexicon_request": "meaning:lexicon_list", "_thinking_request": "meaning:think_start", "_maker_request": "meaning:maker_builds", "_videonotes_request": "meaning:video_notes", "_recommend_request": "meaning:recommend_video", "_projects_request": "meaning:project_list", "_memdesk_request": "meaning:memory_ask", "_manualdesk_request": "meaning:manual_find", "_planning_request": "meaning:plan_breakdown",
     "_listfolder_request": "meaning:listfolder", "_selfknow_request": "meaning:model", "_capability_request": "meaning:teach_how", "_selfmodel_request": "meaning:know_all",
@@ -32,6 +32,7 @@ COVERAGE = {
 # Why each "conversational" handler is not reached by meaning. One line each; tests/tst_coverage.py fails on a missing or empty reason, so "conversational" cannot be a place to hide a handler
 # that is really wording (30 Nov: _control_request was filed here and was the largest regex-only handler there is; it now has meaning labels).
 JUSTIFY = {
+    "_recall_request": "'what do you remember about X' asks across every store by the subject named; the subject is open text, not a feature",
     "_ustate_heard": "every line goes into the person's record once; 'talk more' / 'talk less' set the dial by fixed words, like the brevity switch",
     "_which_part_request": "'which part of you answered that?' is about the last turn's route, not a feature",
     "_role_statement": "'X is my <relation>' is a fixed sentence shape with a name, read like remember's; the misheard-role offer needs the exact heard word",

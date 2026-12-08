@@ -10340,6 +10340,7 @@ class AmbientRuntime:
                     _lk = self._tem_link() if not self.privacy.paused else None
                     if _lk is not None:
                         _r = _lk.window(str(m.get("process") or ""), str(m.get("project") or ""))
+                        _lk.day(now, str(m.get("process") or "").lower().removesuffix(".exe"))     # the day map: what is open at which hour (it was never fed)
                         if _r and _r.get("surprise") is not None:
                             self._tem_surprise(float(_r["surprise"]))
                 except Exception:
@@ -11340,6 +11341,12 @@ class AmbientRuntime:
         if prev and prev.get("text") != text:
             self._route_prev = prev
         self._route_now = {"text": text, "handler": handler, "act": str(getattr(rd, "act", "") or ""), "focus": str(getattr(rd, "focus", "") or "")}
+        try:
+            if self._user_source(ev) and not self._is_guest(ev) and not self.privacy.paused:
+                self._episode_store().add(text, str(said or ""), self._route_now["focus"], str(getattr(self, "_last_title", "") or ""), handler,
+                                          sure=not self._heard_doubtful(ev))
+        except Exception:
+            logger.debug("episode failed", exc_info=True)
         logger.info("Turn: %r -> %s (act=%s focus=%r dial=%s): %r", text[:80], handler, self._route_now["act"], self._route_now["focus"][:40], tier, str(said or "")[:80])
 
     def _which_part_request(self, ev, now: float) -> bool:
@@ -11416,6 +11423,38 @@ class AmbientRuntime:
         except (TypeError, ValueError):
             return False
 
+    def _episode_store(self):
+        """Every exchange as an episode (recall.py): when, what was said, what ASH did, the subject, the window, how it went."""
+        eps = getattr(self, "_episodes", None)
+        if eps is None:
+            from .memrecall import Episodes
+            base = getattr(self.cfg, "life_dir", None)
+            eps = self._episodes = Episodes(os.path.join(base, "episodes.jsonl") if base else None, clock=lambda: self.clock())
+        return eps
+
+    _RECALL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what\s+do\s+you\s+remember\s+about|do\s+you\s+remember|what\s+have\s+(?:we|i)\s+(?:said|talked)\s+about|"
+                         r"remind\s+me\s+what\s+(?:we|i)\s+said\s+about)\s+(?P<x>.{2,60}?)\W*$", re.I)
+
+    def _recall_request(self, ev, now: float) -> bool:
+        """"What do you remember about the Pi?": one recall over every store (recall.py), each hit said with where it came from."""
+        m = self._RECALL.match(str(getattr(ev, "text", "") or ""))
+        if not m or not self._meant_for_ash(ev):
+            return False
+        from .memrecall import recall
+        hits = [h for h in recall(self, m.group("x"), k=4, before=now - 1) if h.sure]
+        if not hits:
+            line = f"I don't remember anything about {m.group('x')} yet."
+        else:
+            import datetime as _dt
+            parts = []
+            for h in hits[:3]:
+                when = (" (" + _dt.datetime.fromtimestamp(h.at).strftime("%d %b") + ")") if h.at > 1e9 else ""
+                parts.append(h.text + when)
+            line = "Here's what I have: " + "; ".join(parts) + "."
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
     def _wmem(self):
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
         wm = getattr(self, "_wm", None)
@@ -11483,6 +11522,10 @@ class AmbientRuntime:
         """The person's next line scored the handler that answered: twice bad on the same line and that handler is held back for it."""
         if not line or not route or route == "model":
             return
+        try:
+            self._episode_store().outcome(bad)
+        except Exception:
+            pass
         rec = self.__dict__.setdefault("_rewards", {})
         k = (self._line_key(line), route)
         n = rec.get(k, 0)
@@ -11514,6 +11557,8 @@ class AmbientRuntime:
             if self._ustate_heard(ev, now):
                 return True
             if self._which_part_request(ev, now):
+                return True
+            if self._recall_request(ev, now):
                 return True
             try:
                 from .situation import Situation, resolve
