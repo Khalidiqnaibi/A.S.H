@@ -1241,6 +1241,8 @@ class AmbientRuntime:
             ds[day]["model" if meta.get("pathway") == "slow" else "rule"] += 1
             if _steps and text != _raw:
                 ds[day]["corrected"] += 1
+        if text and getattr(self, "control", None) is not None and hasattr(self.control, "note_said"):
+            self.control.note_said(str(text))
         if self.remarks is not None and text:
             try:
                 self.remarks.said(text, meta)

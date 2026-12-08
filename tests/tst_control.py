@@ -255,7 +255,43 @@ def c7_address_bar():
     check("a page that is not a video or show: the bar is not touched", rt._front_url() == "")
 
 
+def c8_echo_and_cache():
+    print("\n=== C8. ASH's own text on the screen is not a target; one read serves a whole click ===")
+
+    class Screen(control.ControlExecutor):
+        def __init__(self):
+            super().__init__()
+            self.reads = 0
+
+        def click(self, kind="click", at=None):                  # fake hands: nothing here touches the real mouse or keyboard
+            self._ocr_cache = (0.0, [])
+            return True
+
+        def keys(self, combo):
+            self._ocr_cache = (0.0, [])
+            return True
+
+        def _read_lines(self):
+            self.reads += 1
+            return [("$ Ash?click, youtube.", 10, 10), ("4 Click YouTube.", 10, 30), ("YouTube", 300, 40), ("Subscribe", 400, 40), (">Understood.I'llswitchto Gemini", 10, 60)]
+    ex = Screen()
+    c = control.Control(control.ControlConfig(), ex, clock=lambda: 1000.0)
+    c.hear("click youtube")
+    c.note_said("Understood. I'll switch to Gemini now.")
+    ex.reads = 0
+    found = ex.find_all("youtube")
+    check("'youtube' is on the screen once: ASH's own echo of the command is not counted", [t for t, _x, _y in found] == ["YouTube"], str(found))
+    check("what ASH said, glued by the screen reader, is not a label either", not any("Gemini" in t for t, _x, _y in ex.screen_items(20)), str(ex.screen_items(20)))
+    ex.find_all("youtube")
+    ex.screen_items(20)
+    check("every look inside two seconds shares one read of the screen", ex.reads == 1, str(ex.reads))
+    ex.keys(("esc",))
+    ex.screen_items(20)
+    check("and a new read once the screen could have changed", ex.reads == 2, str(ex.reads))
+
+
 if __name__ == "__main__":
+    c8_echo_and_cache()
     c6_numbers()
     c7_address_bar()
     c1_parse()

@@ -258,6 +258,47 @@ def parse(text: str, title: str = "") -> Optional[Action]:
     return None
 
 
+def _squash(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+_ECHO_LEAD = re.compile(r"^[\s$>#%*\u2022-]*(?:(?:hey\s+)?ash\b[\s,?:.!-]*)?(?:click\b[\s,?:.!-]*)?", re.I)
+
+
+class EchoGuard:
+    """What ASH itself printed on the screen is not a target. Its console shows what it heard ("$ click youtube") and what it said, and the screen reader reads that like any other text
+    (8 Dec 14:56-15:29: nearly every 'N times' question was ASH's own echo, and it clicked "Click keyboard shortcuts." once).
+    A label is an echo when it is marked as a command (a "$", an ">", a leading "Click" or "Ash") and what follows is a line that was just heard, or when it holds a long line ASH just said."""
+
+    def __init__(self, keep: int = 24):
+        self._heard: List[str] = []
+        self._said: List[str] = []
+        self.keep = keep
+
+    def heard(self, text: str) -> None:
+        s = _squash(_ECHO_LEAD.sub("", str(text or "")))
+        if len(s) >= 3:
+            self._heard = (self._heard + [s])[-self.keep:]
+
+    def said(self, text: str) -> None:
+        s = _squash(text)
+        if len(s) >= 12:
+            self._said = (self._said + [s])[-self.keep:]
+
+    def is_echo(self, label: str) -> bool:
+        lab = str(label or "")
+        n = _squash(lab)
+        if len(n) < 3:
+            return False
+        if len(n) >= 12 and any(n in s or (len(s) >= 12 and s in n) for s in self._said):
+            return True
+        marked = bool(re.match(r"^\s*(?:[$>#]|ash\b|click\b)", lab, re.I)) or bool(re.match(r"^\W*\d+\W*(?:[$>#]|click\b)", lab, re.I))
+        if not marked:
+            return False
+        core = _squash(_ECHO_LEAD.sub("", re.sub(r"^\W*\d+\W+(?=[$>#]|click)", "", lab, flags=re.I)))
+        return bool(core) and any(core == h or (len(h) >= 4 and (core in h or h in core)) for h in self._heard)
+
+
 class ControlExecutor:
     """Does it on Windows (ctypes, no extra package). Every method returns True if it worked."""
 
@@ -268,6 +309,8 @@ class ControlExecutor:
 
     def __init__(self):
         self._ok = sys.platform.startswith("win")
+        self.echo: Optional[EchoGuard] = None                 # set by Control: ASH's own text on the screen is dropped from what is read
+        self._ocr_cache: Tuple[float, List[Tuple[str, int, int]]] = (0.0, [])
         if self._ok:
             try:
                 import ctypes
@@ -284,6 +327,7 @@ class ControlExecutor:
         return 0
 
     def keys(self, combo: Tuple[str, ...]) -> bool:
+        self._ocr_cache = (0.0, [])                          # the screen is about to change: what was read is stale
         if not self._ok:
             return False
         try:
@@ -302,6 +346,7 @@ class ControlExecutor:
             return False
 
     def type_text(self, text: str) -> bool:
+        self._ocr_cache = (0.0, [])                          # the screen is about to change: what was read is stale
         if not self._ok:
             return False
         try:
@@ -333,6 +378,7 @@ class ControlExecutor:
             return False
 
     def click(self, kind: str = "click", at: Optional[Tuple[int, int]] = None) -> bool:
+        self._ocr_cache = (0.0, [])                          # the screen is about to change: what was read is stale
         if not self._ok:
             return False
         try:
@@ -373,6 +419,7 @@ class ControlExecutor:
             return False
 
     def scroll(self, clicks: int) -> bool:
+        self._ocr_cache = (0.0, [])                          # the screen is about to change: what was read is stale
         if not self._ok:
             return False
         try:
@@ -447,8 +494,20 @@ class ControlExecutor:
                 continue
         return where
 
+    OCR_TTL = 2.0           # one read of the screen serves every look inside this many seconds (8 Dec: three passes per click, 20-26 s)
+
     def _ocr_lines(self) -> List[Tuple[str, int, int]]:
-        """[(text, x, y)] for every line of text on the screen (the centre of its box), in reading order."""
+        """[(text, x, y)] for every line of text on the screen (the centre of its box), in reading order, without ASH's own echo."""
+        at, rows = self._ocr_cache
+        if rows and time.time() - at < self.OCR_TTL:
+            return list(rows)
+        rows = self._read_lines()
+        if self.echo is not None:
+            rows = [r for r in rows if not self.echo.is_echo(r[0])]
+        self._ocr_cache = (time.time(), rows)
+        return list(rows)
+
+    def _read_lines(self) -> List[Tuple[str, int, int]]:
         try:
             import numpy as np
             from PIL import ImageGrab
@@ -582,6 +641,11 @@ class Control:
         self._numbered: List[Tuple[str, int, int]] = []         # what was last read off the screen, numbered
         self._numbered_at = 0.0
         self._num_proc = ""
+        self.echo = EchoGuard()
+        try:
+            self.ex.echo = self.echo
+        except Exception:
+            pass
         self.web = None                                         # the browser extension (browsertabs): click and type by the page's own names when the screen has no text for it
         self._type_after = None                                 # text waiting for a numbered field to be picked
         self._recent: List[float] = []
@@ -615,6 +679,7 @@ class Control:
             return None
         now = self.clock() if now is None else now
         t = (text or "").strip()
+        self.echo.heard(t)
         from . import dictation as dic
         dn = self.dictation
         if dn.on:
@@ -663,6 +728,9 @@ class Control:
             self.stats["asked"] += 1
             return a.ask
         return self._do(a, now, title, blocked, privacy_paused)
+
+    def note_said(self, line: str) -> None:
+        self.echo.said(line)
 
     def window_changed(self, process: str) -> None:
         """A different window in front: the numbered list was about the last one."""
