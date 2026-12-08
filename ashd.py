@@ -358,6 +358,7 @@ def main() -> int:
         if cfg.get("corrections", {}).get("enabled", True):
             from src.brain import corrections  # noqa: E402
             corrections.configure(os.path.join(os.getcwd(), "state", "corrections.json"))
+        os.environ.setdefault("ASH_ALLOW_INSTALL", "1")   # the real daemon may pip-install what the user said yes to (doctor.pip_install); nothing else may
         runtime = AmbientRuntime(
             ash=ash,
             periphery=periphery,

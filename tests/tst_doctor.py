@@ -75,6 +75,9 @@ def main():
     used, said = rt.say("No.")
     check("a no installs nothing", got == [] and said and "won't download" in said[-1], str(said))
 
+    print("=== Y5b. Without the daemon's permission the real installer installs nothing ===")
+    os.environ.pop("ASH_ALLOW_INSTALL", None)
+    check("pip_install refuses outside ashd", doctor.pip_install(["definitely-not-a-package"]) == {"definitely-not-a-package": False})
     print("=== Y6. Offered once at a calm moment, not again for a week after a no ===")
     rt = tm.rig()
     rt._doctor_checks = cs

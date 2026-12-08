@@ -143,6 +143,8 @@ def pip_install(names: List[str]) -> Dict[str, bool]:
     """Really installs (only after a yes): one `pip install` per name, in this Python. Returns {name: worked}."""
     import subprocess
     done: Dict[str, bool] = {}
+    if os.environ.get("ASH_ALLOW_INSTALL") != "1":
+        return {n: False for n in names}                 # only the real daemon (ashd.py) installs; a test, a replay or a tool never does
     for n in names:
         try:
             r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", n], capture_output=True, timeout=1500)
