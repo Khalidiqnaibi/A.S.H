@@ -50,6 +50,7 @@ _DEFS: List[Tuple[str, str, str, bool, str]] = [
     ("read_page", PAGE, TEXT, False, r"(?:read|get|grab)\s+(?:the\s+)?(?:first\s+result|page|article|result|text|it|that)(?:\s+(?:from|of)\s+the\s+page)?"),
     ("summarize", TEXT, TEXT, False, r"(?:summari[sz]e|sum\s+up|give\s+me\s+the\s+gist\s+of|shorten|boil\s+down)(?:\s+(?:it|that|them|this))?"),
     ("about", TEXT, TEXT, False, r"(?:tell\s+me|what\s+does\s+(?:it|that|the\s+\w+)\s+say|show\s+me|pick\s+out|find)\s+(?:what\s+it\s+says\s+)?(?:about|on)\s+(?P<a>[\w .'-]{2,40}?)"),
+    ("learned", NONE, TEXT, False, r"(?:read|get|take|use|pull\s+up|bring\s+up)\s+(?:what\s+(?:you(?:'ve)?|i)\s+(?:learned|learnt|have\s+learned)|(?:the\s+|your\s+)?lessons?)\s+(?:from|about|on)\s+(?P<a>[\w .'-]{2,40}?)"),
     ("read_video", NONE, TEXT, False, r"(?:read|watch|get)\s+(?:the\s+|this\s+|that\s+)?(?:video|transcript|captions)(?:\s+in\s+front\s+of\s+me)?"),
     ("learn", TEXT, NONE, False, r"(?:learn|study)\s+(?:from\s+)?(?:it|that|this|them)"),
     ("read_screen", NONE, TEXT, False, r"(?:read|get|grab|take)\s+(?:the\s+|my\s+)?(?:screen|window|what(?:'s|\s+is)\s+on\s+(?:the\s+|my\s+)?screen)(?:\s+text)?"),
@@ -226,7 +227,7 @@ def run_calc(expr: str, prev: Any) -> str:
 def _say(name: str, arg: str) -> str:
     return {"find_files": f"find {arg}", "search_web": f"search for {arg}", "memory": f"search my memory for {arg}", "read_file": "read it", "read_page": "read the page",
             "summarize": "summarize it", "about": f"pick out what it says about {arg}", "note": "keep it as a note", "remember_as": f"remember it as {arg}", "copy": "copy it",
-            "say": "tell you", "read_screen": "read the screen", "read_clipboard": "read the clipboard", "when": f"only go on if it mentions {arg}", "act": arg, "read_video": "read the video", "learn": "learn from it"}.get(name, name)
+            "say": "tell you", "read_screen": "read the screen", "read_clipboard": "read the clipboard", "when": f"only go on if it mentions {arg}", "act": arg, "learned": f"take what I learned about {arg}", "read_video": "read the video", "learn": "learn from it"}.get(name, name)
 
 
 def parse(text: str) -> Optional[Dict[str, Any]]:
@@ -334,6 +335,7 @@ class Ctx:
     def note(self, text: str) -> bool: ...
     def remember(self, name: str, text: str) -> bool: ...
     def copy(self, text: str) -> bool: ...
+    def lesson(self, q: str) -> str: ...            # what was learned about a subject (the lesson and the parts of what was read that answer it)
     def read_video(self) -> str: ...                # the words (or the description) of the video in front
     def learn(self, text: str) -> str: ...          # keeps it as something learned; what to say
     def read_screen(self) -> str: ...               # the text of the window in front, by the screen reader (blocked and private windows give nothing)
@@ -404,6 +406,10 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 val, kind = ctx.read_page() or "", TEXT
                 if not val:
                     return _fail(run, i, st, "I couldn't read the page")
+            elif n == "learned":
+                val, kind = ctx.lesson(st.arg) or "", TEXT
+                if not val:
+                    return _fail(run, i, st, f"I haven't learned anything about {st.arg}")
             elif n == "read_video":
                 val, kind = ctx.read_video() or "", TEXT
                 if not val:

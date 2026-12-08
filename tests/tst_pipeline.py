@@ -41,6 +41,9 @@ class Fake(pl.Ctx):
     def memory(self, q):
         return "kept: " + q
 
+    def lesson(self, q):
+        return "From the talk: grep filters lines by a pattern." if "pipes" in q else ""
+
     def note(self, text):
         self.notes.append(text)
         return True
@@ -237,6 +240,12 @@ def main():
             return ""
     out, r = run("read the clipboard then summarize it", Empty())
     check("an empty clipboard stops it, naming the stage", out.startswith("Stopped at stage 1 (read the clipboard)") and r.state == "failed", out)
+    print("\n=== P13b. What was learned is a source ===")
+    check("'take what you learned about X' starts a pipe", names("take what you learned about pipes, then tell me") == ["learned", "say"], str(names("take what you learned about pipes, then tell me")))
+    out, r = run("take what you learned about pipes, pick out what it says about grep, then tell me", Fake())
+    check("and the lesson goes on through the other stages", "grep filters lines" in out and r.state == "done", out)
+    out, r = run("read the lessons on kayaks, then tell me", Fake())
+    check("nothing learned about it stops it, naming the subject", out.startswith("Stopped at stage 1") and "kayaks" in out and r.state == "failed", out)
     print("\n=== P14. A saved pipe on a schedule ===")
     nm = pl.Named(None)
     nm.add("pet check", "find the lease, summarize it, tell me what it says about pets")

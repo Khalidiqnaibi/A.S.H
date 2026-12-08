@@ -5878,6 +5878,17 @@ class AmbientRuntime:
                 except Exception:
                     return ""
 
+            def lesson(self, q):
+                try:
+                    from . import learnweb, passages as _p
+                    st = me._learn_store()
+                    ws = [w for w in _p.content_words(q)]
+                    parts = [f"{k}: {v.get('summary', '')}" for k, v in st.items.items() if learnweb.listable(k, v) and (not ws or any(w in (k + " " + str(v.get("summary", ""))).lower() for w in ws))]
+                    parts += [r["text"] for r in me._passages().search(q, k=3) if r["covers"] >= 0.5]
+                    return " ".join(parts)[:4000]
+                except Exception:
+                    return ""
+
             def memory(self, q):
                 nt = me.notes
                 return " ".join(n.said for n in (getattr(nt, "items", None) or []) if q.lower() in n.said.lower()) if nt is not None else ""
