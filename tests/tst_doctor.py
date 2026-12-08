@@ -75,6 +75,18 @@ def main():
     used, said = rt.say("No.")
     check("a no installs nothing", got == [] and said and "won't download" in said[-1], str(said))
 
+    print("=== Y6. Offered once at a calm moment, not again for a week after a no ===")
+    rt = tm.rig()
+    rt._doctor_checks = cs
+    now = rt.clock()
+    got = rt._missing_tools_note(None, now)
+    check("a free moment offers the download", got and "Want me to download" in got[0], str(got))
+    check("not twice in a day", rt._missing_tools_note(None, now + 3600) is None)
+    rt._installer = lambda names: {}
+    used, said = rt.say("No.")
+    check("a no is kept", said and "in a week" in said[-1], str(said))
+    check("and it is not offered for a week", rt._missing_tools_note(None, now + 3 * 86400) is None and rt._missing_tools_note(None, now + 8 * 86400) is not None)
+
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

@@ -39,6 +39,7 @@ effects at all.
 from __future__ import annotations
 
 import logging
+import json
 import os
 import tempfile
 import re
@@ -650,6 +651,8 @@ class AmbientRuntime:
                 "system_assessment", self._system_note, cooldown_s=6 * 3600.0, weight=0.9))
             self.moments.register(ProviderActivity(                 # a relation it worked out but was never told (temlink.py, step 37)
                 "relation_gap", self._tem_gap, cooldown_s=12 * 3600.0, weight=0.7, on_answer=self._tem_gap_answer))
+            self.moments.register(ProviderActivity(                 # 8 Dec: tools missing on this PC were never mentioned; said once at a calm moment
+                "missing_tools", self._missing_tools_note, cooldown_s=24 * 3600.0, weight=0.8))
         # Follow-ups: events the user mentioned, asked about once they are over.
         self.followups: Optional[FollowUps] = None
         if self.cfg.followups:
@@ -4021,7 +4024,8 @@ class AmbientRuntime:
         if pend and now - pend["at"] <= 180 and (yesno.is_yes(text) or yesno.is_no(text)):
             self._install_offer = None
             if not yesno.is_yes(text):
-                self._wonder_say(ev, type("R", (), {"say": "Okay, I won't download anything.", "outcome": "answered"})())
+                self._install_seen(declined_at=now)
+                self._wonder_say(ev, type("R", (), {"say": "Okay, I won't download anything. I'll ask again in a week -- or ask me what I'm missing.", "outcome": "answered"})())
                 return True
             names = list(pend["names"])
             run = getattr(self, "_installer", None) or doctor.pip_install
@@ -11329,6 +11333,52 @@ class AmbientRuntime:
             line = f"{who[0].upper() + who[1:]} answered “{r['text'][:60]}”" + (f" -- I read it as a {r['act']}" + (f" about {r['focus']}" if r['focus'] else "") if r["act"] else "") + "."
         self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
         return True
+
+    def _install_note_path(self) -> Optional[str]:
+        mp = getattr(self.cfg, "moments_path", None)
+        return os.path.join(os.path.dirname(os.path.abspath(mp)), "install_offer.json") if mp else None
+
+    def _missing_tools_note(self, env, now: float):
+        """A free moment: the optional tools missing on this PC, offered once -- not again for a week after a no, never while one is open (doctor.py)."""
+        from . import doctor
+        path = self._install_note_path()
+        seen = dict(getattr(self, "_install_mem", None) or {})
+        try:
+            if path and os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    seen.update(json.load(f) or {})
+        except Exception:
+            pass
+        if now - float(seen.get("declined_at", 0) or 0) < 7 * 86400 or now - float(seen.get("offered_at", 0) or 0) < 86400:
+            return None
+        try:
+            checks = getattr(self, "_doctor_checks", None) or doctor.run(probes={"ollama": lambda url: []})
+            q = doctor.offer(checks)
+        except Exception:
+            logger.debug("missing tools check failed", exc_info=True)
+            return None
+        if not q:
+            return None
+        self._install_offer = {"names": [c.fix[len("pip install "):] for c in doctor.installable(checks)], "at": now}
+        self._install_seen(offered_at=now)
+        return q, 0.6
+
+    def _install_seen(self, **kw) -> None:
+        self._install_mem = dict(getattr(self, "_install_mem", None) or {}, **kw)
+        path = self._install_note_path()
+        if not path:
+            return
+        try:
+            cur = {}
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    cur = json.load(f) or {}
+            cur.update(kw)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(cur, f)
+            os.replace(path + ".tmp", path)
+        except Exception:
+            logger.debug("install note save failed", exc_info=True)
 
     def _ustate(self):
         """The one record of how the person is now (userstate.py): the engagement dial and the mood, read by whatever decides how much ASH says."""
