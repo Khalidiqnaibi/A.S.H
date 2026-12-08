@@ -11539,6 +11539,19 @@ class AmbientRuntime:
         said[key] = now
         return True
 
+    _DID_IT_MYSELF = re.compile(r"^\W*(?:(?:never\s*mind|forget\s+it|ugh|ok(?:ay)?)[,.\s]+)?(?:i'?ll\s+do\s+it\s+myself|i\s+did\s+it\s+(?:myself|already)|i'?ll\s+just\s+do\s+it|never\s*mind,?\s+i\s+(?:got|found)\s+it)\W*$", re.I)
+
+    def _clip_busy(self, text: str) -> str:
+        """A quick run of short lines: the answer is cut to its first two sentences (brain-50-changes.md #45) -- the rest is one "more" away."""
+        us = getattr(self, "_userstate", None)
+        if us is None or us.modulators(self.clock())["arousal"] < 0.8:
+            return text
+        parts = re.split(r"(?<=[.!?])\s+", (text or "").strip())
+        if len(parts) <= 2:
+            return text
+        self._wmem().put("last_answer", text)                   # the whole of it, for "more" / "say the rest"
+        return " ".join(parts[:2])
+
     def _wmem(self):
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
         wm = getattr(self, "_wm", None)
@@ -11563,6 +11576,10 @@ class AmbientRuntime:
             return False
         self._ustate_last = key
         us = self._ustate()
+        if self._DID_IT_MYSELF.match(text):                      # the person did it themselves: the last answer failed them (brain-50-changes.md #39)
+            r = getattr(self, "_route_now", None)
+            if r and r.get("text") != text:
+                self._handler_reward(r["text"], r["handler"], True)
         try:
             from .userstate import TAIL_WINDOW_S, _FLAT
             tl = getattr(self, "_tails", None)
@@ -11612,7 +11629,7 @@ class AmbientRuntime:
         except Exception:
             pass
         rec = self.__dict__.setdefault("_rewards", {})
-        k = (self._line_key(line), route)
+        k = (self._line_key(line), route.strip("_"))
         n = rec.get(k, 0)
         rec[k] = n + 1 if bad else 0                       # one good turn on the line clears it
 
@@ -12603,6 +12620,10 @@ class AmbientRuntime:
                         self.unrouted.answered_elsewhere()
                 if to_ash:
                     self._after_answer(prompt, response)
+                    try:
+                        text = self._clip_busy(text)
+                    except Exception:
+                        logger.debug("busy clip failed", exc_info=True)
                     try:
                         _tl = self._answer_tail(ev, text)
                         if _tl:

@@ -37,6 +37,17 @@ def main():
         rt.say(line)
     used, said = rt.say("how does a quantum computer work?")
     check("arousal high: the answer alone", said and said[-1].strip() == "MODEL", str(said))
+    print("=== N2b. Busy: the answer is cut to two sentences; doing it yourself counts as a miss ===")
+    rt2 = tm.rig()
+    for line in ("open chrome", "next tab", "close it"):
+        rt2.say(line)
+    check("a long answer is cut", rt2._clip_busy("One. Two. Three. Four.") == "One. Two.")
+    check("a short one is left", rt2._clip_busy("One. Two.") == "One. Two.")
+    rt3 = tm.rig()
+    rt3.say("what do you remember about quasars")
+    rt3.say("never mind, I'll do it myself")
+    check("doing it yourself scores the last handler", any(n == 1 for (k, r), n in (getattr(rt3, "_rewards", {}) or {}).items()), str(getattr(rt3, "_rewards", {})))
+
     print("\n=== N3. Sleep consolidates episodes ===")
     t = [1_700_000_000.0]
     eps = Episodes(None, clock=lambda: t[0])
