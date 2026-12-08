@@ -198,6 +198,11 @@ def main():
     check("the gist ends at a sentence, not mid-word", "Bread made with a starter." in st_line and "hot oven" not in st_line, st_line)
     check("names: numbers and files are bad, subjects are not", lw.bad_name("3.6K") and lw.bad_name("(2) 12:30") and lw.bad_name("youtube.py") and not lw.bad_name("sourdough") and not lw.bad_name("Python 3"))
 
+    from src.daemon import front
+    check("what you told me: a statement is a telling; a request, or ASH's own words quoted back, is not",
+          front.is_telling("My brother likes chess.") and not front.is_telling("Recommend me videos about my conspiracy theory")
+          and not front.is_telling("About my conspiracy theory I told you about") and not front.is_telling("I said: hello"))
+
     print("\n=== Today, and forgetting one lesson (189 in ideas-2026-12-06-more.md) ===")
     import tst_modellast as tm
     rt = tm.rig()

@@ -115,6 +115,14 @@ def command_tail(text: str) -> Optional[str]:
 _TOLD = re.compile(r"^\W*(?:ash[,\s]+)?what\s+(?:did|have)\s+i\s+(?:tell|told|say|said)\s+(?:you|ash)\s+(?:about|on|of)\s+(?P<t>.+?)\W*$", re.I)
 
 
+_NOT_TOLD = re.compile(r"^(?:ash\b|hey\b|please\b|(?:recommend|show|tell|find|search|play|open|click|press|switch|give|make|write|explain|teach|learn|remind|what|who|how|why|when|where|which|can|could|would|should|do|does|did|is|are|was|about my|you told me|i said|i told you)\b)", re.I)
+
+
+def is_telling(s: str) -> bool:
+    """Was this line something the user TOLD ASH (a statement), rather than a request, a question or ASH's own words quoted back? 8 Dec 15:00: 'Recommend me videos about my conspiracy theory' came back as 'You told me: ...'."""
+    return not _NOT_TOLD.match((s or "").strip())
+
+
 def told_about(text: str) -> List[str]:
     m = _TOLD.match(text or "")
     if not m:
@@ -438,7 +446,7 @@ class Front:
                 pass
             if hits:
                 return self._say(ev, " / ".join(h[:200] for h in hits[:3]), "answer")
-            pieces = [p.strip() for line in sentences for p in re.split(r"(?<=[.!?])\s+", str(line)) if p.strip() and not p.strip().endswith("?")]     # what was SAID, not the questions asked after it
+            pieces = [p.strip() for line in sentences for p in re.split(r"(?<=[.!?])\s+", str(line)) if p.strip() and not p.strip().endswith("?") and is_telling(p.strip())]     # what was SAID, not the questions or requests, and not what I said back
             for tp in topics:
                 ws = [knowabout._stem(w) for w in knowabout._words(tp)]
                 for s in reversed(pieces):
