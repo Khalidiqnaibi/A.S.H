@@ -1,0 +1,10 @@
+[
+ {
+  "heard": "Ash, Linda is my assistant.",
+  "says": "Did you mean Linda is your sister?"
+ },
+ {
+  "heard": "Yes.",
+  "not": "own voice"
+ }
+]

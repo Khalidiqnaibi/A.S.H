@@ -117,7 +117,7 @@ def r5b_misheard_sister():
         check("nothing is kept as heard", rt.wonder.kb.relation_of("Linda") in (None, ""), str(rt.wonder.kb.relation_of("Linda")))
         rt.say("Yes.")
         check("a yes keeps her as the sister", rt.wonder.kb.relation_of("Linda") == "sister", str(rt.out[-1:]))
-        rt.say("Maya is my assistant")
+        rt.say("Ash, Maya is my assistant")
         rt.say("No.")
         check("a no keeps nothing", rt.wonder.kb.relation_of("Maya") in (None, ""), str(rt.out[-1:]))
     finally:

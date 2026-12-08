@@ -8130,7 +8130,7 @@ class AmbientRuntime:
     # Speech recognition turns "sister" into "assistant" (8 Dec: "Linda is my sister" was heard as "Linda is my assistant"); a person
     # introduced as someone's assistant is asked about once rather than kept as heard.
     _ROLE_HEARD = {"assistant": "sister", "assistance": "sister", "resistant": "sister"}
-    _BARE_ROLE = re.compile(r"^\W*(?P<n>[A-Z][a-z'\-]{1,19})\s+is\s+my\s+(?P<r>[a-z]{3,14})\s*[.!]*\s*$")
+    _BARE_ROLE = re.compile(r"^\W*(?i:(?:hey\s+)?ash[,\s]+)?(?i:remember\s+(?:that\s+)?)?(?P<n>[A-Z][a-z'\-]{1,19})\s+is\s+my\s+(?P<r>[a-z]{3,14})\s*[.!]*\s*$")
     _NOT_NAMES = {"This", "That", "He", "She", "It", "There", "Here", "Who", "What", "Ash", "Everything", "Nothing", "Something"}
 
     def _role_statement(self, ev, now: float) -> bool:
@@ -10189,7 +10189,7 @@ class AmbientRuntime:
     def _wonder_say(self, ev, rep):
         try:                                     # the use record: which handler answered (for the once-a-day tip about a feature never used)
             _n = sys._getframe(1).f_code.co_name
-            if _n == "say":
+            if _n == "say" or (_n.endswith("_say") and _n not in ("_say", "_wonder_say")):
                 _n = sys._getframe(2).f_code.co_name
             if _n.endswith("_request"):
                 _u = self.__dict__.setdefault("_used_features", {})
