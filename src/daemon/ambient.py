@@ -10433,7 +10433,7 @@ class AmbientRuntime:
                         _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                         try:
-                            from .situation import _PRONOUN_Q
+                            from .turnstate import _PRONOUN_Q
                             if _rd.act != "command" and not _PRONOUN_Q.match(_t0 or ""):
                                 self._wmem().put("topic", _rd.focus)      # what "it" and "that" point to next (situation.py)
                         except Exception:
@@ -11543,7 +11543,7 @@ class AmbientRuntime:
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
         wm = getattr(self, "_wm", None)
         if wm is None:
-            from .situation import WorkingMemory
+            from .turnstate import WorkingMemory
             wm = self._wm = WorkingMemory(clock=lambda: self.clock())
         return wm
 
@@ -11648,7 +11648,7 @@ class AmbientRuntime:
             if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now):
                 return True
             try:
-                from .situation import Situation, resolve
+                from .turnstate import Situation, resolve
                 _r = resolve(str(getattr(ev, "text", "") or ""), self._wmem(), now)
                 if _r:
                     ev.meta = dict(getattr(ev, "meta", None) or {})
@@ -12635,7 +12635,7 @@ class AmbientRuntime:
         if not text:
             return
 
-        if not to_ash and not self._may_volunteer(text, now):
+        if not to_ash and not self._may_volunteer(text, self.clock()):
             return
         try:
             self.response_sink(text, {
