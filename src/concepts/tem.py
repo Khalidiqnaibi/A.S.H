@@ -484,7 +484,8 @@ class TEM:
         data = {"v": 1, "families": {}, "envs": {}, "score": {f: list(d) for f, d in self.score.items()}, "events": self.events}
         for n, fam in self.families.items():
             data["families"][n] = {"actions": list(fam.actions), "tags": {a: dict(c) for a, c in fam.target_tags.items()},
-                                   "rules": {a: [[[list(s) for s in r], st.evidence] for r, st in rs.items()] for a, rs in fam.rules.items()}}
+                                   "rules": {a: [[[list(s) for s in r], {k: v for k, v in st.evidence.items() if not k.startswith("__prior")}] for r, st in rs.items()]
+                                     for a, rs in fam.rules.items()}}
         for n, e in self.envs.items():
             data["envs"][n] = {"family": e.family, "nodes": e.nodes, "cur": e.cur, "private": e.private,
                                "edges": [[u, a, w, e.count.get((u, a, w), 1)] for u, d in e.out.items() for a, ws in d.items() for w in sorted(ws)]}

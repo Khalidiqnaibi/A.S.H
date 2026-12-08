@@ -49,6 +49,9 @@ SYMMETRIC = {"married": "partner", "partners": "partner", "siblings": "sibling",
 _TOLD = re.compile(r"^\s*(?P<a>.+?)\s+is\s+(?P<b>.+?)'s\s+(?P<r>[a-z -]+?)\s*$", re.I)
 
 
+PROJECT_MIN = 20
+_COMMANDY = re.compile(r"^(?:click|press|open|close|switch|scroll|type|go|show|play|stop|search|find|select|copy|paste|refresh|minimi[sz]e|maximi[sz]e|ash)\b", re.I)
+
 _PRIOR = None
 
 
@@ -71,6 +74,8 @@ class Link:
         self.asked: set = set()
         self.rejected: set = set()                        # (person, relation) guesses the person said no to
         self._want_prior = prior
+        self._prior_done = False
+        self._proj = {}
         self._side = os.path.join(state_dir, "temlink.json")     # what was asked and refused, kept across restarts
         try:
             with open(self._side, encoding="utf-8") as f:
@@ -83,8 +88,9 @@ class Link:
     def _prior(self) -> None:
         """The kinship rules, learned once per process from made-up families, the first time people are needed -- not at
         start-up, where a second of training would hold up whatever touched the engine first."""
-        if not self._want_prior or self.engine.families["people"].trusted_rules("cousin"):
+        if not self._want_prior or self._prior_done:
             return
+        self._prior_done = True
         global _PRIOR
         if _PRIOR is None:
             scratch = T.TEM()
@@ -96,6 +102,9 @@ class Link:
             for r, st in rs.items():
                 if r not in mine:
                     mine[r] = T.RuleStats(dict(st.evidence))
+                else:
+                    for k, v in st.evidence.items():                  # the made-up places are not saved (they were most of the file); they are learned again here
+                        mine[r].evidence.setdefault(k, v)
         for a, c in _PRIOR[1].items():
             fam.target_tags.setdefault(a, T.Counter()).update(c)
 
@@ -151,7 +160,11 @@ class Link:
         # Every switch goes on the computer's one map (8 Dec replay: split by project, 297 switches made 35 maps too thin
         # to learn a habit from); a project with a name also keeps its own.
         out = None
-        for env in ["pc:general"] + (["pc:" + project.strip().lower()] if project.strip() else []):
+        proj = project.strip().lower()
+        if proj:
+            self._proj[proj] = self._proj.get(proj, 0) + 1
+        own = ["pc:" + proj] if proj and ("pc:" + proj in self.engine.envs or self._proj[proj] >= PROJECT_MIN) else []   # a project's own map only once it has enough to learn from
+        for env in ["pc:general"] + own:
             e = self.engine.envs.get(env)
             if e is not None and e.cur == T.key(app):
                 continue
@@ -186,8 +199,8 @@ class Link:
     # ------------------------------------------------------------------ conversation (steps 19-20)
     def topic(self, focus: str, before: List[str], vec: Any = None) -> None:
         f = T.key(focus)
-        if not f or not enabled():
-            return
+        if not f or not enabled() or _COMMANDY.match(f) or len(f.replace(" ", "")) < 4:
+            return                                           # a command or a mishearing is not a subject
         env = "conversation:" + datetime.fromtimestamp(self.clock()).date().isoformat()
         if before and before[0] == f:
             return
@@ -556,6 +569,9 @@ class Link:
                             if checked > 4000:
                                 break
             dropped = 0
+            for n in [n for n, e in self.engine.envs.items() if n.startswith("pc:") and n != "pc:general" and len(e.nodes) < 3]:
+                self.engine.forget_env(n)                  # a project map too thin to learn anything from
+                dropped += 1
             for fam in self.engine.families.values():
                 for a, rs in fam.rules.items():
                     for r in [r for r, st in rs.items() if st.places >= 3 and st.precision < 0.5]:

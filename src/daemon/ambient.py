@@ -2562,6 +2562,8 @@ class AmbientRuntime:
                     return None
                 state = os.environ.get("ASH_BRAIN_STATE", os.path.join(os.getcwd(), "state", "brain"))
                 logs = os.path.dirname(os.path.abspath(self.cfg.repair_path)) if getattr(self.cfg, "repair_path", None) else None
+                if logs and os.path.isdir(os.path.join(os.path.dirname(logs), "logs")):
+                    logs = os.path.join(os.path.dirname(logs), "logs")   # the review reads logs/tem_shadow.jsonl
                 lk = self._temlink = temlink.Link(state, clock=lambda: self.clock(), log_dir=logs)
             except Exception:
                 logger.exception("The where-engine could not start")
@@ -10285,7 +10287,7 @@ class AmbientRuntime:
                         self.brain.learned_note = ""               # what was just learned belongs to the line it was learned for
                     _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
                                                                everyday=lambda w, _w=_words: w.lower() in _w)
-                    if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
+                    if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why", "command") and _rd.focus:
                         _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                         try:
