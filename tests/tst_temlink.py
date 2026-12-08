@@ -91,7 +91,7 @@ def main():
     print("\n=== C6. Routes, running ahead, anticipation, the day, analogy, a free moment's question ===")
     used, said = rt.say("how are Noor and Lina connected?")
     check("how two people are connected, by the shortest chain", said and "Noor is Maya's son" in said[-1] and "Lina" in said[-1], str(said))
-    check("running ahead: after slack comes code, then chrome", lk.next_apps(n=2) == ["code", "chrome"], str(lk.next_apps(n=2)))
+    check("running ahead: from code (the thesis switch is on the computer's one map too), chrome, then slack", lk.next_apps(n=2) == ["chrome", "slack"], str(lk.next_apps(n=2)))
     from src.daemon import anticipate
     a = anticipate.Anticipator(clock=lambda: 1e9)
     n = a.step(anticipate.World(now=1e9, next_app=("chrome", "after code, 5 times")))
