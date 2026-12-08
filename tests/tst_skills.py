@@ -215,6 +215,14 @@ def main():
     from src.daemon import digest as dg
     path = dg.write(tempfile.mkdtemp(), None, None, extra=lines)
     check("written under 'What you taught me'", "## What you taught me" in open(path, encoding="utf-8").read())
+    print("\n=== S7. 8 Dec: the ways people teach ===")
+    got = sk.parse_lesson("when I say focus mode, open spotify and open discord")
+    check("'when I say X, a and b': X, two steps", got and got["phrase"] == "focus mode" and [s["do"] for s in got["steps"]] == ["open_url", "open_app"], str(got))
+    got = sk.parse_lesson("when I say hi there, you should open notepad")
+    check("'you should' is not a step", got and got["steps"] == [{"do": "open_app", "app": "notepad"}], str(got))
+    got = sk.parse_lesson("let me teach you how to open my notes: open notepad")
+    check("'let me teach you how to X: ...'", got and got["phrase"] == "open my notes", str(got))
+    check("'let me teach you how to X' alone asks for the steps", sk.parse_lesson("let me teach you how to open my notes") is None and sk.ASK_STEPS.match("let me teach you how to open my notes"))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 

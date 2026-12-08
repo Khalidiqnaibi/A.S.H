@@ -2704,6 +2704,10 @@ class AmbientRuntime:
             lesson = sk_mod.parse_lesson(text)
         except sk_mod.LessonError as e:
             return say(str(e))
+        _ask = sk_mod.ASK_STEPS.match(text) if lesson is None else None
+        if _ask:
+            ph = _ask.group("phrase").strip(" .")
+            return say(f"Go ahead -- say it in one line: “to {ph}: open …, then …”. I can open apps and pages, press keys, type, click what's on the screen, wait and read.")
         if lesson is not None:
             msg, undo = sk.teach(lesson, now=now)
             self.undo.push(f"how to {lesson['phrase']}", undo, now)

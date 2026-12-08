@@ -185,7 +185,9 @@ def combo_keys(spoken: str) -> Optional[List[str]]:
 def split_clauses(body: str) -> List[str]:
     t = re.sub(r"\s+dot\s+", ".", body or "", flags=re.I)
     t = re.sub(r"((?:if|when)\s+the\s+(?:page|screen)\s+(?:shows?|says?|has)\s+[^,;]+?),\s*(?:then\s+)?(do|run)\s", lambda m: m.group(1) + "§ " + m.group(2) + " ", t, flags=re.I)
-    parts = re.split(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\.\s+(?=[A-Z])|\s+and\s+then\s+|\s+then\s+)", t)
+    # "open spotify and open discord" is two steps (8 Dec: it became one app called "spotify and open discord"); a plain "and" splits only before a step's verb.
+    parts = re.split(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\.\s+(?=[A-Z])|\s+and\s+then\s+|\s+then\s+|\s+and\s+(?=(?:open|go\s+to|press|type|click|search|wait|read|copy|paste|"
+                     r"note|remember|say|tell|run|do|switch|close|scroll)\b))", t, flags=re.I)
     return [p.strip(" .,;").replace("§", ",") for p in parts if p and p.strip(" .,;")]
 
 
@@ -201,7 +203,7 @@ def check_allowed(steps: List[Dict[str, Any]]) -> None:
                     raise LessonError("I won't learn a step that types something like a password or a card number.")
 
 
-_HEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|please|now)[,\s]+)*(?:to|when\s+i\s+say|teach\s+you\s+to|learn\s+to|learn\s+how\s+to|here'?s\s+how\s+to|"
+_HEAD = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|please|now)[,\s]+)*(?:to|when\s+i\s+say|(?:let\s+me\s+|i'?ll\s+|i\s+(?:want\s+to|will)\s+)?teach\s+you\s+(?:how\s+)?to|learn\s+to|learn\s+how\s+to|here'?s\s+how\s+to|"
                    r"this\s+is\s+how\s+(?:you|to))\s+(?P<phrase>[^:,]{3,70}?)\s*(?:,?\s*(?:means?|is\s+to|you\s+(?:should|do))\s*:?|:)\s*(?P<body>.{6,600})$", re.I)
 
 
@@ -213,9 +215,18 @@ def _slots_of(phrase: str) -> List[str]:
     return out[:2]
 
 
+# "Let me teach you how to open my notes" with no steps yet: ASH asks for them in a form it can take.
+ASK_STEPS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|please|now)[,\s]+)*(?:let\s+me|i'?ll|i\s+(?:want\s+to|will|can))\s+teach\s+you\s+(?:how\s+)?to\s+(?P<phrase>[^:,]{3,70}?)\W*$", re.I)
+
+
 def parse_lesson(text: str) -> Optional[Dict[str, Any]]:
     """The skill taught in a sentence, or None when the sentence is not a lesson. LessonError (with what to say) when it is, but cannot be taken."""
-    m = _HEAD.match((text or "").strip())
+    text = (text or "").strip()
+    # "When I say focus mode, open spotify and open discord": the comma after the phrase is the colon (8 Dec: this went to the model).
+    text = re.sub(r"^(\W*(?:(?:hey\s+)?ash[,\s]+)?when(?:ever)?\s+i\s+say\s+[\"'“]?[^:,\"'”]{3,70}?[\"'”]?)\s*,\s*", lambda m: m.group(1) + ": ", text, count=1, flags=re.I)
+    text = re.sub(r"^([^:]{6,90}:\s*)(?:you\s+should|please|then|just|i\s+want\s+you\s+to)\s+", lambda m: m.group(1), text, count=1, flags=re.I)
+    text = re.sub(r"^(\W*(?:(?:hey\s+)?ash[,\s]+)?when(?:ever)?\s+i\s+say\s+)[\"'“]([^\"'”]{3,70})[\"'”]", lambda m: m.group(1) + m.group(2), text, count=1, flags=re.I)
+    m = _HEAD.match(text)
     if not m:
         return None
     phrase = re.sub(r"\s+", " ", m.group("phrase").strip(" ."))
