@@ -49,6 +49,9 @@ SYMMETRIC = {"married": "partner", "partners": "partner", "siblings": "sibling",
 _TOLD = re.compile(r"^\s*(?P<a>.+?)\s+is\s+(?P<b>.+?)'s\s+(?P<r>[a-z -]+?)\s*$", re.I)
 
 
+_PRIOR = None
+
+
 def enabled() -> bool:
     return str(os.environ.get("ASH_TEM", "1")).strip().lower() not in ("0", "off", "false", "no")
 
@@ -66,9 +69,26 @@ class Link:
         self.trail: deque = deque(maxlen=12)              # the conversation's subjects, in order (where were we)
         self.last_guess: Optional[Dict[str, Any]] = None  # the relation last offered as a guess, for "yes" / "no, she's my cousin"
         self.asked: set = set()
-        if prior and not self.engine.families["people"].trusted_rules("cousin"):
-            T.kinship_prior(self.engine)
-            self.engine.save()
+        self._want_prior = prior
+
+    def _prior(self) -> None:
+        """The kinship rules, learned once per process from made-up families, the first time people are needed -- not at
+        start-up, where a second of training would hold up whatever touched the engine first."""
+        if not self._want_prior or self.engine.families["people"].trusted_rules("cousin"):
+            return
+        global _PRIOR
+        if _PRIOR is None:
+            scratch = T.TEM()
+            T.kinship_prior(scratch)
+            _PRIOR = (scratch.families["people"].rules, scratch.families["people"].target_tags)
+        fam = self.engine.families["people"]
+        for a, rs in _PRIOR[0].items():
+            mine = fam.rules.setdefault(a, {})
+            for r, st in rs.items():
+                if r not in mine:
+                    mine[r] = T.RuleStats(dict(st.evidence))
+        for a, c in _PRIOR[1].items():
+            fam.target_tags.setdefault(a, T.Counter()).update(c)
 
     # ------------------------------------------------------------------ bookkeeping
     def _shadow(self, family: str, env: str, action: str, r: Dict[str, Any]) -> None:
@@ -179,6 +199,7 @@ class Link:
         """What ASH was told about people becomes the people map; once per fact."""
         if kb is None or not enabled():
             return 0
+        self._prior()
         n = 0
         with self._lock:
             for k, p in list((getattr(kb, "people", {}) or {}).items()):
@@ -211,6 +232,7 @@ class Link:
 
     def guesses(self, about: Optional[str] = None) -> List[Tuple[str, T.Prediction]]:
         """Relations to you that were never said, worked out from the ones that were: (relation, prediction)."""
+        self._prior()
         env = self.engine.envs.get("people:me")
         if env is None:
             return []
