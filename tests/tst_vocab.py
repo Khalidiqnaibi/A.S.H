@@ -20,14 +20,14 @@ check = tw.check
 def v1_prompt():
     print("\n=== V1. The prompt ===")
     m = MicrophoneSensor(enabled=False)
-    check("with no words, the prompt is what it always was", m.prompt_hint() == "Talking to Ash, my assistant.")
+    check("with no words, the prompt is what it always was", m.prompt_hint() == "Talking to Ash.")
     m.hint_words = lambda: ["Khalid", "Linda", "NoSQL", "linda", "", "x" * 40]
     p = m.prompt_hint()
-    check("words are listed, once each, long junk dropped", p == "Talking to Ash, my assistant. Words I use: Khalid, Linda, NoSQL.", p)
+    check("words are listed, once each, long junk dropped", p == "Talking to Ash. Words I use: Khalid, Linda, NoSQL.", p)
     m.hint_words = lambda: [f"Word{i}" for i in range(60)]
     check("at most 25 of them", len(m.prompt_hint().split(":")[1].split(",")) == 25, m.prompt_hint())
     m.hint_words = lambda: 1 / 0
-    check("a failing source does not break hearing", m.prompt_hint() == "Talking to Ash, my assistant.")
+    check("a failing source does not break hearing", m.prompt_hint() == "Talking to Ash.")
 
 
 def v2_runtime():

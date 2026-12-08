@@ -518,7 +518,12 @@ class MicrophoneSensor(Sensor):
         """One complete utterance: transcribe (unless the early transcription already did) and queue it."""
         duration = len(audio) / SAMPLE_RATE
         if text is None:
-            if self.wake is not None and not self.wake.allows(duration):
+            try:
+                from .echo import guard as _g
+                waiting = _g.awaiting(time.time())           # ASH just asked something: the answer needs no wake word
+            except Exception:
+                waiting = False
+            if self.wake is not None and not waiting and not self.wake.allows(duration):
                 logger.debug("Mic: %.2fs clip without the wake word (not transcribed)", duration)
                 return
             text = self.transcribe(audio)
@@ -590,7 +595,7 @@ class MicrophoneSensor(Sensor):
 
     def prompt_hint(self) -> str:
         """"Talking to Ash, my assistant. Words I use: Khalid, Linda, NoSQL." -- short, because the recogniser reads it all."""
-        base = "Talking to Ash, my assistant."
+        base = "Talking to Ash."                             # 8 Dec: "my assistant" in the hint pulled "Linda is my sister" to "assistant"
         try:
             words = [str(w).strip() for w in (self.hint_words() or []) if str(w).strip()]
         except Exception:

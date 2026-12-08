@@ -112,6 +112,11 @@ def e4_mic():
     g = rig()
     g.said("Yes.", start=3100.0, seconds=1.0)
     check("ASH saying just Yes. is still its echo", g.is_echo("Yes.", heard_at=3101.5, duration=0.6))
+    g = rig()
+    g.said("Want me to download them?", start=3200.0, seconds=2.0)
+    check("after a question it waits for the answer", g.awaiting(3205.0) and not g.awaiting(3240.0))
+    g.said("Done.", start=3210.0, seconds=1.0)
+    check("after a statement it does not", not g.awaiting(3211.5))
 
     print("\n=== E4. The microphone ===")
     import numpy as np

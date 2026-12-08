@@ -53,7 +53,7 @@ class EchoGuard:
             return
         dur = seconds if seconds is not None else max(1.5, len(text) / 14.0)
         with self._lock:
-            self._said.append({"words": ws, "start": start, "end": start + dur})
+            self._said.append({"words": ws, "start": start, "end": start + dur, "asked": (text or "").rstrip().endswith("?")})
 
     def done(self, at: Optional[float] = None):
         """ASH stopped speaking (finished, or was cut off)."""
@@ -61,6 +61,13 @@ class EchoGuard:
         with self._lock:
             if self._said:
                 self._said[-1]["end"] = at
+
+    def awaiting(self, at: Optional[float] = None, window: float = 20.0) -> bool:
+        """ASH's last line was a question and it ended a moment ago: what comes next is most likely the answer, so it is heard without the wake word."""
+        at = self.clock() if at is None else at
+        with self._lock:
+            last = self._said[-1] if self._said else None
+        return bool(last and last.get("asked") and last["start"] <= at <= last["end"] + window)
 
     def is_echo(self, text: str, heard_at: Optional[float] = None, duration: float = 0.0) -> bool:
         """Was this utterance ASH's own voice coming back?"""
