@@ -8089,6 +8089,56 @@ class AmbientRuntime:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
 
+    # Speech recognition turns "sister" into "assistant" (8 Dec: "Linda is my sister" was heard as "Linda is my assistant"); a person
+    # introduced as someone's assistant is asked about once rather than kept as heard.
+    _ROLE_HEARD = {"assistant": "sister", "assistance": "sister", "resistant": "sister"}
+    _BARE_ROLE = re.compile(r"^\W*(?P<n>[A-Z][a-z'\-]{1,19})\s+is\s+my\s+(?P<r>[a-z]{3,14})\s*[.!]*\s*$")
+    _NOT_NAMES = {"This", "That", "He", "She", "It", "There", "Here", "Who", "What", "Ash", "Everything", "Nothing", "Something"}
+
+    def _role_statement(self, ev, now: float) -> bool:
+        """"Linda is my sister", said plainly (without "remember"), is kept; "Linda is my assistant" is offered back as "Did you mean sister?",
+        and a yes keeps the sister. Nothing is kept as the wrong word."""
+        w = self.wonder
+        if w is None or not self._user_source(ev) or self._is_guest(ev):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+        pend = getattr(self, "_role_offer", None)
+        if pend and now - pend["at"] <= 120:
+            from . import yesno
+            if yesno.is_yes(text) or yesno.is_no(text):
+                self._role_offer = None
+                if not yesno.is_yes(text):
+                    return self._role_say(ev, "Okay, I won't keep that.")
+                done = remembering.remember(w.kb, f"remember {pend['n']} is my {pend['r']}", str(getattr(self.brain, "user", "") or ""))
+                if done is None:
+                    return False
+                say, undo = done
+                if undo is not None:
+                    self.undo.push(say.replace("Got it -- ", "").rstrip("."), undo, now)
+                return self._role_say(ev, say)
+        m = self._BARE_ROLE.match(text)
+        if not m or m.group("n") in self._NOT_NAMES or not self._meant_for_ash(ev):
+            return False
+        n, r = m.group("n"), m.group("r").lower()
+        if r in self._ROLE_HEARD:
+            self._role_offer = {"n": n, "r": self._ROLE_HEARD[r], "at": now}
+            return self._role_say(ev, f"Did you mean {n} is your {self._ROLE_HEARD[r]}? I heard \u201c{r}\u201d.")
+        from .wondering import ROLE_CANON
+        if r not in ROLE_CANON:
+            return False
+        done = remembering.remember(w.kb, f"remember {n} is my {r}", str(getattr(self.brain, "user", "") or ""))
+        if done is None:
+            return False
+        say, undo = done
+        if undo is not None:
+            self.undo.push(say.replace("Got it -- ", "").rstrip("."), undo, now)
+        return self._role_say(ev, say)
+
+    def _role_say(self, ev, line: str) -> bool:
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+        self._last_why = {"kind": "memory"}
+        return True
+
     def _correct_request(self, ev, now: float) -> bool:
         """"My brother is not Omar" / "Omar isn't my brother" / "that's wrong, Linda is my cousin": the wrong relation comes out (or is replaced), what
         changed is said, and the line is kept in state/failures.jsonl (a fact it held that was wrong is a failure worth reading later)."""
@@ -11368,6 +11418,8 @@ class AmbientRuntime:
         if not loose and self._clock_request(ev, now):
             return True
         if not loose and self._bare_stop_request(ev, now):
+            return True
+        if not loose and self._role_statement(ev, now):
             return True
         if self.wonder is not None and not guest and not loose:
             rep = self._wonder_hear(ev, now)

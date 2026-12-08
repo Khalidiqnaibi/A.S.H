@@ -106,6 +106,24 @@ def r4_undo():
         te.stop_all(rt)
 
 
+def r5b_misheard_sister():
+    print("\n=== R5b. A plain statement is kept; a misheard sister is offered back ===")
+    rt = rig()
+    try:
+        rt.say("Omar is my cousin.")
+        check("a plain statement is kept", rt.wonder.kb.relation_of("Omar") == "cousin", str(rt.out[-1:]))
+        rt.say("Linda is my assistant.")
+        check("the near-sounding word is asked about", "Did you mean" in rt.out[-1] and "sister" in rt.out[-1], rt.out[-1])
+        check("nothing is kept as heard", rt.wonder.kb.relation_of("Linda") in (None, ""), str(rt.wonder.kb.relation_of("Linda")))
+        rt.say("Yes.")
+        check("a yes keeps her as the sister", rt.wonder.kb.relation_of("Linda") == "sister", str(rt.out[-1:]))
+        rt.say("Maya is my assistant")
+        rt.say("No.")
+        check("a no keeps nothing", rt.wonder.kb.relation_of("Maya") in (None, ""), str(rt.out[-1:]))
+    finally:
+        te.stop_all(rt)
+
+
 def r5_family():
     print("\n=== R5. Family is not overwritten ===")
     rt = rig()
@@ -453,6 +471,7 @@ if __name__ == "__main__":
     r2_r3_stored()
     r4_undo()
     r5_family()
+    r5b_misheard_sister()
     r6_identity()
     r7_source()
     r8_sanitiser()

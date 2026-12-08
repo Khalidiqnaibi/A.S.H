@@ -73,6 +73,7 @@ BASELINE = {
     "_ux_request",
     "_forget_request",
     "_remember_request",
+    "_role_statement",
     "_old_name_request",
     "_about_me_request",
     "_who_request",
