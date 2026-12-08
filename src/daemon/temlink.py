@@ -145,7 +145,11 @@ class Link:
     def next_app(self, project: str = "") -> Optional[T.Prediction]:
         env = "pc:" + (project.strip().lower() or "general")
         p = self.engine.predict(env, "switch_app")
-        return p[0] if p and p[0].conf >= 0.6 else None
+        return p[0] if p and p[0].conf >= 0.6 and (len(p) > 1 or not p[0].direct or self._taken(env, p[0].node) >= 3) else None
+
+    def _taken(self, env_name: str, w: str) -> int:
+        e = self.engine.envs.get(env_name)
+        return e.count.get((e.cur, "switch_app", w), 0) if e is not None and e.cur else 0
 
     def usual_after(self, app: str, project: str = "", steps: int = 3) -> List[Tuple[str, int]]:
         """What usually follows `app`, as a short chain: ("chrome", 9) -- from how often each link was taken."""
@@ -154,11 +158,11 @@ class Link:
             return []
         out, cur = [], T.key(app)
         for _ in range(steps):
-            nxt = sorted((env.out.get(cur) or {}).get("switch_app", ()), key=lambda w: -env.nodes[w]["seen"])
+            nxt = sorted((env.out.get(cur) or {}).get("switch_app", ()), key=lambda w, c=cur: -env.count.get((c, "switch_app", w), 1))
             nxt = [w for w in nxt if w not in [o for o, _ in out] and w != T.key(app)]
             if not nxt:
                 break
-            out.append((nxt[0], env.nodes[nxt[0]]["seen"]))
+            out.append((nxt[0], env.count.get((cur, "switch_app", nxt[0]), 1)))
             cur = nxt[0]
         return out
 

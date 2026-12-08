@@ -166,6 +166,7 @@ class Env:
         self.back: Dict[str, Dict[str, Set[str]]] = {}
         self.cur: Optional[str] = None
         self.private = False
+        self.count: Dict[Tuple[str, str, str], int] = {}       # how often each link was taken: a habit is the link taken most
 
     def node(self, obs: str, tag: Optional[str] = None) -> str:
         k = key(obs)
@@ -178,13 +179,15 @@ class Env:
     def has_edge(self, u: str, a: str, w: str) -> bool:
         return w in (self.out.get(u) or {}).get(a, ())
 
-    def add_edge(self, u: str, a: str, w: str) -> None:
+    def add_edge(self, u: str, a: str, w: str, n: int = 1) -> None:
+        self.count[(u, a, w)] = self.count.get((u, a, w), 0) + n
         self.out.setdefault(u, {}).setdefault(a, set()).add(w)
         self.back.setdefault(w, {}).setdefault(a, set()).add(u)
 
     def drop_edge(self, u: str, a: str, w: str) -> None:
         (self.out.get(u) or {}).get(a, set()).discard(w)
         (self.back.get(w) or {}).get(a, set()).discard(u)
+        self.count.pop((u, a, w), None)
 
     def neighbours(self, u: str) -> Iterable[Tuple[Step, str]]:
         for a, ws in (self.out.get(u) or {}).items():
@@ -323,7 +326,9 @@ class TEM:
         hit: Optional[bool] = None
         if pred:
             hit = pred[0].node == w
-            if not pred[0].direct:
+            # Scored when there was something to get wrong: a link worked out by rule, or a habit with more than one way
+            # out (after VS Code: Chrome 9 times, Slack twice). A place with only one way out is not a prediction.
+            if not pred[0].direct or len(pred) > 1 or pred[0].conf < 1.0:
                 self.score.setdefault(family, deque(maxlen=100)).append(1 if hit else 0)
         if u and a and learn and not env.private:
             new = not env.has_edge(u, a, w)
@@ -369,9 +374,13 @@ class TEM:
         u = key(frm) if frm else env.cur
         if a is None or u is None or u not in env.nodes:
             return []
-        direct = sorted((env.out.get(u) or {}).get(a, ()))
+        direct = (env.out.get(u) or {}).get(a, ())
         if direct:
-            return [Prediction(w, env.nodes[w]["obs"], 1.0, True) for w in direct]
+            n = {w: env.count.get((u, a, w), 1) for w in direct}
+            total = float(sum(n.values()))
+            if fam.name == "people" or total <= 1:
+                return [Prediction(w, env.nodes[w]["obs"], 1.0, True) for w in sorted(direct)]
+            return [Prediction(w, env.nodes[w]["obs"], n[w] / total, True) for w in sorted(direct, key=lambda w: (-n[w], w))]
         req = fam.required_tag(a)
         votes: Dict[str, float] = {}
         sure: Dict[str, float] = {}
@@ -478,7 +487,7 @@ class TEM:
                                    "rules": {a: [[[list(s) for s in r], st.evidence] for r, st in rs.items()] for a, rs in fam.rules.items()}}
         for n, e in self.envs.items():
             data["envs"][n] = {"family": e.family, "nodes": e.nodes, "cur": e.cur, "private": e.private,
-                               "edges": [[u, a, w] for u, d in e.out.items() for a, ws in d.items() for w in sorted(ws)]}
+                               "edges": [[u, a, w, e.count.get((u, a, w), 1)] for u, d in e.out.items() for a, ws in d.items() for w in sorted(ws)]}
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -508,8 +517,8 @@ class TEM:
                     continue
                 e = self.envs[n] = Env(n, ed["family"])
                 e.nodes, e.cur, e.private = dict(ed.get("nodes") or {}), ed.get("cur"), bool(ed.get("private"))
-                for u, a, w in ed.get("edges") or []:
-                    e.add_edge(u, a, w)
+                for row in ed.get("edges") or []:
+                    e.add_edge(row[0], row[1], row[2], int(row[3]) if len(row) > 3 else 1)
             self.score = {f: deque(v, maxlen=100) for f, v in (data.get("score") or {}).items()}
             self.events = int(data.get("events") or 0)
         except (TypeError, ValueError, KeyError, IndexError):

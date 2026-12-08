@@ -160,6 +160,18 @@ def main():
     check("what was at that place", hip.recall_what(("home", "coffee"))[0].text == "coffee" and mw.what_at("home", "coffee") == "coffee")
     check("and by name", sorted(mw.where("Coffee")) == [("home", "coffee"), ("office", "coffee")])
 
+    print("\n=== T6b. Habits: the link taken most ===")
+    hb = T.TEM()
+    for nxt in ("chrome", "chrome", "slack", "chrome"):
+        hb.teleport("pc:x", "pc", "code")
+        hb.observe("pc:x", "pc", "switch_app", nxt)
+    p = hb.predict("pc:x", "switch_app", frm="code")
+    check("after code: chrome 3 times of 4, then slack", [x.obs for x in p] == ["chrome", "slack"] and abs(p[0].conf - 0.75) < 1e-9, str(p))
+    check("only a habit with more than one way out is scored (the 4th step), so it can earn the right to speak", hb.accuracy("pc") == (1.0, 1), str(hb.accuracy("pc")))
+    hb.path = os.path.join(tempfile.mkdtemp(), "hb.json")
+    hb.save()
+    check("and the counts survive a restart", T.TEM(path=hb.path).predict("pc:x", "switch_app", frm="code")[0].conf == 0.75)
+
     print("\n=== T7. Saved and loaded; cost ===")
     path = os.path.join(tempfile.mkdtemp(), "tem.json")
     fm.path = path

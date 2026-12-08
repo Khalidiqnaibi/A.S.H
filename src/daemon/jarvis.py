@@ -451,8 +451,8 @@ def anticipate_world(rt, now: float, idle_s: Optional[float] = None):
                 p = lk.next_app()
                 env = lk.engine.envs.get("pc:general")
                 if p is not None and env is not None and env.cur:
-                    n = env.nodes.get(p.node, {}).get("seen", 0)
-                    w.next_app = (p.obs, f"after {env.nodes[env.cur]['obs']}, {n} times")
+                    n = env.count.get((env.cur, "switch_app", p.node), 0)
+                    w.next_app = (p.obs, f"after {env.nodes[env.cur]['obs']}, {n} times out of {sum(c for (u, a, _w), c in env.count.items() if u == env.cur and a == 'switch_app')}")
             w.expect = lk.day_expect(now, w.activity) or ""
     except Exception:
         pass
