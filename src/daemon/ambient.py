@@ -5023,7 +5023,8 @@ class AmbientRuntime:
                     g = self.governor
                     return not (g is not None and g.squeezed) and float(self._memory_percent()) < 88.0
                 _lk = self._tem_link()
-                return learnlink.learn(url, st, getter, ocr=_ocr, resource_ok=_ok, sequence=_lk.sequence if _lk is not None else None)
+                return learnlink.learn(url, st, getter, ocr=_ocr, resource_ok=_ok, sequence=_lk.sequence if _lk is not None else None,
+                                       document=lambda _t, _u, _p: self._passages().add_document(_t, _u, _p, note="video"))
 
             def done_link(out):
                 if out.get("learned"):

@@ -97,6 +97,13 @@ def main():
     out = _ll.learn("https://www.youtube.com/watch?v=abcdefghijk", _St2(), lambda u, t: (200, pg if "watch" in u else xml))
     sy = _ll.say(out)
     check("V0: a video with timed captions is kept section by section, and says what it read and did not look at", len(saved) >= 2 and any("@2:00" in k for k in saved) and "did not look at the screen" in sy and "Is that right?" in sy, f"{list(saved)} {sy[:200]}")
+    docs = []
+    saved_d = {}
+    _St2.items = saved_d
+    _ll.learn("https://www.youtube.com/watch?v=abcdefghijk", _St2(), lambda u, t: (200, pg if "watch" in u else xml), document=lambda t, u, p: docs.append((t, u, p)))
+    _St2.items = saved
+    check("V0b: the whole transcript goes to the document store, minute by minute, named without the site", docs and docs[0][0] == "Pipes" and [m for m, _t in docs[0][2]] == [1, 2, 3, 4, 5]
+          and "grep filters lines" in docs[0][2][3][1], str(docs and docs[0]))
     from src.daemon import videofetch as _vf, videojob as _vj
     _saved = (_vf.available, _vf.read_video)
     _vf.available = lambda: {"download": True, "transcribe": True, "frames": True}

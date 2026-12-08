@@ -75,8 +75,18 @@ def body_text(page: str, limit: int = 600) -> str:
     return (t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0]) if out else ""
 
 
+def transcript_pieces(cues: List[Tuple[float, str]], window: float = 60.0) -> List[Tuple[int, str]]:
+    """[(minute, text)]: the cues of a video in order, grouped by the minute they were said in."""
+    out: Dict[int, List[str]] = {}
+    for t, s in cues:
+        s = " ".join(str(s or "").split())
+        if s:
+            out.setdefault(int(float(t) // window) + 1, []).append(s)
+    return [(m, " ".join(v)) for m, v in sorted(out.items())]
+
+
 def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None,
-          sequence: Callable[[str, str, List[str]], Any] = None) -> Dict[str, Any]:
+          sequence: Callable[[str, str, List[str]], Any] = None, document: Callable[[str, str, List[Tuple[int, str]]], Any] = None) -> Dict[str, Any]:
     from . import learnweb
     host = (urlparse(url).netloc or "").lower().removeprefix("www.")
     try:
@@ -115,6 +125,11 @@ def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout
                 job = videojob.run(cues, max([t for t, _ in cues] + [0]) + 5, title=tt) if cues else {"sections": []}
                 job.setdefault("missing", "")
             names: List[str] = []
+            if document is not None:                                        # the whole transcript, minute by minute, so it can be searched and answered from (8 Dec: only ~300 characters were kept)
+                try:
+                    document(tt, url, transcript_pieces(job.get("cues") or cues))
+                except Exception:
+                    pass
             if sequence is not None:                                        # the lines in order, for "what did he say right after X" (temlink.py)
                 try:
                     sequence("video", tt, [s for _t, s in (job.get("cues") or cues)])
