@@ -442,6 +442,20 @@ def anticipate_world(rt, now: float, idle_s: Optional[float] = None):
         w.usual = rt._habits.usual(now)
     except Exception:
         w.usual = []
+    try:                                                    # the where-engine: what usually follows the app open now, and what this hour usually is (temlink.py)
+        lk = rt._tem_link()
+        if lk is not None:
+            if w.activity:
+                lk.day(now, w.activity)
+            if lk.may_speak("pc"):
+                p = lk.next_app()
+                env = lk.engine.envs.get("pc:general")
+                if p is not None and env is not None and env.cur:
+                    n = env.nodes.get(p.node, {}).get("seen", 0)
+                    w.next_app = (p.obs, f"after {env.nodes[env.cur]['obs']}, {n} times")
+            w.expect = lk.day_expect(now, w.activity) or ""
+    except Exception:
+        pass
     return w
 
 

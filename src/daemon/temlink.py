@@ -360,6 +360,75 @@ class Link:
             return None
         return self._observe(env, "day", "next_hour" if (e is not None and e.cur) else None, obs)
 
+    # ------------------------------------------------------------------ routes and runs ahead (steps 35-36)
+    def people_route(self, a: str, b: str) -> Optional[str]:
+        """How two people are connected, by the shortest chain of relations ASH holds."""
+        r = self.engine.route("people:me", T.key(a) if T.key(a) not in ("me", "i", "myself") else ME, b)
+        env = self.engine.envs.get("people:me")
+        if not r or env is None:
+            return None
+        name = lambda k: "you" if k == ME else env.nodes[k]["obs"]
+        cur, bits = (ME if T.key(a) in ("me", "i", "myself") else T.key(a)), []
+        for (act, fw), y in r:
+            if act in GENERIC.values():
+                exact = [x for x, g in GENERIC.items() if g == act and (env.has_edge(cur, x, y) if fw else env.has_edge(y, x, cur))]
+                act = exact[0] if exact else act
+            bits.append(f"{name(y)} is {name(cur)}'s {act}" if fw else f"{name(cur)} is {name(y)}'s {act}")
+            cur = y
+        return "; ".join(bits).replace("you's", "your").replace("you is", "you are")
+
+    def next_apps(self, project: str = "", n: int = 3) -> List[str]:
+        env = "pc:" + (project.strip().lower() or "general")
+        return [p.obs for p in self.engine.simulate(env, ["switch_app"] * n)]
+
+    # ------------------------------------------------------------------ the day (step 24)
+    def day_expect(self, now: float, activity: str) -> Optional[str]:
+        """What usually goes on at this hour of this weekday, when it is not what is going on now."""
+        d = datetime.fromtimestamp(now)
+        env = self.engine.envs.get("day:" + d.strftime("%A").lower())
+        if env is None or not self.may_speak("day"):
+            return None
+        here = [n for n in env.nodes if n.startswith(f"{d.hour:02d}h ") and env.nodes[n]["seen"] >= 3]
+        if not here:
+            return None
+        usual = max(here, key=lambda n: env.nodes[n]["seen"]).split(" ", 1)[1]
+        return None if usual == T.key(activity) else usual
+
+    # ------------------------------------------------------------------ skills by analogy (step 28)
+    _STOP = {"my", "the", "a", "an", "me", "it", "this", "that", "for", "to", "in", "on", "of", "and", "some", "all", "your"}
+
+    def analogy(self, text: str, skills: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """"search spotify for jazz" when only "search youtube for <topic>" was taught: the same steps with the one
+        word that differs swapped where the steps use it (the site or the app). Offered, read back, never run unasked."""
+        words = re.findall(r"[a-z0-9.+-]+", str(text or "").lower())
+        if not words or not enabled():
+            return None
+        for phrase, sk in skills.items():
+            pw = phrase.split()
+            slots = list(sk.get("slots") or [])
+            if not pw or len(slots) > 1 or (slots and pw[-1] != slots[0]):
+                continue
+            fixed = pw[:-1] if slots else pw
+            if len(words) < len(fixed) + (1 if slots else 0) or (not slots and len(words) != len(fixed)):
+                continue
+            diff = [i for i, w in enumerate(fixed) if words[i] != w]
+            if len(diff) != 1:
+                continue
+            i = diff[0]
+            old, new = fixed[i], words[i]
+            if new in self._STOP or old in self._STOP or len(new) < 3 or not re.fullmatch(r"[a-z][a-z0-9.+-]*", new):
+                continue
+            steps = sk.get("steps") or []
+            blob = json.dumps(steps).lower()
+            if old not in blob:
+                continue
+            new_steps = json.loads(re.sub(re.escape(old), lambda _m: new, json.dumps(steps), flags=re.I))
+            new_phrase = " ".join(fixed[:i] + [new] + fixed[i + 1:] + ([slots[0]] if slots else []))
+            if new_phrase in skills:
+                continue
+            return {"phrase": new_phrase, "slots": slots, "steps": new_steps, "from": phrase, "old": old, "new": new}
+        return None
+
     # ------------------------------------------------------------------ reading it
     def where_seen(self, text: str) -> List[str]:
         q = T.key(text)

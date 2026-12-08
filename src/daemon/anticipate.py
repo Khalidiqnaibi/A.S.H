@@ -38,6 +38,8 @@ class World:
     goals: List[Tuple[str, float, float]] = field(default_factory=list)       # (title, due ts, hours of work left)
     usual: List[Tuple[str, int]] = field(default_factory=list)                # (app, days seen at this hour), apps not already open
     gap_s: float = 0.0                                                        # how long the person was away before sitting down
+    next_app: Tuple[str, str] = ("", "")                                      # (app, why): what usually comes after what is open now (temlink.py)
+    expect: str = ""                                                          # what usually goes on at this hour of this weekday, when it is not what is going on
 
 
 @dataclass
@@ -137,7 +139,14 @@ class Anticipator:
 
     # 9 -------------------------------------------------------------------------------------------------------------------------------------
     def _predict(self, w: World) -> Optional[Nudge]:
-        if not w.usual or w.idle_s > 300:
+        if w.idle_s > 300:
+            return None
+        if w.next_app[0]:
+            app, why = w.next_app
+            return Nudge(f"after:{app}:{int(w.now // 3600)}", f"You usually open {app} next ({why}). Open it?", "predict", None, reason="what usually comes next")
+        if w.expect:
+            return Nudge(f"expect:{w.expect}:{datetime.fromtimestamp(w.now).date()}", f"Around now you're usually on {w.expect}.", "predict", None, reason="what this hour usually is")
+        if not w.usual:
             return None
         app, days = w.usual[0]
         return Nudge(f"next:{app}:{datetime.fromtimestamp(w.now).hour}:{datetime.fromtimestamp(w.now).date()}", f"You usually open {app} around now (seen on {days} different days). Open it?", "predict", None, reason="a habit at this hour")

@@ -648,6 +648,8 @@ class AmbientRuntime:
                 sentiment=getattr(self.brain, "sentiment_fn", None), joke_book=self.jokebook, path=self.cfg.moments_path)
             self.moments.register(ProviderActivity(
                 "system_assessment", self._system_note, cooldown_s=6 * 3600.0, weight=0.9))
+            self.moments.register(ProviderActivity(                 # a relation it worked out but was never told (temlink.py, step 37)
+                "relation_gap", self._tem_gap, cooldown_s=12 * 3600.0, weight=0.7, on_answer=self._tem_gap_answer))
         # Follow-ups: events the user mentioned, asked about once they are over.
         self.followups: Optional[FollowUps] = None
         if self.cfg.followups:
@@ -2567,6 +2569,46 @@ class AmbientRuntime:
                 return None
         return lk
 
+    def _tem_gap(self, env, now: float):
+        lk = self._tem_link()
+        if lk is None or self.wonder is None:
+            return None
+        lk.sync_people(self.wonder.kb)
+        q = lk.question()
+        if not q:
+            return None
+        lk.last_guess["at"] = now
+        return q, 0.55
+
+    def _tem_gap_answer(self, text: str, now: float):
+        lk = self._tem_link()
+        if lk is None or not lk.last_guess:
+            return None
+        from . import yesno
+        m = self._TEM_NO_IS.match(text or "")
+        if not (m or yesno.is_yes(text) or yesno.is_no(text)):
+            return None
+        return lk.confirm(bool(not m and yesno.is_yes(text)), self.wonder.kb if self.wonder is not None else None, m.group("r") if m else None)
+
+    def _skill_analogy_request(self, ev, now: float) -> bool:
+        """"search spotify for jazz" when only the YouTube one was taught: taught by analogy, then read back like any
+        new skill (a yes runs it). Late in the rules, so anything that already handles the line keeps it."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        lk = self._tem_link()
+        sk = self._skills_obj()
+        if lk is None or not sk.skills:
+            return False
+        a = lk.analogy(str(getattr(ev, "text", "") or ""), sk.skills)
+        if not a:
+            return False
+        sk.teach({"phrase": a["phrase"], "slots": a["slots"], "steps": a["steps"]}, source="analogy")
+        if not self._skill_request(ev, now):
+            sk.forget(a["phrase"])
+            return False
+        self._last_why = {"kind": "structure", "because": f"you taught me “{a['from']}”, and this is the same with {a['new']} instead of {a['old']}"}
+        return True
+
     def _tem_surprise(self, s: float) -> None:
         """What the where-engine did not see coming raises surprise, which turns up how strongly the moment is kept (step 32)."""
         try:
@@ -2584,6 +2626,7 @@ class AmbientRuntime:
     _TEM_AFTER_APP = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+i\s+(?:usually|normally)\s+(?:open|use|go\s+to|switch\s+to)\s+after\s+(?P<a>[\w .+-]{2,30}?)\W*$", re.I)
     _TEM_NEIGHBOUR = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:comes|came|did\s+(?:he|she|they|it)\s+say|was\s+said)\s+(?:right\s+|just\s+)?(?P<d>after|before)\s+"
                                 r"(?:the\s+(?:part|bit|line)\s+(?:about|on)\s+)?(?P<x>.{3,60}?)\W*$", re.I)
+    _TEM_ROUTE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?how\s+(?:is|are)\s+(?P<a>[\w' -]{2,30}?)\s+(?:and\s+(?P<b2>[\w' -]{2,30}?)\s+(?:connected|related)|(?:connected|related)\s+to\s+(?P<b>[\w' -]{2,30}?))\W*$", re.I)
     _TEM_STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:have\s+you\s+mapped|(?:structures?|maps?)\s+have\s+you\s+(?:learned|learnt|built|made))\W*$", re.I)
     _TEM_FORGET = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?forget\s+(?:what\s+happened|everything|the\s+map)\s+(?:at|in|on|for)\s+(?P<x>[\w .-]{2,40}?)\W*$", re.I)
     _TEM_NO_IS = re.compile(r"^\W*no\W+(?:(?:she|he|they)(?:'s|\s+is|\s+are|'re)|it'?s)\s+(?:my|your)\s+(?P<r>[a-z -]{3,20}?)\W*$", re.I)
@@ -2644,6 +2687,13 @@ class AmbientRuntime:
                 return False
             src, part = hit
             return out(f"{'Right after' if m.group('d').lower() == 'after' else 'Right before'} that, in {src}: {part}", "it is the next part in the order it was read")
+        m = self._TEM_ROUTE.match(text)
+        if m and (m.group("b") or m.group("b2") or "").strip().lower() not in ("me", "you"):
+            if self.wonder is not None:
+                lk.sync_people(self.wonder.kb)
+            line = lk.people_route(m.group("a"), m.group("b") or m.group("b2"))
+            if line:
+                return out(line[0].upper() + line[1:] + ".", "it is the shortest chain of relations I hold between them")
         if self._TEM_STATUS.match(text):
             if self.wonder is not None:
                 lk.sync_people(self.wonder.kb)
@@ -11409,6 +11459,8 @@ class AmbientRuntime:
             return True
         if not loose and self._statement_request(ev, now):
             return True
+        if not loose and self._skill_analogy_request(ev, now):  # a skill like a taught one, one word different (temlink.py)
+            return True
         if not loose and self._go_ahead_request(ev, now):      # last of all: every rule waiting for a yes ('close it?' -- 'do it') has had it first
             return True
         return False
@@ -13331,6 +13383,7 @@ class AmbientRuntime:
                         "reactions": self.reactions.status() if self.reactions else None,
                         "flow": self.flow.status() if self.flow else None}),
             "wondering": self.wonder.status() if self.wonder else None,
+            "where_engine": (self._temlink.engine.status() if getattr(self, "_temlink", None) is not None else None),
             "activity": self.activity.status() if self.activity else None,
             "taste": self.taste.status() if self.taste else None,
             "unrouted": self.unrouted.status(),
