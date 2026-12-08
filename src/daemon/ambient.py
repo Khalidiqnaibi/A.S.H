@@ -11342,6 +11342,11 @@ class AmbientRuntime:
         if not guest and not loose and self._user_source(ev):
             if self._ustate_heard(ev, now):
                 return True
+            try:
+                from . import dialogue as _dlg
+                _dlg.newest_only(self, str(getattr(ev, "text", "") or ""), now)
+            except Exception:
+                logger.debug("pending offers failed", exc_info=True)
         # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
         ctl = getattr(self, "control", None)
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):

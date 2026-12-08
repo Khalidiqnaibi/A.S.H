@@ -109,5 +109,17 @@ if __name__ == "__main__":
     d2_asker()
     d3_runtime()
     d4_page()
+    print("=== D9. A yes answers the newest question, and closes the older ones ===")
+    from src.daemon import dialogue as _d
+    class R: pass
+    r = R()
+    r._install_offer = {"names": ["webrtcvad"], "at": 1000.0}
+    r._role_offer = {"n": "Linda", "r": "sister", "at": 1090.0}
+    keep = _d.newest_only(r, "Yes.", 1095.0)
+    check("the newest question is the one answered", keep and keep["kind"] == "relation", str(keep))
+    check("the older offer is closed", r._install_offer is None and r._role_offer is not None)
+    r._install_offer = {"names": ["webrtcvad"], "at": 1000.0}
+    check("a line that is not yes or no closes nothing", _d.newest_only(r, "what time is it", 1095.0) is None and r._install_offer is not None)
+
     print("\n" + ("ALL PASS" if tw.OK else "FAILURES"))
     sys.exit(0 if tw.OK else 1)

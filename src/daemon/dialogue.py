@@ -40,6 +40,9 @@ _SOURCES = [
     ("_page_pending", "page", 180.0, lambda v: _t(v, 2), lambda v: "Open it?", ("yes", "no")),
     ("_gap_offer", "learn", 180.0, lambda v: _t(v, 1), lambda v: f"I hold nothing on {v[0]}. Look it up so I can answer better?", ("yes", "no")),
     ("_memdesk_pending", "which", 180.0, lambda v: _t(v, 1), lambda v: "Which store do you mean?", ()),
+    ("_install_offer", "install", 180.0, lambda v: float(v.get("at", 0.0)), lambda v: "Download " + ", ".join(v.get("names", [])[:3]) + "?", ("yes", "no")),
+    ("_role_offer", "relation", 120.0, lambda v: float(v.get("at", 0.0)), lambda v: f"Is {v.get('n')} your {v.get('r')}?", ("yes", "no")),
+    ("_jarvis_pending", "offer", 180.0, lambda v: float(v.get("at", 0.0)), lambda v: f"Should I {str(v.get('what', 'do that'))[:60]}?", ("yes", "no")),
 ]
 
 
@@ -53,13 +56,33 @@ def pending(rt: Any, now: float) -> List[Dict[str, Any]]:
             age = now - when(v)
             if when(v) <= 0.0 or age > ttl or age < -5.0:
                 continue
-            out.append({"kind": kind, "ask": ask(v), "options": list(options), "left_s": int(max(0.0, ttl - age))})
+            out.append({"kind": kind, "ask": ask(v), "options": list(options), "left_s": int(max(0.0, ttl - age)), "age": age, "attr": attr})
         except Exception:
             continue
     dp = getattr(rt, "_doing_pending", None)
     if isinstance(dp, dict) and 0.0 <= now - float(dp.get("at", 0.0) or 0.0) <= 180.0:
-        out.append({"kind": str(dp.get("kind", "action")), "ask": f"Go ahead with {dp.get('kind', 'that')}?", "options": ["yes", "no"], "left_s": int(180.0 - (now - float(dp["at"])))})
+        out.append({"kind": str(dp.get("kind", "action")), "ask": f"Go ahead with {dp.get('kind', 'that')}?", "options": ["yes", "no"], "left_s": int(180.0 - (now - float(dp["at"]))),
+                    "age": now - float(dp["at"]), "attr": "_doing_pending"})
     return sorted(out, key=lambda p: p["left_s"])
+
+
+def newest_only(rt: Any, text: str, now: float) -> Optional[Dict[str, Any]]:
+    """A bare yes or no answers the LAST question ASH asked, never an older one still waiting (2 Dec: "Keep what you learned" answered a four-minute-old
+    "Forget them?"). When more than one offer is open, the older ones are closed before any handler sees the answer. Returns the one left, or None."""
+    from . import yesno
+    if not (yesno.is_yes(text) or yesno.is_no(text)):
+        return None
+    open_ = [p for p in pending(rt, now) if p.get("options")]
+    if len(open_) < 2:
+        return open_[0] if open_ else None
+    keep = min(open_, key=lambda p: p["age"])
+    for p in open_:
+        if p is not keep:
+            try:
+                setattr(rt, p["attr"], None)
+            except Exception:
+                pass
+    return keep
 
 
 def card(rt: Any, now: Optional[float] = None) -> Dict[str, Any]:
