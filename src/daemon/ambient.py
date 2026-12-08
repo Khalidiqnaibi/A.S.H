@@ -6526,7 +6526,7 @@ class AmbientRuntime:
             return False                          # "open a new tab", "switch to the next tab": not a tab by name
         bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
         if bt is None or not hasattr(bt, "find_tab"):
-            say = "I can't see your browser's tabs -- the ASH tabs extension isn't connected."
+            say = "I can't see your browser's tabs -- the ASH tabs extension isn't connected. Say “how do I connect the extension” and I'll give you the steps."
         else:
             tab = bt.find_tab(words)
             if tab is None:

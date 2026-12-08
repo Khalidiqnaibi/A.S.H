@@ -23,6 +23,10 @@ def main():
     check("the model, and that it is mostly rules", "mistral" in sk.answer("model", F) and "rules" in sk.answer("model", F))
     check("camera off is said", "camera is off" in sk.answer("see", F), sk.answer("see", F))
     check("privacy on means nothing is seen", sk.answer("see", dict(F, paused=True)).startswith("No"))
+    check("8 Dec 14:40: 'how can I connect the extension' and 'what extension' are answered with the steps, no model",
+          sk.asks("How can I connect the extension?") == "extension" and sk.asks("What extension?") == "extension"
+          and "Load unpacked" in sk.answer("extension", dict(F, tabs=False)) and "extension/ash-tabs" in sk.answer("extension", dict(F, tabs=False))
+          and "sensor is on" in sk.answer("extension", dict(F, tabs=True)))
     check("a muted microphone is said", "microphone is off" in sk.answer("hear", dict(F, muted=True)))
     print("\n=== S3. Claims that are not so ===")
     check("'I can see you look tired' with the camera off is replaced", sk.ungrounded("I can see you look tired today.", F) and "can't see you" in sk.ungrounded("I can see you look tired today.", F), str(sk.ungrounded("I can see you look tired today.", F)))

@@ -44,6 +44,7 @@ def facts(rt) -> Dict[str, Any]:
         "muted": bool(getattr(gate, "muted", False)),
         "paused": bool(getattr(priv, "paused", False)),
         "episodes": n_eps, "entities": len(ents),
+        "tabs": getattr(getattr(getattr(rt, "periphery", None), "sensors", None), "get", lambda _k: None)("browser_tabs") is not None,
     }
 
 
@@ -58,6 +59,10 @@ _TOPICS = [
                 r"what\s+are\s+you\s+(?:running|thinking)\s+(?:on|with)")),
     ("see", _t(r"(?:what|who)\s+(?:can|are\s+you\s+able\s+to|do)\s+(?:you\s+)?(?:see|look\s+at)(?:\s+(?:right\s+)?now)?|can\s+you\s+see\s+(?:me|my\s+screen|anything|right\s+now)|are\s+you\s+(?:watching|looking\s+at)\s+(?:me|my\s+screen)")),
     ("hear", _t(r"(?:can|did|do)\s+you\s+(?:hear|listen\s+to|get)\s+(?:me|us|anything|that|what\s+i\s+(?:said|just\s+said))(?:\s+(?:right\s+)?now)?|are\s+you\s+listening(?:\s+to\s+(?:me|us))?(?:\s+(?:right\s+)?now)?|is\s+(?:your|the)\s+(?:mic|microphone)\s+(?:on|working|live)")),
+    ("extension", _t(r"(?:how\s+(?:do|can|could|would)\s+(?:i|we)\s+(?:connect|install|set\s*up|add|get|load|turn\s+on|enable)\s+(?:the|your|that|this)\s+(?:ash\s+)?(?:tabs?\s+|browser\s+)?extension|"
+                     r"(?:what|which)\s+(?:is\s+(?:the|that|this)\s+)?(?:ash\s+)?(?:tabs?\s+|browser\s+)?extension|"
+                     r"is\s+(?:the|your)\s+(?:ash\s+)?(?:tabs?\s+|browser\s+)?extension\s+(?:connected|installed|on|working|loaded)|"
+                     r"(?:where|how)\s+(?:is|do\s+i\s+find)\s+(?:the|your)\s+(?:ash\s+)?(?:tabs?\s+|browser\s+)?extension)")),
     ("state", _t(r"(?:what|how)\s+(?:are\s+you|is\s+your\s+setup)\s+(?:set\s+up|configured)|what(?:'?s|\s+is|\s+do\s+you\s+have)\s+(?:switched\s+on|turned\s+on|on)(?:\s+right\s+now)?")),
 ]
 
@@ -90,6 +95,13 @@ def answer(topic: str, f: Dict[str, Any]) -> str:
         if f["paused"] or f["muted"]:
             return "No -- the microphone is off." if f["muted"] else "No -- privacy is on."
         return "Yes, I'm listening."
+    if topic == "extension":
+        if f.get("tabs"):
+            return ("The ASH tabs extension feeds me what's open in your browser, and the sensor is on -- if \u201cswitch to the X tab\u201d fails, check the extension is loaded "
+                    "(its page is chrome://extensions, or opera://extensions in Opera).")
+        return ("The ASH tabs extension lets me see and switch your browser's tabs. To connect it: 1) open your browser's extensions page (chrome://extensions, or opera://extensions), "
+                "2) turn on Developer mode, 3) choose Load unpacked and pick the folder extension/ash-tabs inside my folder, 4) set sensors, browser_tabs, enabled to true in daemon.json "
+                "and restart me. I write the port and token for it myself.")
     if topic == "state":
         bits = [f"model {f['model'] or 'unknown'}", "face on" if f["face"] else "no face", "camera on" if f["camera"] else "camera off",
                 "microphone off" if f["muted"] else "microphone on", f"{f['episodes']} episodes and {f['entities']} people and things remembered"]
