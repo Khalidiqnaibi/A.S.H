@@ -10211,6 +10211,7 @@ class AmbientRuntime:
             if (outcome == "desktop" and t and len(t) <= 80 and not self._REDO.match(t) and not self._TRIVIAL.match(t) and not self._GO_AHEAD.match(t)
                     and not self._BARE_STOP.match(t) and self._user_source(ev)):   # 'go ahead' / 'stop' are not what 'try again' means
                 self._last_cmd = (t, self.clock())          # what 'do that again' means
+                self._wmem().put("last_command", t)
         except Exception:
             pass
         if outcome in ("watch", "desktop", "research", "briefing", "batch"):
@@ -10228,6 +10229,13 @@ class AmbientRuntime:
             if isinstance(getattr(rep, "say", None), str):
                 rep.say = self.phrasebook.apply(rep.say, self.clock(), self._last_tone)
             self.response_sink(rep.say, meta)
+            try:
+                _wm = self._wmem()
+                _wm.put("last_answer", str(rep.say or ""))
+                if str(rep.say or "").rstrip().endswith("?"):
+                    _wm.put("open_question", str(rep.say or ""))
+            except Exception:
+                pass
             tail = str(rep.say or "").rstrip()[-160:]
             # A question put to the user -- "Want me to open it?", "Shut ASH down completely? Say yes" -- is answered by a bare
             # "yes", which would otherwise read as someone else's talk (0.0, "just acknowledging") and be dropped.
@@ -10420,6 +10428,12 @@ class AmbientRuntime:
                     if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
                         _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
+                        try:
+                            from .situation import _PRONOUN_Q
+                            if _rd.act != "command" and not _PRONOUN_Q.match(_t0 or ""):
+                                self._wmem().put("topic", _rd.focus)      # what "it" and "that" point to next (situation.py)
+                        except Exception:
+                            logger.debug("working memory failed", exc_info=True)
                         try:
                             _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused and _rd.act != "command" else None
                             if _lk is not None:
@@ -11383,6 +11397,14 @@ class AmbientRuntime:
         except Exception:
             logger.debug("install note save failed", exc_info=True)
 
+    def _wmem(self):
+        """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
+        wm = getattr(self, "_wm", None)
+        if wm is None:
+            from .situation import WorkingMemory
+            wm = self._wm = WorkingMemory(clock=lambda: self.clock())
+        return wm
+
     def _ustate(self):
         """The one record of how the person is now (userstate.py): the engagement dial and the mood, read by whatever decides how much ASH says."""
         us = getattr(self, "_userstate", None)
@@ -11435,6 +11457,17 @@ class AmbientRuntime:
                 return True
             if self._which_part_request(ev, now):
                 return True
+            try:
+                from .situation import Situation, resolve
+                _r = resolve(str(getattr(ev, "text", "") or ""), self._wmem(), now)
+                if _r:
+                    ev.meta = dict(getattr(ev, "meta", None) or {})
+                    ev.meta.setdefault("heard_as", ev.text)
+                    logger.info("Resolved %r -> %r (working memory)", ev.text, _r)
+                    ev.text = _r
+                self.turn = Situation.build(self, ev, now)
+            except Exception:
+                logger.debug("situation failed", exc_info=True)
             try:
                 from . import dialogue as _dlg
                 _dlg.newest_only(self, str(getattr(ev, "text", "") or ""), now)
@@ -12422,6 +12455,11 @@ class AmbientRuntime:
             })
         except Exception:
             logger.exception("Response sink failed")
+        if to_ash:
+            try:
+                self._wmem().put("last_answer", text)
+            except Exception:
+                pass
 
         if not to_ash:
             self._last_why = self._why_volunteered(ev, decision, offer, meta)
