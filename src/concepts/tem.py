@@ -374,6 +374,7 @@ class TEM:
             return [Prediction(w, env.nodes[w]["obs"], 1.0, True) for w in direct]
         req = fam.required_tag(a)
         votes: Dict[str, float] = {}
+        sure: Dict[str, float] = {}
         best: Dict[str, Tuple[Rule, List[str]]] = {}
         for r, st in fam.trusted_rules(a)[:40]:
             ends = env.walk(u, r)
@@ -382,17 +383,58 @@ class TEM:
                 continue
             for x, via in ends.items():
                 votes[x] = votes.get(x, 0.0) + st.precision / len(ends)
+                sure[x] = max(sure.get(x, 0.0), st.precision)          # a rule with many true ends (two nephews) is as sure of each
                 if x not in best:
                     best[x] = (r, via)
         if not votes:
             return []
-        total = sum(votes.values())
         out = []
         for x, v in sorted(votes.items(), key=lambda kv: -kv[1]):
             r, via = best[x]
-            conf = min(1.0, v / total) * min(1.0, v)                # shared between rivals, and no surer than the rules behind it
+            conf = sure[x]
             out.append(Prediction(x, env.nodes[x]["obs"], float(conf), False, r, tuple(via)))
         return out
+
+    def simulate(self, env_name: str, actions: Iterable[str], frm: Optional[str] = None) -> List[Prediction]:
+        """Run ahead without moving (step 35): where each action in turn would lead, by the same rules. Stops at the
+        first step it cannot tell."""
+        out: List[Prediction] = []
+        cur = frm
+        for a in actions:
+            p = self.predict(env_name, a, frm=cur)
+            if not p:
+                break
+            out.append(p[0])
+            cur = p[0].node
+        return out
+
+    def route(self, env_name: str, src: str, dst: str, max_len: int = 4) -> Optional[List[Tuple[Step, str]]]:
+        """The shortest way from one place to another on a map (step 36): [((action, forwards), node), ...]."""
+        env = self.envs.get(env_name)
+        s, d = key(src), key(dst)
+        if env is None or s not in env.nodes or d not in env.nodes:
+            return None
+        if s == d:
+            return []
+        prev: Dict[str, Tuple[str, Step]] = {s: ("", ("", True))}
+        q = deque([(s, 0)])
+        while q:
+            x, n = q.popleft()
+            if n >= max_len:
+                continue
+            for step, y in sorted(env.neighbours(x), key=lambda sy: (not sy[0][1], sy[0][0], sy[1])):
+                if y in prev:
+                    continue
+                prev[y] = (x, step)
+                if y == d:
+                    path = []
+                    while y != s:
+                        px, st = prev[y]
+                        path.append((st, y))
+                        y = px
+                    return list(reversed(path))
+                q.append((y, n + 1))
+        return None
 
     def what_at(self, env_name: str, node: str) -> Optional[str]:
         env = self.envs.get(env_name)
