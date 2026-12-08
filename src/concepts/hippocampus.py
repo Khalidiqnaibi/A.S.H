@@ -84,6 +84,7 @@ class Trace:
     recalls: int = 0
     replays: int = 0
     strength: float = 1.0              # decays; boosted by recall and reward
+    where: Optional[Tuple[str, str]] = None   # (environment, place) -- tem.py's half of the memory
 
     def age_h(self) -> float:
         return (time.time() - self.created) / 3600.0
@@ -167,7 +168,8 @@ class Hippocampus:
     # ==================================================================
     def store(self, vec: np.ndarray, text: str = "", concepts: Optional[Dict[int, float]] = None,
               intent: Optional[str] = None, reward: float = 0.0,
-              gain: float = 1.0) -> Trace:
+              gain: float = 1.0, where: Optional[Tuple[str, str]] = None,
+              where_code: Optional[np.ndarray] = None) -> Trace:
         """Write one episode. No repetition required, no gradient steps.
 
         `gain` is the acetylcholine encoding gain: in a familiar situation the
@@ -175,7 +177,10 @@ class Hippocampus:
         unless something makes it matter. That is why the hundredth day
         somewhere produces almost no memories.
         """
-        idx, vals = self.separate(vec)
+        # The separated code is of what AND where together (a conjunction, like the hippocampal
+        # cells in TEM): the same thing seen in two places becomes two different traces --
+        # remapping -- while the dense half stays the content, so a cue by meaning still finds both.
+        idx, vals = self.separate(self._conjoin(vec, where_code))
         t = Trace(
             id=self._next_id, sparse=idx, values=vals,
             dense=np.asarray(vec, dtype=np.float32).copy(),
@@ -186,6 +191,7 @@ class Hippocampus:
             # every recall score half what it should be and broke completion
             # from anything but an exact cue.
             strength=float(min(2.0, gain * (1.0 + 0.5 * abs(reward)))),
+            where=tuple(where) if where else None,
         )
         self._next_id += 1
         self.traces[t.id] = t
@@ -197,6 +203,20 @@ class Hippocampus:
         if len(self.traces) > self.capacity:
             self._evict()
         return t
+
+    @staticmethod
+    def _conjoin(vec: np.ndarray, where_code: Optional[np.ndarray]) -> np.ndarray:
+        v = np.asarray(vec, dtype=np.float32)
+        if where_code is None:
+            return v
+        v = v / max(1e-9, float(np.linalg.norm(v)))
+        g = np.asarray(where_code, dtype=np.float32)
+        return v + g / max(1e-9, float(np.linalg.norm(g)))
+
+    def recall_what(self, where: Tuple[str, str]) -> List[Trace]:
+        """What was seen at a place -- the position-to-content direction."""
+        w = tuple(where)
+        return sorted((t for t in self.traces.values() if t.where == w), key=lambda t: -t.created)
 
     def _evict(self):
         """Drop the weakest trace. Rewarded and recently-recalled ones
