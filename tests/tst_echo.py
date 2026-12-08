@@ -104,6 +104,15 @@ def e3_speaker():
 
 
 def e4_mic():
+    print("=== E2b. A short answer after a question ===")
+    g = rig()
+    g.said("Do you want me to install the screen reader? Say yes or no.", start=3000.0, seconds=5.0)
+    check("Yes. after the question is the user", not g.is_echo("Yes.", heard_at=3007.5, duration=0.6))
+    check("No. after the question is the user", not g.is_echo("No.", heard_at=3009.0, duration=0.5))
+    g = rig()
+    g.said("Yes.", start=3100.0, seconds=1.0)
+    check("ASH saying just Yes. is still its echo", g.is_echo("Yes.", heard_at=3101.5, duration=0.6))
+
     print("\n=== E4. The microphone ===")
     import numpy as np
     from src.senses import echo

@@ -72,6 +72,10 @@ class EchoGuard:
         with self._lock:
             said = list(self._said)
         for s in said:
+            if len(ws) < 3 and began > s["end"] and not set(ws) >= s["words"] - _STOP:
+                # a short reply ("Yes.") is not ASH's voice just because a longer sentence of ASH's
+                # contains the word and it came after ASH finished; an echo only if ASH said just that
+                continue
             share = sum(1 for w in ws if w in s["words"]) / len(ws)
             overlaps = began <= s["end"] + TAIL_S and heard_at >= s["start"] - 0.5
             late = heard_at - s["end"] <= LATE_S and heard_at >= s["start"]
