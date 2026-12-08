@@ -1535,6 +1535,7 @@ class AmbientRuntime:
                 self.brain.nap()
         except Exception:
             logger.warning("Consolidation on stop failed", exc_info=True)
+        self._mind_state_save()
         try:                                                 # 8 Dec: the where-engine saved every 25 events only, so the last stretch was lost at stop
             lk = getattr(self, "_temlink", None)
             if lk is not None:
@@ -11283,6 +11284,7 @@ class AmbientRuntime:
         tl = getattr(self, "_tails", None)
         if tl is None:
             tl = self._tails = Tails(clock=lambda: self.clock())
+            self._mind_state_load()
         now = self.clock()
         us = self._ustate()
         us.lapse(now)
@@ -11552,6 +11554,74 @@ class AmbientRuntime:
         self._wmem().put("last_answer", text)                   # the whole of it, for "more" / "say the rest"
         return " ".join(parts[:2])
 
+    def _mind_state_path(self) -> Optional[str]:
+        base = getattr(self.cfg, "life_dir", None)
+        return os.path.join(base, "mind_state.json") if base else None
+
+    def _mind_state_load(self) -> None:
+        """What was learned about the person and about ASH's own parts survives a restart (brain-50-changes.md #48): the dial, the kinds of tail taken up, held-back handlers."""
+        if getattr(self, "_mind_loaded", False):
+            return
+        self._mind_loaded = True
+        p = self._mind_state_path()
+        if not p or not os.path.exists(p):
+            return
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f) or {}
+            us = getattr(self, "_userstate", None)
+            if us is not None and "engagement" in d:
+                us.engagement = float(d["engagement"])
+                us.pinned_until = float(d.get("pinned_until", 0.0))
+            tl = getattr(self, "_tails", None)
+            if tl is not None:
+                tl.offered.update(d.get("tails_offered") or {})
+                tl.accepted.update(d.get("tails_accepted") or {})
+            rec = self.__dict__.setdefault("_rewards", {})
+            for k, n in (d.get("rewards") or {}).items():
+                key, _, route = k.partition("|")
+                rec[(key, route)] = int(n)
+        except Exception:
+            logger.debug("mind state load failed", exc_info=True)
+
+    def _mind_state_save(self) -> None:
+        p = self._mind_state_path()
+        if not p:
+            return
+        try:
+            us, tl = getattr(self, "_userstate", None), getattr(self, "_tails", None)
+            d = {"engagement": getattr(us, "engagement", None), "pinned_until": getattr(us, "pinned_until", 0.0),
+                 "tails_offered": getattr(tl, "offered", {}), "tails_accepted": getattr(tl, "accepted", {}),
+                 "rewards": {f"{k}|{r}": n for (k, r), n in (getattr(self, "_rewards", None) or {}).items() if n}}
+            if us is None:
+                d.pop("engagement")
+            os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(p + ".tmp", p)
+        except Exception:
+            logger.debug("mind state save failed", exc_info=True)
+
+    _BRAIN_SCAN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:give\s+me\s+|show\s+me\s+|do\s+)?a\s+)?(?:brain|mind)\s+(?:scan|status|check)|how(?:'s|\s+is)\s+your\s+(?:brain|mind)(?:\s+doing)?\W*$", re.I)
+
+    def _brain_scan_request(self, ev, now: float) -> bool:
+        """"Brain scan": the state of ASH's own workings in one line (brain-50-changes.md #49) -- the dial and the three modulators, what working memory holds, episodes and
+        interests, the handlers held back, which kind of extra the person takes up."""
+        if not self._BRAIN_SCAN.match(str(getattr(ev, "text", "") or "").strip()) or not self._meant_for_ash(ev):
+            return False
+        us = self._ustate()
+        m = us.modulators(now)
+        wm = self._wmem().snapshot(now)
+        eps = self._episode_store()
+        held = sum(1 for n in (getattr(self, "_rewards", None) or {}).values() if n >= 2)
+        tl = getattr(self, "_tails", None)
+        liked = max(tl.accepted, key=lambda k: tl.accepted[k]) if tl is not None and any(tl.accepted.values()) else "none yet"
+        line = (f"Dial: {us.tier(now=now)} (engagement {us.engagement:.2f}); curiosity {m['curiosity']:.2f}, arousal {m['arousal']:.2f}, patience {m['patience']:.2f}. "
+                f"Holding in mind: {', '.join(f'{k}={str(v)[:30]}' for k, v in wm.items() if k in ('topic', 'last_command', 'open_question')) or 'nothing'}. "
+                f"{len(eps.items)} episodes, {len(eps.interests)} interests; {held} handler{'s' if held != 1 else ''} held back on lines that went wrong; extra you take up most: {liked}.")
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+        return True
+
     def _wmem(self):
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
         wm = getattr(self, "_wm", None)
@@ -11566,6 +11636,7 @@ class AmbientRuntime:
         if us is None:
             from .userstate import UserState
             us = self._userstate = UserState(clock=lambda: self.clock())
+            self._mind_state_load()
         return us
 
     def _ustate_heard(self, ev, now: float) -> bool:
@@ -11634,6 +11705,7 @@ class AmbientRuntime:
         rec[k] = n + 1 if bad else 0                       # one good turn on the line clears it
 
     def _inhibited(self, text: str) -> List[str]:
+        self._mind_state_load()
         rec = getattr(self, "_rewards", None) or {}
         key = self._line_key(text)
         out = []
@@ -11662,7 +11734,7 @@ class AmbientRuntime:
                 return True
             if self._remember_about_request(ev, now):
                 return True
-            if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now):
+            if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now) or self._brain_scan_request(ev, now):
                 return True
             try:
                 from .turnstate import Situation, resolve
