@@ -10325,11 +10325,11 @@ class AmbientRuntime:
                         self.brain.learned_note = ""               # what was just learned belongs to the line it was learned for
                     _rd = self._last_reading = comprehend.read(_t0, addressed=self._meant_for_ash(ev), stack=self._tstack.topics(), knows=self._knows_concept,
                                                                everyday=lambda w, _w=_words: w.lower() in _w)
-                    if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why", "command") and _rd.focus:
+                    if _rd.act not in ("chatter", "feeling", "correction", "praise", "keep", "why") and _rd.focus:
                         _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                         try:
-                            _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused else None
+                            _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused and _rd.act != "command" else None
                             if _lk is not None:
                                 _emb = getattr(self.cfg, "chooser_embed", None)
                                 _lk.topic(_rd.focus, _before, vec=(_emb([_rd.focus])[0] if _emb is not None else None))
