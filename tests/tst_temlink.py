@@ -68,6 +68,10 @@ def main():
     lk.topic("click youtube", [])
     lk.topic("press escape", [])
     lk.topic("a b", [])
+    for noise in ("huh yo", "breath f11", "uh um okay"):
+        lk.topic(noise, [])
+    from src.daemon.temlink import misheard_topic
+    check("mishearings are not subjects", all(misheard_topic(n) for n in ("huh yo", "breath f11", "uh um okay")) and not misheard_topic("black holes") and not misheard_topic("raspberry pi"))
     check("a command or a mishearing is not a conversation subject", not lk.trail)
     lk.topic("black holes", [])
     lk.topic("dinner plans", ["black holes"])

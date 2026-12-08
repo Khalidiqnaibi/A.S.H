@@ -1531,6 +1531,12 @@ class AmbientRuntime:
                 self.brain.nap()
         except Exception:
             logger.warning("Consolidation on stop failed", exc_info=True)
+        try:                                                 # 8 Dec: the where-engine saved every 25 events only, so the last stretch was lost at stop
+            lk = getattr(self, "_temlink", None)
+            if lk is not None:
+                lk.save()
+        except Exception:
+            logger.warning("Saving the where-engine on stop failed", exc_info=True)
         self._save_learning()
         try:
             self.corpus.flush()

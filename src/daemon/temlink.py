@@ -59,6 +59,21 @@ def enabled() -> bool:
     return str(os.environ.get("ASH_TEM", "1")).strip().lower() not in ("0", "off", "false", "no")
 
 
+_FILLER = {"huh", "yo", "uh", "um", "umm", "hmm", "ah", "oh", "ya", "yeah", "yep", "okay", "ok", "hey", "mm", "er", "eh", "like", "so", "well", "the", "a", "an"}
+
+
+def misheard_topic(f: str) -> bool:
+    """A subject that is most likely the recogniser's noise (8 Dec: "huh yo", "breath f11"): filler words only, a word glued to digits, or no word of 4+ letters."""
+    ws = f.split()
+    if not ws or all(w in _FILLER for w in ws):
+        return True
+    if any(any(c.isdigit() for c in w) and any(c.isalpha() for c in w) for w in ws):
+        return True
+    if sum(1 for w in ws if w in _FILLER) * 2 >= len(ws):
+        return True
+    return not any(len(w) >= 4 and w.isalpha() and w not in _FILLER for w in ws)
+
+
 class Link:
     def __init__(self, state_dir: str, clock: Callable[[], float] = time.time, log_dir: Optional[str] = None, prior: bool = True):
         from src.concepts.hippocampus import Hippocampus
@@ -199,7 +214,7 @@ class Link:
     # ------------------------------------------------------------------ conversation (steps 19-20)
     def topic(self, focus: str, before: List[str], vec: Any = None) -> None:
         f = T.key(focus)
-        if not f or not enabled() or _COMMANDY.match(f) or len(f.replace(" ", "")) < 4:
+        if not f or not enabled() or _COMMANDY.match(f) or len(f.replace(" ", "")) < 4 or misheard_topic(f):
             return                                           # a command or a mishearing is not a subject
         env = "conversation:" + datetime.fromtimestamp(self.clock()).date().isoformat()
         if before and before[0] == f:
