@@ -8167,6 +8167,9 @@ class AmbientRuntime:
         from .wondering import ROLE_CANON
         if r not in ROLE_CANON:
             return False
+        if self._heard_doubtful(ev):                                   # the encoding gate: a fact heard unsurely is confirmed before it is kept
+            self._role_offer = {"n": n, "r": r, "at": now}
+            return self._role_say(ev, f"Did I hear that right -- {n} is your {r}?")
         done = remembering.remember(w.kb, f"remember {n} is my {r}", str(getattr(self.brain, "user", "") or ""))
         if done is None:
             return False
@@ -10435,7 +10438,7 @@ class AmbientRuntime:
                         except Exception:
                             logger.debug("working memory failed", exc_info=True)
                         try:
-                            _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused and _rd.act != "command" else None
+                            _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused and _rd.act != "command" and not self._heard_doubtful(ev) else None
                             if _lk is not None:
                                 _emb = getattr(self.cfg, "chooser_embed", None)
                                 _lk.topic(_rd.focus, _before, vec=(_emb([_rd.focus])[0] if _emb is not None else None))
@@ -11396,6 +11399,19 @@ class AmbientRuntime:
             os.replace(path + ".tmp", path)
         except Exception:
             logger.debug("install note save failed", exc_info=True)
+
+    DOUBT_LOGPROB = -0.35                                    # the recogniser's average log-probability below which a heard line is not taken as certain
+
+    def _heard_doubtful(self, ev) -> bool:
+        """Spoken, and the recogniser was unsure of it (asr_conf is whisper's average log-probability; 0 is certain). Typed lines are never doubtful."""
+        meta = getattr(ev, "meta", None) or {}
+        src = str(getattr(ev, "source", "") or "").lower().removeprefix("sim:")
+        if src not in ("microphone", "mic", "voice"):
+            return False
+        try:
+            return meta.get("asr_conf") is not None and float(meta["asr_conf"]) < self.DOUBT_LOGPROB
+        except (TypeError, ValueError):
+            return False
 
     def _wmem(self):
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""

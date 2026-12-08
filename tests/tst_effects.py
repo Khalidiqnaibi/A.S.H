@@ -130,10 +130,10 @@ def rig(with_face=False, with_speaker=False, **cfg):
         rt.face = FaceBridge(build_face(driver="null", animations_dir=os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "animations")))
 
-    def say(text, addressed=True, source="microphone"):
+    def say(text, addressed=True, source="microphone", meta=None):
         clock[0] += 3
         rt.submit(SensorEvent(source=source, modality=Modality.TEXT, text=text, addressed=addressed,
-                              salience=0.9, urgency=0.6))
+                              salience=0.9, urgency=0.6, meta=dict(meta or {})))
         rt._tick()
     rt.say, rt.out, rt.t, rt.sp = say, out, clock, sp
     rt.mic, rt.cam, rt.scr = per.sensors["microphone"], per.sensors["camera"], per.sensors["screenshot"]
