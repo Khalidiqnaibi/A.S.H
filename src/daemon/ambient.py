@@ -11238,6 +11238,34 @@ class AmbientRuntime:
                 return True
         return True
 
+    def _ustate(self):
+        """The one record of how the person is now (userstate.py): the engagement dial and the mood, read by whatever decides how much ASH says."""
+        us = getattr(self, "_userstate", None)
+        if us is None:
+            from .userstate import UserState
+            us = self._userstate = UserState(clock=lambda: self.clock())
+        return us
+
+    def _ustate_heard(self, ev, now: float) -> bool:
+        """Every line the person says goes into the record once; "talk more" / "talk less" sets the dial and is answered here."""
+        text = str(getattr(ev, "text", "") or "")
+        key = (text, int(now))
+        if getattr(self, "_ustate_last", None) == key:
+            return False
+        self._ustate_last = key
+        us = self._ustate()
+        try:
+            line = us.set_dial(text, now)
+            if line is None:
+                us.heard(text, now)
+                return False
+        except Exception:
+            logger.debug("user state failed", exc_info=True)
+            return False
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+        self._last_why = {"kind": "dial"}
+        return True
+
     def _rules(self, ev, now: float) -> bool:
         """Every rule-handled request, in order: True when one of them took the line.
 
@@ -11250,6 +11278,9 @@ class AmbientRuntime:
         # Kids mode first: a grown-up request never reaches the feature, and "kids mode off" is checked here.
         if self._kids_request(ev, now):
             return True
+        if not guest and not loose and self._user_source(ev):
+            if self._ustate_heard(ev, now):
+                return True
         # While dictating, what is said is typed (dictation.py) -- before any rule can take a sentence that happens to look like a command.
         ctl = getattr(self, "control", None)
         if ctl is not None and ctl.dictation.on and self._control_request(ev, now, dictating=True):
@@ -12364,6 +12395,10 @@ class AmbientRuntime:
             return
         self._mood_seen = ls.get("t")
         self.moments.note_mood(mood_of(ls), now)
+        try:
+            self._ustate().note_mood(mood_of(ls))
+        except Exception:
+            logger.debug("user mood failed", exc_info=True)
 
     def _why_volunteered(self, ev, decision, offer, meta) -> Dict[str, Any]:
         """The facts behind something ASH said unasked, for "why did you say that?"."""
@@ -13045,7 +13080,11 @@ class AmbientRuntime:
         b = wants_brief(text)
         if b is not None:
             self.speech.set_brief(b)
-            self._speech_say("Okay, I'll keep it short." if b else "Okay, full answers again.", "brief")
+            try:
+                dial = self._ustate().set_dial(text, now)       # the same words set how much ASH volunteers (userstate.py)
+            except Exception:
+                dial = None
+            self._speech_say(dial or ("Okay, I'll keep it short." if b else "Okay, full answers again."), "brief")
             return True
         return False
 
