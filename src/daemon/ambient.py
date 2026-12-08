@@ -11351,6 +11351,9 @@ class AmbientRuntime:
             tier = us.tier(now=self.clock()) if us is not None else "-"
         except Exception:
             tier = "-"
+        if handler.strip("_") in ("how_sure", "which_part"):          # questions about the last answer are not themselves "the last answer"
+            logger.info("Turn: %r -> %s: %r", text[:80], handler, str(said or "")[:80])
+            return
         prev = getattr(self, "_route_now", None)
         if prev and prev.get("text") != text:
             self._route_prev = prev
@@ -11473,6 +11476,69 @@ class AmbientRuntime:
         self._last_why = {"kind": "memory"}
         return True
 
+    _HOW_SURE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:how\s+(?:sure|confident|certain)\s+are\s+you(?:\s+(?:about|of)\s+(?:that|it|this))?|are\s+you\s+sure(?:\s+about\s+that)?|is\s+that\s+(?:true|right|correct)\s+for\s+sure)\W*$", re.I)
+    _WHERE_WAS_I = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|ok(?:ay)?|right)[,\s]+)?(?:where\s+was\s+i|what\s+was\s+i\s+(?:doing|on|working\s+on)|what\s+were\s+we\s+doing)(?:\s+before\s+(?:the\s+break|that|this))?\W*$", re.I)
+
+    def _how_sure_request(self, ev, now: float) -> bool:
+        """"How sure are you?": how the last answer was made says how far to trust it (brain-50-changes.md #10) -- a rule from what ASH holds, or the language model with or
+        without anything ASH holds on the subject."""
+        if not self._HOW_SURE.match(str(getattr(ev, "text", "") or "")) or not self._meant_for_ash(ev):
+            return False
+        r = getattr(self, "_route_now", None)
+        if r and r.get("text") == str(getattr(ev, "text", "") or ""):
+            r = getattr(self, "_route_prev", None)
+        if not r:
+            return False
+        if r["handler"] == "model":
+            from .memrecall import recall
+            held = [h for h in (recall(self, r.get("focus") or r["text"], k=4, before=now - 1) if (r.get("focus") or r["text"]) else [])
+                    if r["text"][:60] not in h.text]                     # the question itself is not something held about it
+            line = ("Not very -- that came from the language model, and I hold nothing of my own on it to check it against." if not held else
+                    "Fairly, not fully -- the language model wrote it; what I hold on it (" + held[0].text[:80] + ") doesn't contradict it, but I didn't check every part.")
+        else:
+            line = f"Sure -- my {r['handler'].strip('_').replace('_', ' ')} rule answered it from what I hold, not a guess."
+        self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
+        self._last_why = {"kind": "confidence"}
+        return True
+
+    def _where_was_i_request(self, ev, now: float) -> bool:
+        """"Where was I?": what you were doing before the last break of ten minutes or more, from the episodes (brain-50-changes.md #30)."""
+        if not self._WHERE_WAS_I.match(str(getattr(ev, "text", "") or "")) or not self._meant_for_ash(ev):
+            return False
+        items = [e for e in self._episode_store().items if e["at"] < now - 1 and e.get("sure", True)]
+        if not items:
+            return False
+        last = items[-1]
+        for a, b in zip(items[-2::-1], items[::-1]):
+            if b["at"] - a["at"] >= 600:
+                last = a
+                break
+        when = __import__("datetime").datetime.fromtimestamp(last["at"]).strftime("%H:%M")
+        bits = [f"at {when} you asked “{last['heard'][:80]}”"]
+        if last.get("where"):
+            bits.append(f"in {last['where'][:40]}")
+        if last.get("topic"):
+            bits.append(f"about {last['topic']}")
+        self._wonder_say(ev, type("R", (), {"say": "Before the break, " + " ".join(bits) + ".", "outcome": "answered"})())
+        return True
+
+    def _may_volunteer(self, text: str, now: float) -> bool:
+        """Inhibition for anything said unasked (brain-50-changes.md #32): not the same line twice in six hours, not while the person is in a quick run of short lines."""
+        said = self.__dict__.setdefault("_volunteered", {})
+        key = re.sub(r"\W+", " ", (text or "").lower()).strip()[:120]
+        if key and now - said.get(key, -1e9) < 6 * 3600:
+            logger.info("Held back a repeat of something already said unasked: %r", text[:60])
+            return False
+        us = getattr(self, "_userstate", None)
+        try:
+            if us is not None and us.modulators(now)["arousal"] >= 0.8:
+                logger.info("Held back a remark: the person is busy: %r", text[:60])
+                return False
+        except Exception:
+            pass
+        said[key] = now
+        return True
+
     def _wmem(self):
         """Working memory: a few fading slots (topic, last answer, last command, open question, screen target, task) -- situation.py."""
         wm = getattr(self, "_wm", None)
@@ -11578,6 +11644,8 @@ class AmbientRuntime:
             if self._which_part_request(ev, now):
                 return True
             if self._remember_about_request(ev, now):
+                return True
+            if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now):
                 return True
             try:
                 from .situation import Situation, resolve
@@ -12567,6 +12635,8 @@ class AmbientRuntime:
         if not text:
             return
 
+        if not to_ash and not self._may_volunteer(text, now):
+            return
         try:
             self.response_sink(text, {
                 "addressed": to_ash,
