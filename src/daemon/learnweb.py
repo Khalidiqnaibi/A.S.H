@@ -179,7 +179,11 @@ def overlap(topic: str, text: str) -> float:
     return sum(1 for w in ws if w[:5] in low) / len(ws)
 
 
-_PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw|take|turn\s+(?:on|off)|enable|disable|switch|record|share|copy|paste|rename|move|print|zip|unzip|lock|split|merge|convert|close|restart|update|empty|clear|find|check|snap|pin|mute)\b", re.I)
+_PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw|take|turn\s+(?:on|off)|enable|disable|switch|record|share|copy|paste|rename|move|print|zip|unzip|lock|split|merge|convert|close|restart|update|empty|clear|find|check|snap|pin|mute|"
+                         # 8 Dec: "learn how to keep a notepad note" / "play chess" were taken for topics, so a web how-to became a google-search skill
+                         r"keep|play|tie|use|get|save|search|start|stop|plan|organi[sz]e|speak|grow|plant|wash|iron|fold|bake|boil|fry|brew|knit|sew|paint|solve|calculate|"
+                         r"budget|swim|ride|drive|park|meditate|memori[sz]e|type|send|reply|schedule|sort|filter|download|upload|sign\s+(?:in|up|out)|log\s+(?:in|out)|"
+                         r"join|block|unblock|invite|post)\b", re.I)
 _STEPS = re.compile(r"\b(?:steps?|first|then|next|finally|press|click|open|remov|replac|unplug|restart|reinstall|install|check|make\s+sure|try|tighten|disconnect|updat|add|export|select|choos|drag|type|download|run|plug|hold|turn)\w*", re.I)
 
 
