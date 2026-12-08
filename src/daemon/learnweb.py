@@ -717,8 +717,10 @@ def learn(problem: str, store: Store, fetch: Optional[Callable[[str], str]], his
         chord = shortcuts.known(c)
         if chord:                              # a shortcut ASH already knows: kept as its own atomic skill, no web needed
             nm = shortcuts._name(c)
-            _save(store, c, "To %s, press %s." % (nm, shortcuts.say_chord(chord)), "my offline knowledge pack", None)
+            _save(store, c, "To %s, press %s." % (c if len(c) > len(nm) else nm, shortcuts.say_chord(chord)), "my offline knowledge pack", None)
             shortcuts.teach_atom(nm, chord, teach)
+            if c.lower() != nm.lower() and not c.lower().startswith("the "):
+                shortcuts.teach_atom(c.lower(), chord, teach)       # 8 Dec: "make a new folder" learned as "new folder" only, so saying it went to the model
             store.items[c]["steps"] = 1
             out["from_pack"].append(c)
             out["saved"].append(c)

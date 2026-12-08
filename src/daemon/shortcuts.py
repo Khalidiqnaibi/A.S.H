@@ -13,7 +13,7 @@ TABLE: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "switch window": ("alt+tab", ("switch app",)), "close window": ("alt+f4", ("close the app",)), "new window": ("ctrl+n", ()),
     "bold": ("ctrl+b", ()), "italic": ("ctrl+i", ()), "zoom in": ("ctrl+plus", ()), "zoom out": ("ctrl+minus", ()),
     "show desktop": ("windows+d", ()), "lock screen": ("windows+l", ()), "screenshot": ("windows+shift+s", ("take a screenshot", "snip")),
-    "task manager": ("ctrl+shift+escape", ()), "rename": ("f2", ()), "full screen": ("f11", ("fullscreen",)),
+    "task manager": ("ctrl+shift+escape", ()), "rename": ("f2", ()), "new folder": ("ctrl+shift+n", ("make a new folder", "create a new folder", "make a folder", "create a folder")), "full screen": ("f11", ("fullscreen",)),
 }
 
 _ALIAS = {a: k for k, (_c, al) in TABLE.items() for a in al}

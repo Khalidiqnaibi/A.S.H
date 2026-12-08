@@ -14,7 +14,7 @@ import tst_skills as ts  # noqa: E402
 from src.daemon import learnweb, skills  # noqa: E402
 
 check = tw.check
-FOLDER = "Open File Explorer. Press Ctrl + Shift + N to create a new folder. Type the name you want for the folder, then press Enter."
+FOLDER = "Open Notepad. Type the note you want to keep, then press Ctrl + S to save the note."
 HOWTO = ("To take a screenshot on Windows 11, press Windows + Shift + S on your keyboard. Then select the area of the screen you want to capture. "
          "The screenshot is copied to the clipboard. Open Paint and press Ctrl + V to paste it.")
 
@@ -42,14 +42,29 @@ def main():
     out = []
     sink = rt.response_sink
     rt.response_sink = lambda t, m: (out.append(t), sink(t, m))
-    used, said = rt.say("Ash, learn how to make a new folder")
-    check("said it can do it now, with the steps", not used and said and "I can do it now -- say “make a new folder”" in said[-1] and "press ctrl + shift + n" in said[-1]
-          and "tell you to type the name" in said[-1], f"{used} {said}")
-    used, said = rt.say("make a new folder")
+    used, said = rt.say("Ash, learn how to keep a notepad note")
+    check("said it can do it now, with the steps", not used and said and "I can do it now -- say “keep a notepad note”" in said[-1] and "press ctrl + s" in said[-1]
+          and "tell you to type the note" in said[-1], f"{used} {said}")
+    used, said = rt.say("keep a notepad note")
     check("first time: read back, a yes asked for, nothing done yet", not used and said and said[-1].endswith("Go ahead?") and h.log == [], f"{said} {h.log}")
     rt.say("yes")
-    check("a yes runs it: the app, the keys, the person told their part, enter", ("app", "file explorer") in h.log and ("keys", ("ctrl", "shift", "n")) in h.log
-          and ("keys", ("enter",)) in h.log and any("Type the name" in o for o in out), f"{h.log} {out[-5:]}")
+    check("a yes runs it: the app, the keys, the person told their part, enter", ("app", "notepad") in h.log and ("keys", ("ctrl", "s")) in h.log
+          and any("Type the note" in o for o in out), f"{h.log} {out[-5:]}")
+    print("\n=== A2b. 8 Dec: how-tos from wikiHow, not definitions ===")
+    WT = ("Intro text.\n== Steps ==\n===On the Stove===\n#Soak and [[Rinse Rice|rinse the rice]] before cooking. Add the rice to a bowl.[[Image:x.jpg|center]]\n#* a tip\n"
+          "#Boil the water.<ref>http://x</ref> Pour 2 cups.\n===In a Cooker===\n#Use the cooker.\n")
+    check("the first method's numbered steps, each its first sentence, markup gone", learnweb.steps_from_wikitext(WT) == ["Soak and rinse the rice before cooking.", "Boil the water."],
+          str(learnweb.steps_from_wikitext(WT)))
+    check("page names in wikiHow's style, 'make' also tried as 'create', computer things also 'on Windows'",
+          learnweb.wikihow_titles("make a new folder") == ["Make a New Folder", "Create a New Folder", "Make a New Folder on Windows", "Create a New Folder on Windows"]
+          and learnweb.wikihow_titles("cook rice") == ["Cook Rice"], str(learnweb.wikihow_titles("make a new folder")))
+    check("a how-to verb is a how-to ('keep', 'play')", learnweb.procedural("keep a notepad note") and learnweb.procedural("play chess") and not learnweb.procedural("black holes"))
+    rt3 = tm.rig()
+    rt3.cfg.life_dir = tempfile.mkdtemp()
+    rt3.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
+    rt3._learn_fetch = lambda: (lambda q: "")
+    used, said = rt3.say("learn how to make a new folder")
+    check("'make a new folder' is the shortcut, runnable by the words asked", not used and "make a new folder" in rt3._skills_obj().skills and "ctrl + shift + n" in said[-1], str(said))
     print("\n=== A3. 7 Dec 21:53-21:54: shortcuts learned as definitions ===")
     from src.daemon import shortcuts
     check("'the keyboard shortcut for copying' is the shortcut for copy", shortcuts.asked_for("the keyboard shortcut for copying") == "copy" and shortcuts._name("pasting") == "paste")
@@ -61,7 +76,7 @@ def main():
     rt2._learn_fetch = lambda: (lambda q: "In computing, a keyboard shortcut is a sequence or combination of keystrokes on a computer keyboard.")
     used, said = rt2.say("learn keyboard shortcuts")
     sk = rt2._skills_obj().skills
-    check("every shortcut is a skill it can run, not a definition", not used and said and "27 shortcuts" in said[-1] and "say “copy”" in said[-1]
+    check("every shortcut is a skill it can run, not a definition", not used and said and "28 shortcuts" in said[-1] and "say “copy”" in said[-1]
           and "copy" in sk and sk["copy"]["steps"] == [{"do": "press", "keys": ["ctrl", "c"]}] and "sequence or combination" not in said[-1], f"{used} {said}")
     rt3 = tm.rig()
     rt3.cfg.life_dir = tempfile.mkdtemp()
