@@ -651,8 +651,9 @@ class AmbientRuntime:
                 "system_assessment", self._system_note, cooldown_s=6 * 3600.0, weight=0.9))
             self.moments.register(ProviderActivity(                 # a relation it worked out but was never told (temlink.py, step 37)
                 "relation_gap", self._tem_gap, cooldown_s=12 * 3600.0, weight=0.7, on_answer=self._tem_gap_answer))
-            self.moments.register(ProviderActivity(                 # 8 Dec: tools missing on this PC were never mentioned; said once at a calm moment
-                "missing_tools", self._missing_tools_note, cooldown_s=24 * 3600.0, weight=0.8))
+            if os.environ.get("ASH_ALLOW_INSTALL") == "1" or getattr(self.cfg, "offer_installs", False):   # only where a yes can really install (the daemon)
+                self.moments.register(ProviderActivity(             # 8 Dec: tools missing on this PC were never mentioned; said once at a calm moment
+                    "missing_tools", self._missing_tools_note, cooldown_s=24 * 3600.0, weight=0.8))
         # Follow-ups: events the user mentioned, asked about once they are over.
         self.followups: Optional[FollowUps] = None
         if self.cfg.followups:
