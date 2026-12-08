@@ -97,7 +97,7 @@ Every step is its own commit on master, with its tests.
 | 5 | `60bfeb5` | A bare yes or no answers the newest open question: older offers are closed first (`dialogue.newest_only`). The install, relation and JARVIS offers are now in the dialogue card. |
 | 6 | `e4b9a83`, `b762160` | One log line per turn: `Turn: 'heard' -> handler (act, focus, dial): 'said'`. "Which part of you answered that?" says the handler and how the line was read. This is a trace on the existing chain, not the full router rewrite. |
 | 7 | `1adf144` | Missing optional tools are offered once at a calm moment (a free-moment activity): not again for a day, nor for a week after a no. "What are you missing?" asks any time. |
-| 8 | `4096819`, `9ca8d37` | `tests/replay_day.py`: a day's heard lines from `logs/ashd.log`, said again to the test runtime (fake executors, fake model), as a table, checked against `tests/replay/*.json`. Tonight's file checks "Ash, Linda is my assistant." and the "Yes." lines. |
+| 8 | `4096819`, `9ca8d37` | `tests/replay_log.py` (beside the older journal-based `tests/replay_day.py`): a day's heard lines from `logs/ashd.log`, said again to the test runtime (fake executors, fake model), as a table, checked against `tests/replay/*.json`. Tonight's file checks "Ash, Linda is my assistant." and the "Yes." lines. |
 
 ### What the replay of tonight (19:00-21:33, 93 lines) found
 - "Ash, Linda is my assistant." -- the real line had "Ash," in front, which the new relation handler did not accept. Fixed in `4096819`.
