@@ -75,3 +75,33 @@ Ranked by value inside each group; the ten that matter most come first. "Exists"
 2. #2 bids and #3 reward (the router), with #40 nightly review to measure it.
 3. #5 recall → #11 episodes → #9 sleep consolidation.
 4. #8 neuromodulators and #26 drives on top of the dial that exists now.
+
+## Status after the 9 Dec build (each its own commit on master, with a test)
+
+| # | State | Where |
+|---|---|---|
+| 1 | **Done (lite):** a per-turn `Situation` snapshot (`self.turn`) every handler can read; the old scattered attributes are still there | `turnstate.py`, `16c70a9` |
+| 2 | **Not done:** handlers still run in the hand-ordered chain; only held-back handlers (#3) change it | -- |
+| 3 | **Done:** a handler that went badly twice on the same line (corrected, repeated, undone, "I'll do it myself") is held back for that line; a good turn clears it; kept across restarts | `7f4e92c`, `29592cc`, `71aaf02` |
+| 4 | **Done:** working memory (topic, last answer, last command, open question), fading per slot; "how does it work?" is asked about the subject held | `turnstate.py`, `16c70a9` |
+| 5 | **Done:** one recall over episodes, people, notes, lessons and the where-engine, with sources; "what do you remember about X" | `memrecall.py`, `9052e01` |
+| 6 | **Done (partly):** a relation heard unsurely is asked back before it is kept; unsure lines stay out of the conversation map. Other stores still take what is heard | `bf0421d` |
+| 7 | **Done (partly):** `_heard_doubtful` reads whisper's confidence for facts and the topic map; commands already had a doubt check | `bf0421d` |
+| 8 | **Done:** curiosity, arousal and patience (`UserState.modulators`): quick short lines get no extras and two-sentence answers; misses in a row make ASH check doubtful lines first | `f395fd7`, `29592cc` |
+| 9 | **Done:** sleep consolidates episodes: subjects on two days become interests, old one-offs are let go | `f395fd7` |
+| 10 | **Done:** "how sure are you?" says how the last answer was made and whether anything held backs it | `574bb5a` |
+| 11 | **Done:** episodes (when, what was said, what ASH said, subject, window, outcome); the day map is fed from window changes | `9052e01` |
+| 12 | **Done (word overlap):** a partial cue finds the whole episode; meaning-based matching only through the where-engine | `memrecall.py` |
+| 16 | **Done:** episodes fade after 30 days unless recalled, bad, or an interest | `f395fd7` |
+| 20 | **Already existed:** `vocab_hint` biases the recogniser with the topic, people and projects | `ambient.vocab_hint` |
+| 30 | **Done (lite):** "where was I?" from the episodes before the last break; no real goal stack yet | `574bb5a` |
+| 32 | **Done:** nothing said unasked twice in six hours, nor during a quick run of commands | `574bb5a` |
+| 39 | **Done:** "I'll do it myself" counts against the last handler | `29592cc` |
+| 41, 42 | **Already existed:** the gap offer ("Look it up so I can answer better?") and follow-ups | `_gap_offer`, `followups.py` |
+| 43 | **Done:** callbacks with time ("Last time, on 3 December, ...") and interests ("You keep coming back to X") | `f395fd7` |
+| 45 | **Done:** in a quick run of short lines, answers are cut to two sentences | `29592cc` |
+| 48 | **Done (for the new state):** dial, tail preferences and held-back handlers saved on stop and loaded at start | `71aaf02` |
+| 49 | **Done (one line):** "brain scan" | `71aaf02` |
+| 13-15, 17-19, 21-29, 31, 33-38, 40, 44, 46, 47, 50 | **Not done** | -- |
+
+Mistakes made and repaired while building: four existing files (`recall.py`, `situation.py`, `replay_day.py` and their tests) were overwritten by new ones of the same name and one handler (`_recall_request`) was shadowed; all were restored from git and the new code moved to `memrecall.py`, `turnstate.py`, `replay_log.py`.
