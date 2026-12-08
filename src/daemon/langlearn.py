@@ -180,7 +180,7 @@ class Packs:
         return (f"I learned {len(p['phrases'])} {lang} phrases ({', '.join(secs[:4]).lower()}{' and more' if len(secs) > 4 else ''}) and {len(p['grammar'])} grammar notes, "
                 f"from {p['source']}. Now try: “how do you say thank you in {lang}”, “quiz me on {lang}” or “greet me in {lang}”.")
 
-    def find(self, lang: str, what: str) -> Optional[Dict[str, str]]:
+    def find(self, lang: str, what: str, exact_only: bool = False) -> Optional[Dict[str, str]]:
         p = self.packs.get(lang_of(lang))
         if not p:
             return None
@@ -190,6 +190,8 @@ class Packs:
         exact = [ph for ph in p["phrases"] if _key(ph["en"]) == w or w in [_key(x) for x in ph["en"].split("/")]]
         if exact:                                   # several ("Thank you. (formal)", "(normal)"): the plain or normal one first
             return sorted(exact, key=lambda ph: (0 if "(" not in ph["en"] or "(normal)" in ph["en"] else 1, len(ph["roman"] or ph["native"])))[0]
+        if exact_only:
+            return None                             # speaking mode: the word itself or nothing (8 Dec: "Okay" became "Muy bien, la tomaré", the nearest phrase)
         best, score = None, 0.0
         wset = set(w.split())
         for ph in p["phrases"]:
@@ -263,7 +265,7 @@ class Packs:
             return text
         for rx, keys in _OPENERS:
             if re.match(r"^\s*(?:" + rx + r")\b", text, re.I):
-                ph = next((self.find(lang, k) for k in keys if self.find(lang, k)), None)
+                ph = next((self.find(lang, k, exact_only=True) for k in keys if self.find(lang, k, exact_only=True)), None)
                 if ph:
                     w = (ph["roman"] or ph["native"]).rstrip(".!? ")
                     if w and not text.lower().startswith(w.lower()):
