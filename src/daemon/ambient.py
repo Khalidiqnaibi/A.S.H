@@ -11238,6 +11238,60 @@ class AmbientRuntime:
                 return True
         return True
 
+    def _answer_tail(self, ev, answer: str) -> Optional[str]:
+        """After an answer about a subject, at most one more thing -- a memory of it, an offer to look further, a curious question -- by the engagement dial
+        (tail.py, userstate.py). Only for a question or an opinion about a subject said to ASH, never after a command or ASH's own question."""
+        if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev) or self.privacy.paused:
+            return None
+        rd = getattr(self, "_last_reading", None)
+        topic = str(getattr(rd, "focus", "") or "").strip()
+        if not topic or getattr(rd, "act", "") not in ("question", "opinion", "hypothesis", "answer"):
+            return None
+        a = (answer or "").strip()
+        if not a or a.endswith("?") or is_failure_text(a):
+            return None
+        from .tail import Tails
+        tl = getattr(self, "_tails", None)
+        if tl is None:
+            tl = self._tails = Tails(clock=lambda: self.clock())
+        now = self.clock()
+        us = self._ustate()
+        us.lapse(now)
+        busy = bool(self.focus is not None and self.focus.active(now))
+        sources = {"callback": self._tail_callback, "suggest": self._tail_suggest}
+        got = tl.pick(topic, us.tier(busy=busy, now=now), sources, now)
+        if not got:
+            return None
+        us.tail_offered(now)
+        self.stats["tails"] = self.stats.get("tails", 0) + 1
+        return got[1]
+
+    def _tail_callback(self, topic: str) -> Optional[str]:
+        """When this subject came up on an earlier day (the where-engine's day maps): said only if it really did."""
+        lk = self._tem_link()
+        emb = getattr(self.cfg, "chooser_embed", None)
+        if lk is None or emb is None:
+            return None
+        today = __import__("datetime").datetime.fromtimestamp(self.clock()).date().isoformat()
+        hits = [(d, t) for d, t in lk.talked_about(emb([topic])[0], n=2) if d != today]
+        if not hits:
+            return None
+        d, t = hits[0]
+        try:
+            when = __import__("datetime").date.fromisoformat(d).strftime("%-d %B") if os.name != "nt" else __import__("datetime").date.fromisoformat(d).strftime("%#d %B")
+        except Exception:
+            when = d
+        return f"We talked about {t} on {when} too."
+
+    def _tail_suggest(self, topic: str) -> Optional[str]:
+        """An offer to look further; the yes really starts the look-up (jarvis.pending_set)."""
+        r = getattr(self, "research", None)
+        if r is None:
+            return None
+        from . import jarvis
+        jarvis.pending_set(self, "look into " + topic, lambda t=topic: (r.ask(t, self.clock()) or f"Looking into {t}."), self.clock(), no="Okay.")
+        return f"Want me to look into {topic} more and tell you what I find?"
+
     def _ustate(self):
         """The one record of how the person is now (userstate.py): the engagement dial and the mood, read by whatever decides how much ASH says."""
         us = getattr(self, "_userstate", None)
@@ -11254,6 +11308,13 @@ class AmbientRuntime:
             return False
         self._ustate_last = key
         us = self._ustate()
+        try:
+            from .userstate import TAIL_WINDOW_S, _FLAT
+            tl = getattr(self, "_tails", None)
+            if tl is not None and us._tail_at is not None and now - us._tail_at <= TAIL_WINDOW_S and not _FLAT.match(text.strip()):
+                tl.taken()                                        # they took up what was offered: that kind is offered more
+        except Exception:
+            logger.debug("tail preference failed", exc_info=True)
         try:
             line = us.set_dial(text, now)
             if line is None:
@@ -12220,6 +12281,12 @@ class AmbientRuntime:
                         self.unrouted.answered_elsewhere()
                 if to_ash:
                     self._after_answer(prompt, response)
+                    try:
+                        _tl = self._answer_tail(ev, text)
+                        if _tl:
+                            text = text.rstrip() + " " + _tl
+                    except Exception:
+                        logger.debug("answer tail failed", exc_info=True)
             except Exception:
                 logger.exception("Response cycle failed")
                 return
