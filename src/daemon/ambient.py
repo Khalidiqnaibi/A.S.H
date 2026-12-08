@@ -10453,7 +10453,10 @@ class AmbientRuntime:
                     if self._meant_for_ash(ev) and not self.privacy.paused:
                         try:                                        # the person's line is the truth about the last answer; then the guesses for this one
                             from . import ctlmore as _cm
-                            self.misslog.settle(_t0, _rd.act, now, kind=_cm.kind(_t0) or "")
+                            _prev_line = self.misslog._prev_text
+                            _settled = self.misslog.settle(_t0, _rd.act, now, kind=_cm.kind(_t0) or "")
+                            if _settled is not None:
+                                self._handler_reward(_prev_line, str(_settled.get("route", "")), bool(_settled.get("bad")))
                             self.misslog.open(_rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])), now)
                             if self.missdrive is not None:
                                 self.missdrive.maybe_ask(now)
@@ -11457,6 +11460,45 @@ class AmbientRuntime:
         return True
 
     def _rules(self, ev, now: float) -> bool:
+        """The chain below, with any handler that went badly twice on this very line held back for it (the next turn is the reward: brain-50-changes.md #3)."""
+        blocked = self._inhibited(str(getattr(ev, "text", "") or ""))
+        saved = {}
+        for name in blocked:
+            if name in type(self).__dict__ and name not in self.__dict__:
+                saved[name] = True
+                setattr(self, name, lambda _ev, _now: False)
+                logger.info("Held back %s for %r: it went badly on this line before", name, str(getattr(ev, "text", ""))[:60])
+        try:
+            return self._rules_chain(ev, now)
+        finally:
+            for name in saved:
+                self.__dict__.pop(name, None)
+
+    @staticmethod
+    def _line_key(text: str) -> str:
+        import hashlib
+        return hashlib.sha1(re.sub(r"[^a-z0-9 ]", "", (text or "").lower()).strip().encode("utf-8")).hexdigest()[:16]   # the line itself is never kept
+
+    def _handler_reward(self, line: str, route: str, bad: bool) -> None:
+        """The person's next line scored the handler that answered: twice bad on the same line and that handler is held back for it."""
+        if not line or not route or route == "model":
+            return
+        rec = self.__dict__.setdefault("_rewards", {})
+        k = (self._line_key(line), route)
+        n = rec.get(k, 0)
+        rec[k] = n + 1 if bad else 0                       # one good turn on the line clears it
+
+    def _inhibited(self, text: str) -> List[str]:
+        rec = getattr(self, "_rewards", None) or {}
+        key = self._line_key(text)
+        out = []
+        for (k, route), n in rec.items():
+            if k == key and n >= 2:
+                name = "_" + route.strip("_") + "_request"
+                out.append(name)
+        return out
+
+    def _rules_chain(self, ev, now: float) -> bool:
         """Every rule-handled request, in order: True when one of them took the line.
 
         A line read loosely (cleaned, spelled right, or matched to the nearest command -- see _loose_command) is only
