@@ -2627,6 +2627,7 @@ class AmbientRuntime:
     _TEM_NEIGHBOUR = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:comes|came|did\s+(?:he|she|they|it)\s+say|was\s+said)\s+(?:right\s+|just\s+)?(?P<d>after|before)\s+"
                                 r"(?:the\s+(?:part|bit|line)\s+(?:about|on)\s+)?(?P<x>.{3,60}?)\W*$", re.I)
     _TEM_ROUTE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?how\s+(?:is|are)\s+(?P<a>[\w' -]{2,30}?)\s+(?:and\s+(?P<b2>[\w' -]{2,30}?)\s+(?:connected|related)|(?:connected|related)\s+to\s+(?P<b>[\w' -]{2,30}?))\W*$", re.I)
+    _TEM_WHEN = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:when\s+did\s+(?:we|i)\s+(?:last\s+)?(?:talk|speak|chat)\s+about|have\s+we\s+(?:ever\s+)?talked\s+about)\s+(?P<x>.{2,60}?)(?:\s+before)?\W*$", re.I)
     _TEM_STATUS = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+(?:have\s+you\s+mapped|(?:structures?|maps?)\s+have\s+you\s+(?:learned|learnt|built|made))\W*$", re.I)
     _TEM_FORGET = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?forget\s+(?:what\s+happened|everything|the\s+map)\s+(?:at|in|on|for)\s+(?P<x>[\w .-]{2,40}?)\W*$", re.I)
     _TEM_NO_IS = re.compile(r"^\W*no\W+(?:(?:she|he|they)(?:'s|\s+is|\s+are|'re)|it'?s)\s+(?:my|your)\s+(?P<r>[a-z -]{3,20}?)\W*$", re.I)
@@ -2694,6 +2695,15 @@ class AmbientRuntime:
             line = lk.people_route(m.group("a"), m.group("b") or m.group("b2"))
             if line:
                 return out(line[0].upper() + line[1:] + ".", "it is the shortest chain of relations I hold between them")
+        m = self._TEM_WHEN.match(text)
+        if m:
+            emb = getattr(self.cfg, "chooser_embed", None)
+            if emb is None:
+                return False
+            hits = [(d, t) for d, t in lk.talked_about(emb([m.group("x")])[0]) if d != __import__("datetime").datetime.fromtimestamp(now).date().isoformat() or t.strip().lower() != m.group("x").strip().lower()]
+            if not hits:
+                return False
+            return out("We talked about " + "; ".join(f"{t} on {d}" for d, t in hits) + ".", "I keep each day's subjects with where they came up, and found the closest by meaning")
         if self._TEM_STATUS.match(text):
             if self.wonder is not None:
                 lk.sync_people(self.wonder.kb)
@@ -10266,7 +10276,8 @@ class AmbientRuntime:
                         try:
                             _lk = self._tem_link() if self._meant_for_ash(ev) and not self.privacy.paused else None
                             if _lk is not None:
-                                _lk.topic(_rd.focus, _before)
+                                _emb = getattr(self.cfg, "chooser_embed", None)
+                                _lk.topic(_rd.focus, _before, vec=(_emb([_rd.focus])[0] if _emb is not None else None))
                         except Exception:
                             logger.debug("topic map failed", exc_info=True)
                     self._topic_stack = self._tstack.topics()

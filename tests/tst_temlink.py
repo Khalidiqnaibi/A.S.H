@@ -128,6 +128,22 @@ def main():
     lk.place("arrive", "office-wifi")
     check("places moved between are a map too", lk.engine.envs["place:home"].has_edge("home", "arrive", "office-wifi"))
 
+    print("\n=== C8. When did we talk about something like this (by meaning) ===")
+    import numpy as np
+
+    def emb(texts):                               # a stand-in encoder: a bag of word vectors, so shared words mean shared meaning
+        out = []
+        for t in texts:
+            v = np.zeros(384, dtype=np.float32)
+            for w in str(t).lower().split():
+                v += np.random.default_rng(abs(hash(w.rstrip("s"))) % (2 ** 32)).standard_normal(384).astype(np.float32)
+            out.append(v)
+        return out
+    rt.cfg.chooser_embed = emb
+    lk.topic("the physics of black holes", ["dinner plans"], vec=emb(["the physics of black holes"])[0])
+    used, said = rt.say("when did we last talk about black holes?")
+    check("found by meaning, with the day", said and said[-1].startswith("We talked about the physics of black holes on "), str(said))
+
     os.environ["ASH_TEM"] = "0"
     rt2 = tm.rig()
     used, said = rt2.say("where were we?")

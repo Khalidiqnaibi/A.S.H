@@ -172,7 +172,7 @@ class Link:
         return out
 
     # ------------------------------------------------------------------ conversation (steps 19-20)
-    def topic(self, focus: str, before: List[str]) -> None:
+    def topic(self, focus: str, before: List[str], vec: Any = None) -> None:
         f = T.key(focus)
         if not f or not enabled():
             return
@@ -181,9 +181,18 @@ class Link:
             return
         act = "back_to" if f in before else "new_topic"
         e = self.engine.envs.get(env)
-        self._observe(env, "conversation", act if (e is not None and e.cur) else None, f)
+        self._observe(env, "conversation", act if (e is not None and e.cur) else None, f, vec=vec)
         if not self.trail or self.trail[-1] != f:
             self.trail.append(f)
+
+    def talked_about(self, vec: Any, n: int = 3) -> List[Tuple[str, str]]:
+        """When something like this came up before, by meaning: [(day, the subject as it was said)] -- the
+        content-to-place direction of the memory (the video's "where was I last time I saw this?")."""
+        out: List[Tuple[str, str]] = []
+        for (env, _node), score, text in self.engine.where_like(vec, n=n * 2):
+            if env.startswith("conversation:") and score >= 0.3 and (env[13:], text) not in out:
+                out.append((env[13:], text))
+        return out[:n]
 
     def where_were_we(self, asking: str = "") -> Optional[str]:
         """The subject before the one just taken up: what "where were we?" goes back to (the question's own subject left out)."""
