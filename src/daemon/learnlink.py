@@ -71,7 +71,8 @@ def body_text(page: str, limit: int = 600) -> str:
             out.append(t)
         if sum(len(x) for x in out) >= limit:
             break
-    return " ".join(out)[:limit].rsplit(" ", 1)[0] if out else ""
+    t = " ".join(out)
+    return (t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0]) if out else ""
 
 
 def learn(url: str, store, get: Callable[[str, float], Tuple[int, str]], timeout: float = 8.0, ocr: Callable[[Any], str] = None, resource_ok: Callable[[], bool] = None, say_now: Callable[[str], None] = None) -> Dict[str, Any]:
