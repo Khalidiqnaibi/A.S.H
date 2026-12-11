@@ -920,7 +920,7 @@ class AmbientRuntime:
         self.situation = None
         self._situation_at = 0.0
         if self.cfg.situation:
-            from .situation import Situation
+            from .nudger import Situation
             self.situation = Situation()
         self.pcdoctor = None
         if self.cfg.pcdoctor:
@@ -8915,7 +8915,7 @@ class AmbientRuntime:
 
     def _situation_world(self, now: float, idle_s: Optional[float]):
         from datetime import datetime, timedelta
-        from .situation import World, birthdays_from
+        from .nudger import World, birthdays_from
         w = World(now=now, idle_s=idle_s, activity=self.occasion.now())
         cal = self.calendar
         if cal is not None and cal.cfg.enabled and (cal.cfg.files or cal.cfg.urls):

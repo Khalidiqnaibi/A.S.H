@@ -79,7 +79,10 @@ def _mins(s: float) -> int:
     return max(1, int(round(s / 60.0)))
 
 
-class Situation:
+class Nudger:
+    '''
+    nudge the user with a line about something that matters right now, from ash's state snapshot
+    '''
     def __init__(self, clock: Callable[[], float] = time.time, cooldowns: Optional[Dict[str, float]] = None):
         self.clock = clock
         self.cool = {"battery": 1800.0, "memory": 7200.0, "late": 6 * 3600.0}

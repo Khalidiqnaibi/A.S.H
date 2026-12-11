@@ -1,5 +1,5 @@
 """
-tst_situation.py -- one well-timed line from everything ASH notices, by rule.
+tst_nudger.py -- one well-timed line from everything ASH notices, by rule.
 
   S1  a meeting soon (and "you're still gaming"); a meeting that started while you're not working; once per event
   S2  battery low / critical, not when plugged in, not again for half an hour
@@ -9,7 +9,7 @@ tst_situation.py -- one well-timed line from everything ASH notices, by rule.
   S6  only the strongest line at a time
   S7  in the runtime: offered through the gate (said as written, no model), not while muted or paused
 
-Run:  PYTHONIOENCODING=utf-8 python tests/tst_situation.py
+Run:  PYTHONIOENCODING=utf-8 python tests/tst_nudger.py
 """
 
 import os
@@ -19,7 +19,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.situation import Situation, World, birthday_of, birthdays_from  # noqa: E402
+from daemon.nudger import Nudger, World, birthday_of, birthdays_from  # noqa: E402
 
 check = tw.check
 
@@ -29,7 +29,7 @@ def at(h, m=0, day=12, month=11):
 
 
 def sit():
-    return Situation()
+    return Nudger()
 
 
 def s1_meetings():
@@ -122,7 +122,7 @@ def s6_one_at_a_time():
 def s7_runtime():
     print("\n=== S7. In the runtime ===")
     import tst_effects as te
-    rt = te.rig(situation=True, situation_probe=lambda: ((9.0, False), 50.0))
+    rt = te.rig(nudger=True, nudger_probe=lambda: ((9.0, False), 50.0))
     n = len(rt.ash.calls)
     for _ in range(3):
         rt.t[0] += 31
@@ -130,13 +130,13 @@ def s7_runtime():
     said = [o for o in rt.out if "battery" in o]
     check("offered through the gate and said as written, no model", said == ["The battery's at 9% -- worth plugging in."]
           and len(rt.ash.calls) == n, str(rt.out))
-    rt2 = te.rig(situation=True, situation_probe=lambda: ((9.0, False), 50.0))
+    rt2 = te.rig(nudger=True, nudger_probe=lambda: ((9.0, False), 50.0))
     rt2.gate.mute(True)
     for _ in range(3):
         rt2.t[0] += 31
         rt2._tick()
     check("muted: nothing", not any("battery" in o for o in rt2.out), str(rt2.out))
-    check("status counts it", rt.status()["situation"]["offered"] == 1, str(rt.status()["situation"]))
+    check("status counts it", rt.status()["nudger"]["offered"] == 1, str(rt.status()["nudger"]))
 
 
 if __name__ == "__main__":
