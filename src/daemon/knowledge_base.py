@@ -1,15 +1,15 @@
 """
-src/daemon/worldmodel.py
+src/daemon/KnowledgeBase.py
 
 One reading of everything ASH holds. What it knows lives in separate stores (claims the person made, what it learned from the web or a folder, notes, people it was told about, what was said, the concept
-graph); each caller used to gather its own slice. `World(rt)` is the single door:
+graph); each caller used to gather its own slice. `KnowledgeBase(rt)` is the single door:
 
-    world.about(topic)        [(source, text)]  everything held on a topic, with where each part came from (knowabout.gather)
-    world.confidence(topic)   "none" | "thin" | "held": nothing, one source, or two or more different sources -- so ASH can say "I hold nothing on that" or ask before it answers
-    world.said()              what the person said recently and their claims and notes (support for statements about them)
-    world.holds()             the claims and lessons ASH holds (for noticing when a reply goes against them)
-    world.evidence(given)     all of it as a groundcheck.Evidence for one reply
-    world.sources_line(topic) 'from what you told me and your notes' -- where an answer on this topic comes from, for "why did you say that"
+    KnowledgeBase.about(topic)        [(source, text)]  everything held on a topic, with where each part came from (knowabout.gather)
+    KnowledgeBase.confidence(topic)   "none" | "thin" | "held": nothing, one source, or two or more different sources -- so ASH can say "I hold nothing on that" or ask before it answers
+    KnowledgeBase.said()              what the person said recently and their claims and notes (support for statements about them)
+    KnowledgeBase.holds()             the claims and lessons ASH holds (for noticing when a reply goes against them)
+    KnowledgeBase.evidence(given)     all of it as a groundcheck.Evidence for one reply
+    KnowledgeBase.sources_line(topic) 'from what you told me and your notes' -- where an answer on this topic comes from, for "why did you say that"
 
 Pure reading; nothing is written. Each store is optional: one that is missing or broken is left out, never an error.
 """
@@ -21,7 +21,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 from . import groundcheck, knowabout
 
 
-class World:
+class KnowledgeBase:
     def __init__(self, rt: Any):
         self.rt = rt
 

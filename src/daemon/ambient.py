@@ -70,7 +70,7 @@ from .watch import WatchConfig, Watcher
 from .desktop import Desktop, DesktopConfig, _norm as _desktop_norm
 from .research import Research, ResearchActivity, ResearchConfig
 from .explain import asked_why, asks_source, explain, source_reply
-from . import remember as remembering
+from . import knowledge_base as _wm, remember as remembering
 from .calendar_ics import Calendar, CalendarConfig
 from .smarthome import SmartHome, SmartHomeConfig
 from .samsungnotes import SamsungNotes
@@ -1160,7 +1160,7 @@ class AmbientRuntime:
                     logger.debug("greeting strip failed", exc_info=True)
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
                 try:                                                     # every claim traced to what ASH holds (groundcheck.py): about the person, about the machine, against what it holds
-                    from . import groundcheck as _gc, worldmodel as _wm
+                    from . import groundcheck as _gc
                     _given = str(self._known_text() if callable(self._known_text) else self._known_text or "") + " " + " ".join(c.says for c in __import__("src.daemon.capabilities", fromlist=["CAPS"]).CAPS)
                     # ASH's own lines are not what it was handed: the brain puts this very reply in working memory ("ash: ...") before it reaches here, and
                     # 6 Dec (live run) every chat reply -- "You sound exhausted ...", "A stack is a data structure ..." -- was found to be a copy of itself.
@@ -1170,7 +1170,7 @@ class AmbientRuntime:
                         self.stats["echoed"] = self.stats.get("echoed", 0) + 1
                         clean = "I don't have a good answer to that one -- can you put it another way?"
                         _steps.append(("repeated what I was handed instead of answering", False))
-                    _res = _gc.check(clean, _wm.World(self).evidence(str(self._known_text() if callable(self._known_text) else self._known_text or ""), self._memory_has))
+                    _res = _gc.check(clean, _wm.KnowledgeBase(self).evidence(str(self._known_text() if callable(self._known_text) else self._known_text or ""), self._memory_has))
                     self._last_ground = _res.trace()
                     if _res.changed:
                         self.stats["ungrounded"] = self.stats.get("ungrounded", 0) + len(_res.dropped) + len(_res.flagged)
@@ -12232,8 +12232,8 @@ class AmbientRuntime:
             try:
                 if kb is not None and kb.person_known(c):
                     return True
-                from . import worldmodel as _wm
-                return any(src.startswith(("what you told me", "what you said", "your notes", "people I was told about")) for src, _t in _wm.World(self).about(str(c)))
+                from . import knowledge_base as _wm
+                return any(src.startswith(("what you told me", "what you said", "your notes", "people I was told about")) for src, _t in _wm.KnowledgeBase(self).about(str(c)))
             except Exception:
                 return False
         cs = gate.unknown(text, noun_chunks=self._noun_phrases, private=False, online=net_mod.online(), people=people)
@@ -12862,10 +12862,10 @@ class AmbientRuntime:
                           # whether a model call really wrote the words ("verbatim"/"rule": no; "llm": yes), from the narration itself
                           "narration": str(nar.get("mode", "")), "model_calls": nar.get("calls")}
         try:                                           # what the answer stood on: where it came from, what was cleaned out of it, what the line brought to mind (worldmodel.py, groundcheck.py, hubs.py)
-            from . import worldmodel as _wm
+            from . import knowledge_base as _wm
             _rd2 = getattr(self, "_last_reading", None)
             _focus = (_rd2.focus if _rd2 is not None else "") or ""
-            self._last_why["sources"] = _wm.World(self).sources_line(_focus) if _focus else ""
+            self._last_why["sources"] = _wm.KnowledgeBase(self).sources_line(_focus) if _focus else ""
             self._last_why["ground"] = str(getattr(self, "_last_ground", "") or "") if self._last_why["pathway"] in ("slow", "escalated") else ""
             self._last_why["evoked"] = [e[1] for e in (getattr(self.brain, "last_evoked", None) or [])][:3]
             self._last_why["read"] = _rd2.brief() if _rd2 is not None else ""               # what the line was understood to be (act, subject)

@@ -159,8 +159,8 @@ def main():
     print("\n=== C7. One door: recall, the world model, places ===")
     used, said = rt.say("pull up everything on chrome")
     check("'everything on chrome' says where it was seen", said and "used on your computer" in said[-1], str(said))
-    from src.daemon.worldmodel import World
-    w = World(rt)
+    from daemon.knowledge_base import KnowledgeBase
+    w = KnowledgeBase(rt)
     check("the world model asks the same engine", "pc:general" in w.where("slack") and w.next("pc:general", "switch_app") is not None)
     lk.place("arrive", "home")
     lk.place("arrive", "office-wifi")

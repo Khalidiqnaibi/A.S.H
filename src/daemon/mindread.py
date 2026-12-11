@@ -1,7 +1,7 @@
 """
 src/daemon/mindread.py
 
-The mind read back. Before the model is asked, the questions that are about what ASH HOLDS are answered from the world model (worldmodel.py) with where each part came from:
+The mind read back. Before the model is asked, the questions that are about what ASH HOLDS are answered from the Knowledge Base (KnowledgeBase.py) with where each part came from:
 
     parse(text)                     (kind, arg) or None. kinds:
                                       "profile"  "what's your profile on me", "what do you think of me", "describe me"
@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import worldmodel
+from . import knowledge_base
 
 _Q = r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but|now|please)[,\s]+)*"
 _PROFILE = re.compile(_Q + r"(?:what(?:'s|s|\s+is|\s+are)\s+(?:your\s+|the\s+)?(?:profile|picture|read|summary|impression|take)\s+(?:on|of|about)\s+me|"
@@ -116,7 +116,7 @@ def notes_listing(rt: Any) -> str:
 
 def profile(rt: Any) -> str:
     """What is held about the person, grouped by where it came from. Nothing is guessed: a thin profile says it is thin."""
-    w = worldmodel.World(rt)
+    w = knowledge_base.KnowledgeBase(rt)
     bits: List[str] = []
     user = str(getattr(getattr(rt, "brain", None), "user", "") or "")
     if user.strip().lower() == "user":
@@ -150,7 +150,7 @@ def profile(rt: Any) -> str:
 
 def from_held(rt: Any, kind: str, topic: str) -> Tuple[str, List[Tuple[str, str]]]:
     """(answer, parts): the answer is said when what is held answers the question on its own; `parts` are always returned so the caller can hand the model a note when the answer is ''."""
-    w = worldmodel.World(rt)
+    w = knowledge_base.KnowledgeBase(rt)
     parts = w.about(topic) if topic else []
     if not parts:
         return "", parts
