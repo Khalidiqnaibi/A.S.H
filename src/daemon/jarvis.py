@@ -579,12 +579,9 @@ HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"notif_recent
 
 
 def quiet_now(rt) -> bool:
-    """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation)."""
+    """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation). The rule lives in moment.py."""
     try:
-        if rt.privacy.paused or rt.gate.muted:
-            return True
-        if getattr(rt, "focus", None) is not None and rt.focus.active():
-            return True
-        return str(rt.occasion.now() or "") in ("gaming", "call", "meeting", "presenting", "presentation")
+        from .moment import Moment
+        return not Moment.capture(rt, None, rt.clock()).speak.ok
     except Exception:
         return False
