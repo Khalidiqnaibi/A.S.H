@@ -1,23 +1,20 @@
 """
 src/daemon/turnstate.py
 
-The turn's one picture of the world (documentation/brain-50-changes.md #1, #4): what was heard and how sure, how it was read, the person's state, what is
-open, what ASH is in the middle of -- and a working memory of a few slots that fade, against which "it", "that" and "this" are resolved.
+A working memory of a few slots that fade, against which "it", "that" and "this" are resolved. (The picture of the whole moment -- what was heard,
+how it was read, the person's state, what is open -- is moment.py; this file keeps only the part that fades.)
 
     wm = WorkingMemory(clock)
     wm.put("topic", "raspberry pi")          slots: topic, last_answer, last_command, open_question, screen_target, task
     wm.get("topic")                          None once it has faded (each slot has its own lifetime)
     resolve(text, wm) -> Optional[str]       "how does it work?" -> "how does raspberry pi work?" when the topic is fresh; None when nothing to resolve
-
-    s = Situation.build(rt, ev, now)         read-only snapshot every handler can look at (rt.situation)
 """
 
 from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 TTL = {"topic": 180.0, "last_answer": 300.0, "last_command": 300.0, "open_question": 120.0, "screen_target": 60.0, "task": 1800.0}
 
@@ -77,38 +74,3 @@ def resolve(text: str, wm: WorkingMemory, now: Optional[float] = None) -> Option
         return None                                          # "how does the kernel handle it" names something else: not ours to rewrite
     p = m.group("p")
     return t[:m.start("p")] + str(topic) + t[m.end("p"):]
-
-
-@dataclass
-class Situation:
-    text: str = ""
-    heard_conf: Optional[float] = None       # the recogniser's doubt (0 = certain), when the line was spoken
-    source: str = ""
-    act: str = ""
-    focus: str = ""
-    tier: str = "normal"
-    mood: Optional[float] = None
-    open_questions: List[Dict[str, Any]] = field(default_factory=list)
-    memory: Dict[str, Any] = field(default_factory=dict)
-    window: str = ""
-    at: float = 0.0
-
-    @classmethod
-    def build(cls, rt: Any, ev: Any, now: float) -> "Situation":
-        meta = getattr(ev, "meta", None) or {}
-        rd = getattr(rt, "_last_reading", None)
-        us = getattr(rt, "_userstate", None)
-        try:
-            from . import dialogue
-            oq = dialogue.pending(rt, now)
-        except Exception:
-            oq = []
-        wm = getattr(rt, "_wm", None)
-        try:
-            tier = us.tier(now=now) if us is not None else "normal"
-        except Exception:
-            tier = "normal"
-        return cls(text=str(getattr(ev, "text", "") or ""), heard_conf=meta.get("asr_conf"), source=str(getattr(ev, "source", "") or ""),
-                   act=str(getattr(rd, "act", "") or ""), focus=str(getattr(rd, "focus", "") or ""), tier=tier,
-                   mood=getattr(us, "mood", None) if us is not None else None, open_questions=oq,
-                   memory=wm.snapshot(now) if wm is not None else {}, window=str(getattr(rt, "_last_title", "") or ""), at=now)

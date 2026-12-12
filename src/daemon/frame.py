@@ -1,7 +1,7 @@
 """
 src/daemon/frame.py
 
-The frame of a line: not its words but what it asks ASH to DO and what that needs. From a Percept and a comprehension Reading it names the capabilities the request depends on (the screen, the web, the
+The frame of a line: not its words but what it asks ASH to DO and what that needs. From a ClassifiedInput and a comprehension Reading it names the capabilities the request depends on (the screen, the web, the
 microphone, the camera, the keyboard and mouse, memory, files, the speaker), checks them against what is actually available right now, and says what is missing, so ASH can answer "I can't see
 your screen while privacy is paused" before guessing, instead of after a wrong answer. Pure and deterministic; the runtime supplies `have` (a set of capability names it currently has).
 

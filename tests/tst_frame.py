@@ -11,10 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 from src.daemon import frame as fr  # noqa: E402
-from src.daemon.percept import Percept  # noqa: E402
+from src.daemon.classified_input import ClassifiedInput  # noqa: E402
 
 check = tw.check
-said = Percept("said_to_ash", "console", "", True, "answer")
+said = ClassifiedInput("said_to_ash", "console", "", True, "answer")
 
 
 def f1_needs():
@@ -27,7 +27,7 @@ def f1_needs():
     check("web is had, the keyboard is not", f.needs == ["web", "keyboard"] and f.missing == ["keyboard"], str(f.needs) + str(f.missing))
     check("plain talk needs nothing", fr.build(said, "chatter", "how was your day", set()).needs == [])
     check("a risky ask is marked", fr.build(said, "command", "delete my downloads folder", {"files"}).risky)
-    check("side talk is never framed as a request", fr.build(Percept("side_talk", "mic"), "statement", "open the screen", set()).needs == [])
+    check("side talk is never framed as a request", fr.build(ClassifiedInput("side_talk", "mic"), "statement", "open the screen", set()).needs == [])
     check("the trace says it", "missing screen" in fr.build(said, "command", "my screen", set()).trace())
 
 

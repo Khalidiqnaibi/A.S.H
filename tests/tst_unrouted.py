@@ -48,8 +48,10 @@ def u1_ledger():
     class R:
         tool_used = None
 
-        class trace:
+        class FakeTrace:
             notes = ["Brain: SLOW path -- no proposal cleared minimum score (0.03 < 0.1)"]
+
+        trace = FakeTrace
     check("reason: no tool matched", reason_of(R) == "no_tool_matched")
 
     class T:

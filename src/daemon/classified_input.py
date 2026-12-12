@@ -1,8 +1,8 @@
 """
-src/daemon/percept.py
+src/daemon/classified_input.py
 
 Every input is typed before anything else happens to it. A sensor event, a typed line, a tab change, a face, a battery threshold and two people talking to each other are different things and ASH
-used to meet them all as "an event with text". A Percept says what KIND of thing arrived, whether it is meant for ASH, what it expects back (an answer, an act, just to be noticed, nothing) and what
+used to meet them all as "an event with text". A ClassifiedInput says what KIND of thing arrived, whether it is meant for ASH, what it expects back (an answer, an act, just to be noticed, nothing) and what
 it brought to mind (concepts, via concepts/hubs.py). It is the first step of the pipeline: percept -> frame -> context -> deliberation -> reply. Pure and deterministic; no model.
 
 kinds:  said_to_ash   typed, or spoken to ASH            side_talk   speech nobody addressed to ASH (two people talking, a video)
@@ -24,7 +24,7 @@ _QUIET = re.compile(r"(?:idle|clock|timer|tick|schedule)", re.I)
 
 
 @dataclass
-class Percept:
+class ClassifiedInput:
     kind: str
     source: str
     text: str = ""
@@ -38,7 +38,7 @@ class Percept:
         return f"{self.kind} via {self.source} (expects {self.expects})" + (f", evokes {', '.join(self.evoked[:3])}" if self.evoked else "")
 
 
-def of(ev: Any, meant: Optional[bool] = None) -> Percept:
+def classify_input(ev: Any, meant: Optional[bool] = None) -> ClassifiedInput:
     """Type one event. `meant` overrides the event's own addressed flag when the runtime has decided better (a name said, a conversation open)."""
     src = str(getattr(ev, "source", "") or "").lower().removeprefix("sim:")
     text = str(getattr(ev, "text", "") or "").strip()
@@ -47,23 +47,23 @@ def of(ev: Any, meant: Optional[bool] = None) -> Percept:
     modality = str(getattr(getattr(ev, "modality", ""), "value", getattr(ev, "modality", "")) or "")
     meta = dict(getattr(ev, "meta", None) or {})
     if src == "console":
-        return Percept("said_to_ash", src, text, True, "answer" if text else "nothing", urgency, meta=meta)
+        return ClassifiedInput("said_to_ash", src, text, True, "answer" if text else "nothing", urgency, meta=meta)
     if src in ("microphone", "mic", "voice", "livevoice"):
         if addressed:
-            return Percept("said_to_ash", src, text, True, "answer", urgency, meta=meta)
-        return Percept("side_talk", src, text, False, "notice", urgency, meta=meta)
+            return ClassifiedInput("said_to_ash", src, text, True, "answer", urgency, meta=meta)
+        return ClassifiedInput("side_talk", src, text, False, "notice", urgency, meta=meta)
     if modality == "vision" or _PRESENCE.search(src):
-        return Percept("presence", src, text, False, "notice", urgency, meta=meta)
+        return ClassifiedInput("presence", src, text, False, "notice", urgency, meta=meta)
     if _SCREEN.search(src) or modality == "text" and _SCREEN.search(text[:40]):
-        return Percept("screen", src, text, False, "notice", urgency, meta=meta)
+        return ClassifiedInput("screen", src, text, False, "notice", urgency, meta=meta)
     if urgency >= 0.5 or _THRESHOLD.search(src):
-        return Percept("threshold", src, text, False, "act" if urgency >= 0.5 else "notice", urgency, meta=meta)
+        return ClassifiedInput("threshold", src, text, False, "act" if urgency >= 0.5 else "notice", urgency, meta=meta)
     if _QUIET.search(src):
-        return Percept("quiet", src, text, False, "nothing", urgency, meta=meta)
-    return Percept("other", src, text, addressed, "answer" if addressed else "notice", urgency, meta=meta)
+        return ClassifiedInput("quiet", src, text, False, "nothing", urgency, meta=meta)
+    return ClassifiedInput("other", src, text, addressed, "answer" if addressed else "notice", urgency, meta=meta)
 
 
-def evoke_into(p: Percept, brain: Any) -> Percept:
+def attach_evoked_concepts(p: ClassifiedInput, brain: Any) -> ClassifiedInput:
     """Fill in what the percept brought to mind from the brain's last concept activation (empty when there is no graph)."""
     try:
         p.evoked = [e[1] for e in (getattr(brain, "last_evoked", None) or [])][:3]

@@ -73,7 +73,7 @@ def main():
     print("\n=== Q3. One memory notice, kept across restarts ===")
     rt = rig()
     rt.governor = types.SimpleNamespace(mem=95.0, cpu=20.0, status=lambda: {})
-    w = rt._situation_world(rt.clock(), 0.0)
+    w = rt._nudge_context(rt.clock(), 0.0)
     check("with the governor running, the situation's own memory line is off", w.mem_percent is None, str(w.mem_percent))
     now = rt.clock()
     rt._notices(memory_told_at=now - 600)

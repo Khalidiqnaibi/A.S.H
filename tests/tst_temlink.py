@@ -126,7 +126,7 @@ def main():
     check("running ahead: from code (the thesis switch is on the computer's one map too), chrome, then slack", lk.next_apps(n=2) == ["chrome", "slack"], str(lk.next_apps(n=2)))
     from src.daemon import anticipate
     a = anticipate.Anticipator(clock=lambda: 1e9)
-    n = a.step(anticipate.World(now=1e9, next_app=("chrome", "after code, 5 times")))
+    n = a.step(anticipate.AnticipationContext(now=1e9, next_app=("chrome", "after code, 5 times")))
     check("anticipation offers what usually comes next, with why", n is not None and n.say == "You usually open chrome next (after code, 5 times). Open it?", str(n and n.say))
     import datetime as _dt
     mon = _dt.datetime(2026, 12, 7, 9, 30).timestamp()

@@ -119,10 +119,10 @@ def d7_sensor_noise():
     check("nor 'screen changed', memory, CPU or power readings", "screen changed" not in block and "memory at" not in block
           and "CPU at" not in block and "power connected" not in block, block)
     check("what happened before them is still there (the window, the song)", "Visual Studio Code" in block and "Tame Impala" in block, block)
-    check("a person's sentence that mentions memory is kept", "memory" in Journal_line(j, now))
+    check("a person's sentence that mentions memory is kept", "memory" in journal_line(j, now))
 
 
-def Journal_line(j, now):
+def journal_line(j, now):
     from src.senses.base import Modality, SensorEvent
     j.append(SensorEvent(source="active_window", modality=Modality.TEXT, text="switched to my memory at work notes (was on Opera for 40s)", ts=now - 1, salience=0.5))
     j.flush()

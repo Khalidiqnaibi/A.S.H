@@ -74,6 +74,7 @@ class AttentionDecision:
     likely: bool = False    # probably spoken to, short of certain (route 1b)
     kind: str = ""          # what sort of remark this would be (an offer, or the source)
     ctx: str = ""           # the situation it would land in, for learning from the reaction
+    held_by: str = ""       # "focus" when the remark passed every bar but the person is focusing: the caller records it (focus.hold) and does not say it
 
     @property
     def to_ash(self) -> bool:
@@ -93,6 +94,7 @@ class AttentionDecision:
             "reasons": self.reasons,
             "kind": self.kind,
             "ctx": self.ctx,
+            "held_by": self.held_by,
         }
 
 
@@ -158,12 +160,20 @@ class AttentionGate:
         return (start <= h < end) if start < end else (h >= start or h < end)
 
     # ------------------------------------------------------------------
+    # Why the first minutes after a start, and a focus session, belong to the person. Both used to be applied by the caller AFTER this method had
+    # already spent the hourly budget and armed the politeness timer on a remark that was then thrown away.
+    STARTUP_QUIET_OVERRIDE_URGENCY = 0.8
+
     def decide(self, event, drives, novelty: float = 0.5,
-               user_busy: float = 0.0, now: Optional[float] = None, activity: str = "") -> AttentionDecision:
-        """`user_busy` is 0..1: 0 = away from the machine, 1 = actively typing
-        in a focused application."""
+               user_busy: float = 0.0, now: Optional[float] = None, activity: str = "", moment=None) -> AttentionDecision:
+        """`user_busy` is 0..1: 0 = away from the machine, 1 = actively typing in a focused application.
+        `moment` (moment.py) is ASH at this instant. Given, it is the source of user_busy and activity, and of the two holds above; without it
+        the method behaves as it always did, from the arguments."""
         now = now or time.time()
         reasons: List[str] = []
+        if moment is not None:
+            user_busy = float(moment.person.busy)
+            activity = moment.scene.activity_ctx
 
         # ---- Route 1: directly addressed. Nothing below applies. --------
         #
@@ -302,6 +312,16 @@ class AttentionGate:
                 # An answer, not a remark: it costs nothing from the budget
                 # and arms no politeness timer, same as a certain address.
                 return verdict(Disposition.RESPOND, "answered a probable question")
+            if moment is not None:
+                # Past every bar, and about to be a volunteered remark. What the moment says decides whether it is said at all -- before it costs anything.
+                if any(n in ("self", "capture") for n, _e in moment.not_available):
+                    return verdict(Disposition.OBSERVE, "state unreadable: not volunteering what cannot be checked")
+                if moment.self_.focus_mode:
+                    d = verdict(Disposition.OBSERVE, "focus")
+                    d.held_by = "focus"
+                    return d
+                if offer and moment.self_.just_started and urgency < self.STARTUP_QUIET_OVERRIDE_URGENCY:
+                    return verdict(Disposition.IGNORE, "just started")
             self._last_response = now
             self._unsolicited.append(now)
             if offer:

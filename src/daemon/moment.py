@@ -14,7 +14,7 @@ Persistent stores (claims, notes, the concept graph) are NOT copied in; knowledg
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 # sensor / actuator name -> the capability word frame.py uses
@@ -117,9 +117,13 @@ class Moment:
 
     @classmethod
     def capture(cls, rt: Any, event: Any = None, now: Optional[float] = None, world: Any = None) -> "Moment":
-        """`world` is the situation.World already read this tick (calendar, battery, memory), so that the machine is probed once."""
+        """`world` is the nudger.NudgeContext already read this tick (calendar, battery, memory), so that the machine is probed once."""
         now = float(now if now is not None else getattr(rt, "clock", lambda: 0.0)())
         not_available: List[Tuple[str, str]] = []
+        if world is None:                                                # an event does not probe the machine: it takes the tick's read, if recent
+            cached = getattr(rt, "_tick_nudge_context_cache", None)
+            if cached is not None and 0.0 <= now - float(cached[0]) <= 90.0:
+                world = cached[2]
 
         def layer(name, fn, default):
             try:
@@ -128,17 +132,25 @@ class Moment:
                 not_available.append((name, f"{type(e).__name__}: {e}"))
                 return default
 
-        self_ = layer("self", lambda: _self_layer(rt), SelfLayer())
+        self_ = layer("self", lambda: _self_layer(rt, now), SelfLayer())
         body = layer("body", lambda: _body_layer(rt, world), BodyLayer())
         scene = layer("scene", lambda: _scene_layer(rt, world), SceneLayer())
         person = layer("person", lambda: _person_layer(rt, now), PersonLayer())
-        turn = layer("turn", lambda: _turn_layer(rt, event, now), TurnLayer())
+        turn = layer("turn", lambda: _turn_layer(rt, event, now, read=False), TurnLayer())
         speak = _speak(self_, scene)
         return cls(at=now, self_=self_, body=body, scene=scene, person=person, turn=turn, speak=speak, not_available=tuple(not_available))
 
+    def refresh_turn(self, rt: Any, event: Any, now: float) -> "Moment":
+        """The same moment with its turn layer read again, once the line has been comprehended (reading, frame) or rewritten (working memory).
+        capture() only knows what the line itself says; the reading and the frame of the PREVIOUS line must never be mistaken for this one's."""
+        try:
+            return replace(self, turn=_turn_layer(rt, event, now, read=True))
+        except Exception as e:                                           # noqa: BLE001
+            return replace(self, not_available=self.not_available + (("turn", f"{type(e).__name__}: {e}"),))
 
-def _self_layer(rt: Any) -> SelfLayer:
-    privacy_mode = bool(getattr(getattr(rt, "privacy", None), "privacy_mode", False))
+
+def _self_layer(rt: Any, now: float) -> SelfLayer:
+    privacy_mode = bool(getattr(getattr(rt, "privacy", None), "paused", False))             # PrivacyPolicy.paused
     caps = {"memory", "files", "web"}                                    # no sensor behind these: present while the stores are
     degraded: List[Tuple[str, str]] = []
     reg = getattr(rt, "periphery", None)
@@ -156,13 +168,12 @@ def _self_layer(rt: Any) -> SelfLayer:
             caps.add(cap)
     if privacy_mode:
         caps -= _PRIVATE
-    focus_mode = getattr(rt, "focus_mode", None)
-    kids_mode = getattr(rt, "kids_mode", None)
-    started = getattr(rt, "started_at", None)
-    import time as _t
+    focus = getattr(rt, "focus", None)                                   # focus.Focus
+    kids = getattr(rt, "kids", None)                                     # kids.KidsMode
+    was_just_started = getattr(rt, "_just_started", None)                # one definition of "the first minutes after a start", in the runtime
     return SelfLayer(capabilities=frozenset(caps), privacy_mode=privacy_mode, muted=bool(getattr(getattr(rt, "gate", None), "muted", False)),
-                     focus_mode=bool(focus_mode is not None and focus_mode.active()), kids_mode=bool(getattr(kids_mode, "active", False)) if kids_mode is not None else False,
-                     just_started=bool(started) and 0.0 <= _t.time() - started < 180.0, degraded=tuple(degraded))
+                     focus_mode=bool(focus is not None and focus.active(now)), kids_mode=bool(getattr(kids, "active", False)) if kids is not None else False,
+                     just_started=bool(was_just_started()) if callable(was_just_started) else False, degraded=tuple(degraded))
 
 
 def _body_layer(rt: Any, world: Any) -> BodyLayer:
@@ -186,29 +197,32 @@ def _person_layer(rt: Any, now: float) -> PersonLayer:
                        mood=getattr(us, "mood", None), engagement=getattr(us, "engagement", None))
 
 
-def _turn_layer(rt: Any, ev: Any, now: float) -> TurnLayer:
+def _turn_layer(rt: Any, ev: Any, now: float, read: bool) -> TurnLayer:
+    """read=False: only what the event and its classification say. read=True: also the reading, the frame, working memory and the open questions."""
     if ev is None:
         return TurnLayer()
     meta = getattr(ev, "meta", None) or {}
-    p = getattr(rt, "_percept", None)
-    rd = getattr(rt, "_last_reading", None)
-    fr = getattr(rt, "_frame", None)
-    wm = getattr(rt, "_wm", None)
-    try:
-        from . import dialogue
-        oq = tuple(dialogue.pending(rt, now))
-    except Exception:
-        oq = ()
+    p = getattr(rt, "_classified_input", None)                           # classified_input.ClassifiedInput
+    rd = getattr(rt, "_last_reading", None) if read else None
+    fr = getattr(rt, "_frame", None) if read else None
+    wm = getattr(rt, "_wm", None) if read else None
+    oq = ()
+    if read:
+        try:
+            from . import dialogue
+            oq = tuple(dialogue.pending(rt, now))
+        except Exception:
+            oq = ()
     return TurnLayer(text=str(getattr(ev, "text", "") or ""), source=str(getattr(ev, "source", "") or ""), kind=str(getattr(p, "kind", "") or ""),
                      meant=bool(getattr(p, "meant", False)), expects=str(getattr(p, "expects", "nothing") or "nothing"),
                      heard_conf=meta.get("asr_conf"), act=str(getattr(rd, "act", "") or ""), focus=str(getattr(rd, "focus", "") or ""),
-                     needs=tuple(getattr(fr, "needs", ()) or ()), not_available=tuple(getattr(fr, "not_available", ()) or ()),
+                     needs=tuple(getattr(fr, "needs", ()) or ()), not_available=tuple(getattr(fr, "missing", ()) or ()),                  # Frame.missing
                      risky=bool(getattr(fr, "risky", False)),
                      held=tuple(sorted((wm.snapshot(now) if wm is not None else {}).items())), open_questions=oq)
 
 
 def _speak(s: SelfLayer, scene: SceneLayer) -> SpeakLayer:
-    """The one answer to 'may ASH volunteer anything now?' (was jarvis.quiet_now, partly repeated in _situation_step and after gate.decide)."""
+    """The one answer to 'may ASH volunteer anything now?' (was jarvis.quiet_now, partly repeated in _nudger_step and after gate.decide)."""
     if s.privacy_mode:
         return SpeakLayer(False, "privacy mode on")
     if s.muted:

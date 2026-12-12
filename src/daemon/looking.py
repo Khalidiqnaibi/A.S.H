@@ -25,64 +25,64 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("ash.daemon.looking")
 
-_A = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:so\s+)?(?:please\s+|can you\s+|could you\s+)?"
-_Z = r"(?:\s+please)?(?:[,\s]+ash)?\s*[.!?]*\s*$"          # "what am I holding, Ash?"
+_LEADING_POLITENESS = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:so\s+)?(?:please\s+|can you\s+|could you\s+)?"
+_TRAILING_POLITENESS = r"(?:\s+please)?(?:[,\s]+ash)?\s*[.!?]*\s*$"          # "what am I holding, Ash?"
 
 _CAM = r"(?:the\s+|your\s+|my\s+)?(?:cam|camera|webcam|web\s*cam)"
 
 
-def _L(n: str = "") -> str:
-    return r"(?P<label%s>[a-z][a-z0-9' \-]{0,38}?)" % n
+def _label_pattern(group_suffix: str = "") -> str:
+    return r"(?P<label%s>[a-z][a-z0-9' \-]{0,38}?)" % group_suffix
 
 
-def _P(n: str = "") -> str:
-    return r"(?P<photo%s>\s*(?:,\s*)?(?:and\s+)?(?:also\s+)?save\s+(?:the\s+|a\s+)?(?:photo|picture))?" % n
+def _save_photo_pattern(group_suffix: str = "") -> str:
+    return r"(?P<photo%s>\s*(?:,\s*)?(?:and\s+)?(?:also\s+)?save\s+(?:the\s+|a\s+)?(?:photo|picture))?" % group_suffix
 
 
 _RX: List[Tuple[str, "re.Pattern"]] = [(k, re.compile(p, re.I)) for k, p in (
     # Teaching: by showing. "this is X" alone is ordinary talk, so every form says "remember" or "learn".
-    ("teach_me", _A + r"(?:remember|learn)\s+my\s+face" + _P() + _Z),
-    ("teach_person", _A + r"(?:(?:remember|learn)\s+this\s+(?:person|face)\s+(?:as|is)\s+" + _L() + _P()
-                          + r"|(?:remember|learn)\s+" + _L("2") + r"'s\s+face" + _P("2")
-                          + r"|this\s+(?:person\s+)?is\s+" + _L("3") + r",?\s*(?:please\s+)?(?:remember|learn)\s+(?:his|her|their)\s+face" + _P("3") + r")" + _Z),
-    ("teach_thing", _A + r"(?:(?:remember|learn)\s+this\s+(?:thing\s+|object\s+)?(?:as|is)\s+" + _L() + _P()
-                         + r"|this\s+is\s+" + _L("2") + r",?\s*(?:please\s+)?(?:remember|learn)\s+(?:it|that|this)" + _P("2") + r")" + _Z),
+    ("teach_me", _LEADING_POLITENESS + r"(?:remember|learn)\s+my\s+face" + _save_photo_pattern() + _TRAILING_POLITENESS),
+    ("teach_person", _LEADING_POLITENESS + r"(?:(?:remember|learn)\s+this\s+(?:person|face)\s+(?:as|is)\s+" + _label_pattern() + _save_photo_pattern()
+                          + r"|(?:remember|learn)\s+" + _label_pattern("2") + r"'s\s+face" + _save_photo_pattern("2")
+                          + r"|this\s+(?:person\s+)?is\s+" + _label_pattern("3") + r",?\s*(?:please\s+)?(?:remember|learn)\s+(?:his|her|their)\s+face" + _save_photo_pattern("3") + r")" + _TRAILING_POLITENESS),
+    ("teach_thing", _LEADING_POLITENESS + r"(?:(?:remember|learn)\s+this\s+(?:thing\s+|object\s+)?(?:as|is)\s+" + _label_pattern() + _save_photo_pattern()
+                         + r"|this\s+is\s+" + _label_pattern("2") + r",?\s*(?:please\s+)?(?:remember|learn)\s+(?:it|that|this)" + _save_photo_pattern("2") + r")" + _TRAILING_POLITENESS),
     # Open questions, for a vision model -- only if switched on (vision.open_questions + vision.vlm_model).
-    ("read", _A + r"(?:what\s+does\s+(?:this|that)\s+(?:(?:label|sign|box|page)\s+)?(?:say|read)|what(?:'s|\s+is)\s+written\s+(?:on|here)(?:\s+(?:this|that|it))?"
-                  r"|read\s+(?:this|that|the)\s+(?:label|sign|text|box|page|packaging)(?:\s+out)?|read\s+(?:this|that)\s+out)" + _Z),
-    ("describe", _A + r"(?:describe\s+(?:what\s+you\s+see|this|the\s+scene|the\s+room)(?:\s+in\s+detail)?"
-                      r"|tell\s+me\s+(?:in\s+detail\s+)?what\s+you\s+see\s+(?:through|on|with)\s+the\s+camera)" + _Z),
+    ("read", _LEADING_POLITENESS + r"(?:what\s+does\s+(?:this|that)\s+(?:(?:label|sign|box|page)\s+)?(?:say|read)|what(?:'s|\s+is)\s+written\s+(?:on|here)(?:\s+(?:this|that|it))?"
+                  r"|read\s+(?:this|that|the)\s+(?:label|sign|text|box|page|packaging)(?:\s+out)?|read\s+(?:this|that)\s+out)" + _TRAILING_POLITENESS),
+    ("describe", _LEADING_POLITENESS + r"(?:describe\s+(?:what\s+you\s+see|this|the\s+scene|the\s+room)(?:\s+in\s+detail)?"
+                      r"|tell\s+me\s+(?:in\s+detail\s+)?what\s+you\s+see\s+(?:through|on|with)\s+the\s+camera)" + _TRAILING_POLITENESS),
     ("ask", r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:look\s+and\s+tell\s+me|use\s+the\s+camera\s+to\s+(?:tell\s+me|check|see))\s+(?P<q>[^.?!]{4,120})\s*[.?!]*\s*$"),
     # Managing what it knows. "forget X" only counts when X is something it was taught (Looking.wants).
-    ("list", _A + r"(?:what\s+(?:faces|people|things)\s+do\s+you\s+(?:know|recogni[sz]e)|who\s+(?:do\s+you\s+know\s+by\s+sight|have\s+you\s+(?:learned|been\s+(?:taught|shown)))"
+    ("list", _LEADING_POLITENESS + r"(?:what\s+(?:faces|people|things)\s+do\s+you\s+(?:know|recogni[sz]e)|who\s+(?:do\s+you\s+know\s+by\s+sight|have\s+you\s+(?:learned|been\s+(?:taught|shown)))"
                   r"|what\s+(?:have\s+you\s+(?:saved|learned\s+to\s+recogni[sz]e)|have\s+i\s+(?:shown|taught)\s+you)|what\s+do\s+you\s+(?:remember\s+seeing|recogni[sz]e)"
-                  r"|list\s+(?:the\s+)?(?:faces|people|things)\s+you\s+know)" + _Z),
-    ("export", _A + r"export\s+(?:the\s+)?(?:faces|visual\s+memory|what\s+you(?:'ve|\s+have)\s+(?:seen|saved|learned\s+to\s+recogni[sz]e))" + _Z),
-    ("save_photo", _A + r"(?:save|keep)\s+(?:that|the|this)\s+(?:last\s+)?(?:photo|picture)" + _Z),
-    ("forget_kind", _A + r"forget\s+(?:all\s+)?(?:the\s+)?(?:(?P<kind>faces|people|things)(?:\s+you\s+know)?|everything\s+you(?:'ve|\s+have)\s+(?:seen|learned\s+by\s+looking))" + _Z),
-    ("forget", _A + r"forget\s+(?:(?P<label>[a-z][a-z0-9' \-]{0,38}?)'s\s+face|(?:the\s+)?(?P<label2>my\s+[a-z][a-z0-9' \-]{0,30}?)|(?:the\s+)?(?P<label3>[a-z][a-z0-9' \-]{0,38}?))" + _Z),
+                  r"|list\s+(?:the\s+)?(?:faces|people|things)\s+you\s+know)" + _TRAILING_POLITENESS),
+    ("export", _LEADING_POLITENESS + r"export\s+(?:the\s+)?(?:faces|visual\s+memory|what\s+you(?:'ve|\s+have)\s+(?:seen|saved|learned\s+to\s+recogni[sz]e))" + _TRAILING_POLITENESS),
+    ("save_photo", _LEADING_POLITENESS + r"(?:save|keep)\s+(?:that|the|this)\s+(?:last\s+)?(?:photo|picture)" + _TRAILING_POLITENESS),
+    ("forget_kind", _LEADING_POLITENESS + r"forget\s+(?:all\s+)?(?:the\s+)?(?:(?P<kind>faces|people|things)(?:\s+you\s+know)?|everything\s+you(?:'ve|\s+have)\s+(?:seen|learned\s+by\s+looking))" + _TRAILING_POLITENESS),
+    ("forget", _LEADING_POLITENESS + r"forget\s+(?:(?P<label>[a-z][a-z0-9' \-]{0,38}?)'s\s+face|(?:the\s+)?(?P<label2>my\s+[a-z][a-z0-9' \-]{0,30}?)|(?:the\s+)?(?P<label3>[a-z][a-z0-9' \-]{0,38}?))" + _TRAILING_POLITENESS),
     # Recognising. "is this X" and "where is my X" are everyday sentences, so they only count when X is something
     # it was taught (Looking.wants) -- the pattern alone is not enough.
-    ("who", _A + r"(?:who(?:'s|\s+is)\s+(?:this|that|there|here|in\s+front\s+of\s+(?:you|the\s+camera|the\s+webcam)|at\s+the\s+(?:door|camera))"
-                 r"|who\s+(?:can|do)\s+you\s+see|do\s+you\s+(?:know|recogni[sz]e)\s+(?:me|this\s+(?:person|face)|who\s+this\s+is))" + _Z),
-    ("is_this", _A + r"is\s+(?:this|that)\s+(?:(?P<label>my\s+[a-z][a-z0-9' \-]{0,30}?)|(?P<label2>(?-i:[A-Z][a-z]{1,19}(?:\s[A-Z][a-z]{1,19})?)))" + _Z),
-    ("where", _A + r"(?:where(?:'s|\s+is|\s+are)\s+(?:my\s+)?(?P<label>[a-z][a-z0-9' \-]{1,30}?)|where\s+did\s+i\s+(?:leave|put)\s+(?:my\s+)?(?P<label2>[a-z][a-z0-9' \-]{1,30}?))"
-                  r"(?:\s+right\s+now)?" + _Z),
-    ("snap", _A + r"(?:take|snap|grab|capture|shoot|get)\s+(?:me\s+)?(?:a|an|one|another|the)\s+(?:photo|picture|pic|selfie|snapshot|image|shot)"
-                  r"(?:\s+of\s+(?:this|that|it|me|my\s+[a-z]+|what\s+(?:you\s+see|i'?m\s+holding)))?\s+(?:with|using|from|on|through)\s+" + _CAM + _Z),
-    ("snap", _A + r"(?:take|snap|grab|capture|shoot|get)\s+(?:me\s+)?(?:a|an|one|another|the)\s+(?:photo|picture|pic|snapshot|image|shot)"
-                  r"\s+of\s+(?:this|that|it|what\s+(?:you\s+see|i'?m\s+holding)|my\s+(?:hand|desk|room))" + _Z),
-    ("me", _A + r"(?:look\s+at\s+me(?:\s+(?:now|please))?|(?:can|could|do)\s+you\s+(?:see|spot|find)\s+me(?:\s+(?:now|there|here|on\s+" + _CAM + r"))?"
+    ("who", _LEADING_POLITENESS + r"(?:who(?:'s|\s+is)\s+(?:this|that|there|here|in\s+front\s+of\s+(?:you|the\s+camera|the\s+webcam)|at\s+the\s+(?:door|camera))"
+                 r"|who\s+(?:can|do)\s+you\s+see|do\s+you\s+(?:know|recogni[sz]e)\s+(?:me|this\s+(?:person|face)|who\s+this\s+is))" + _TRAILING_POLITENESS),
+    ("is_this", _LEADING_POLITENESS + r"is\s+(?:this|that)\s+(?:(?P<label>my\s+[a-z][a-z0-9' \-]{0,30}?)|(?P<label2>(?-i:[A-Z][a-z]{1,19}(?:\s[A-Z][a-z]{1,19})?)))" + _TRAILING_POLITENESS),
+    ("where", _LEADING_POLITENESS + r"(?:where(?:'s|\s+is|\s+are)\s+(?:my\s+)?(?P<label>[a-z][a-z0-9' \-]{1,30}?)|where\s+did\s+i\s+(?:leave|put)\s+(?:my\s+)?(?P<label2>[a-z][a-z0-9' \-]{1,30}?))"
+                  r"(?:\s+right\s+now)?" + _TRAILING_POLITENESS),
+    ("snap", _LEADING_POLITENESS + r"(?:take|snap|grab|capture|shoot|get)\s+(?:me\s+)?(?:a|an|one|another|the)\s+(?:photo|picture|pic|selfie|snapshot|image|shot)"
+                  r"(?:\s+of\s+(?:this|that|it|me|my\s+[a-z]+|what\s+(?:you\s+see|i'?m\s+holding)))?\s+(?:with|using|from|on|through)\s+" + _CAM + _TRAILING_POLITENESS),
+    ("snap", _LEADING_POLITENESS + r"(?:take|snap|grab|capture|shoot|get)\s+(?:me\s+)?(?:a|an|one|another|the)\s+(?:photo|picture|pic|snapshot|image|shot)"
+                  r"\s+of\s+(?:this|that|it|what\s+(?:you\s+see|i'?m\s+holding)|my\s+(?:hand|desk|room))" + _TRAILING_POLITENESS),
+    ("me", _LEADING_POLITENESS + r"(?:look\s+at\s+me(?:\s+(?:now|please))?|(?:can|could|do)\s+you\s+(?:see|spot|find)\s+me(?:\s+(?:now|there|here|on\s+" + _CAM + r"))?"
                 r"|(?:am\s+i|are\s+we)\s+(?:in\s+(?:view|frame|the\s+(?:frame|picture|shot))|visible)(?:\s+(?:to\s+you|on\s+" + _CAM + r"))?"
-                r"|(?:do\s+you\s+)?see\s+me\s+(?:now|there))" + _Z),
-    ("holding",_A + r"(?:what\s+(?:am\s+i|are\s+we|i\s+am|i'?m)\s+(?:holding(?:\s+up)?|showing\s+(?:you|off)|waving)(?:\s+(?:up|here|now|right\s+now))?"
+                r"|(?:do\s+you\s+)?see\s+me\s+(?:now|there))" + _TRAILING_POLITENESS),
+    ("holding",_LEADING_POLITENESS + r"(?:what\s+(?:am\s+i|are\s+we|i\s+am|i'?m)\s+(?:holding(?:\s+up)?|showing\s+(?:you|off)|waving)(?:\s+(?:up|here|now|right\s+now))?"
                      r"|what(?:'s|\s+is)\s+(?:this|that|it)\s+(?:in\s+my\s+hands?|i'?m\s+(?:holding|showing\s+you)|i\s+am\s+holding|i'?m\s+holding\s+up)"
                      r"|what(?:'s|\s+is)\s+in\s+my\s+hands?|what\s+do\s+i\s+(?:have|got)(?:\s+(?:here|in\s+my\s+hands?))?"
                      r"|what(?:'s|\s+is)\s+it\s+that\s+i'?m\s+holding|what\s+object\s+am\s+i\s+holding"
                      r"|(?:can|could)\s+you\s+(?:tell|see|guess)\s+what\s+(?:i'?m|i\s+am)\s+holding|(?:tell\s+me|guess)\s+what\s+(?:i'?m|i\s+am)\s+holding"
                      r"|look\s+at\s+(?:this|what\s+i'?m\s+holding)(?:\s+(?:thing|object))?|identify\s+(?:this|that)(?:\s+(?:thing|object))?"
-                     r"|what\s+(?:is|'s)\s+this\s+(?:thing|object)(?:\s+(?:i'?m|i\s+am)\s+holding(?:\s+up)?)?|what\s+kind\s+of\s+(?:thing|object)\s+is\s+this)" + _Z),
-    ("see", _A + r"(?:look\s+around(?:\s+(?:you|here|the\s+room))?|take\s+a\s+look(?:\s+around)?(?:\s+(?:with|through)\s+" + _CAM + r")?"
+                     r"|what\s+(?:is|'s)\s+this\s+(?:thing|object)(?:\s+(?:i'?m|i\s+am)\s+holding(?:\s+up)?)?|what\s+kind\s+of\s+(?:thing|object)\s+is\s+this)" + _TRAILING_POLITENESS),
+    ("see", _LEADING_POLITENESS + r"(?:look\s+around(?:\s+(?:you|here|the\s+room))?|take\s+a\s+look(?:\s+around)?(?:\s+(?:with|through)\s+" + _CAM + r")?"
                  r"|what(?:'s|\s+is)\s+in\s+front\s+of\s+(?:you|" + _CAM + r")"
                  r"|what(?:'s|\s+is)\s+in\s+(?:the\s+)?(?:view|frame|shot)"
                  r"|what\s+(?:can|do|could)\s+you\s+see\s+(?:(?:through|with|on|from|in|via|using)\s+" + _CAM + r"|(?:right\s+)?in\s+front\s+of\s+(?:you|" + _CAM + r"))"
@@ -92,7 +92,7 @@ _RX: List[Tuple[str, "re.Pattern"]] = [(k, re.compile(p, re.I)) for k, p in (
                  r"|(?:look|see)\s+(?:through|with|using|in)\s+" + _CAM + r"(?:\s+and\s+(?:tell\s+me\s+)?what\s+you\s+see)?"
                  r"|look\s+(?:at|into)\s+" + _CAM + r"(?:\s+and\s+(?:tell\s+me\s+)?what\s+you\s+see)?"
                  r"|(?:use|check)\s+" + _CAM + r"(?:\s+and\s+(?:tell\s+me\s+)?what\s+you\s+see)?"
-                 r"|(?:can|do)\s+you\s+see\s+(?:anything|something|anyone)(?:\s+(?:there|now|on\s+" + _CAM + r"))?)" + _Z),
+                 r"|(?:can|do)\s+you\s+see\s+(?:anything|something|anyone)(?:\s+(?:there|now|on\s+" + _CAM + r"))?)" + _TRAILING_POLITENESS),
 )]
 
 

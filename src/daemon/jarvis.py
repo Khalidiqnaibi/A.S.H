@@ -408,13 +408,13 @@ def _rec_less(rt, text: str, now: float) -> str:
 
 
 # ---- anticipation (anticipate.py): items 6-10 -----------------------------------------------------------------------------------------------
-def anticipate_world(rt, now: float, idle_s: Optional[float] = None):
-    from .anticipate import World
-    sw = rt._situation_world(now, idle_s)
-    w = World(now=now, idle_s=float(idle_s or 0.0), activity=str(sw.activity or ""))
-    w.events = [(s, t, 0.0) for s, t in sw.events]
+def anticipation_context(rt, now: float, idle_s: Optional[float] = None):
+    from .anticipate import AnticipationContext
+    nudge_context = rt._nudge_context(now, idle_s)
+    context = AnticipationContext(now=now, idle_s=float(idle_s or 0.0), activity=str(nudge_context.activity or ""))
+    context.events = [(s, t, 0.0) for s, t in nudge_context.events]
     try:
-        w.sitting_min = rt.care.at_it(now) / 60.0 if rt.care is not None else 0.0
+        context.sitting_min = rt.care.at_it(now) / 60.0 if rt.care is not None else 0.0
     except Exception:
         pass
     notes = getattr(rt, "notes", None)
@@ -427,36 +427,36 @@ def anticipate_world(rt, now: float, idle_s: Optional[float] = None):
             if words and any(x in text.lower() for x in words):
                 out.append(str(getattr(n, "back", "") or text))
         return out
-    w.notes = find_notes
-    gap = now - getattr(rt, "_jv_last_active", now) if (idle_s or 0) < 60 else 0.0
-    w.gap_s = max(0.0, gap)
-    pj = getattr(rt, "projects", None)
-    if pj is not None and getattr(pj, "items", None):
-        p = list(pj.items.values())[-1]
+    context.notes = find_notes
+    away_seconds = now - getattr(rt, "_jv_last_active", now) if (idle_s or 0) < 60 else 0.0
+    context.gap_s = max(0.0, away_seconds)
+    projects = getattr(rt, "projects", None)
+    if projects is not None and getattr(projects, "items", None):
+        p = list(projects.items.values())[-1]
         todo = [t["text"] for t in p.get("todo", []) if not t.get("done")]
         note = (p.get("note") or [{}])[-1].get("text", "")
         where = (f"the {p.get('name')} project" + (f", next to do: {todo[0]}" if todo else "") + (f"; the last note says {note}" if note else ""))
         apps = list(getattr(getattr(rt, "_jv_apps", None), "__iter__", lambda: iter(()))())
-        w.restore = {"apps": apps, "where": where, "do": lambda: "Okay -- " + where + "."}
+        context.restore = {"apps": apps, "where": where, "do": lambda: "Okay -- " + where + "."}
     try:
-        w.usual = rt._habits.usual(now)
+        context.usual = rt._habits.usual(now)
     except Exception:
-        w.usual = []
+        context.usual = []
     try:                                                    # the where-engine: what usually follows the app open now, and what this hour usually is (temlink.py)
-        lk = rt._tem_link()
-        if lk is not None:
-            if w.activity:
-                lk.day(now, w.activity)
-            if lk.may_speak("pc"):
-                p = lk.next_app()
-                env = lk.engine.envs.get("pc:general")
+        where_engine = rt._tem_link()
+        if where_engine is not None:
+            if context.activity:
+                where_engine.day(now, context.activity)
+            if where_engine.may_speak("pc"):
+                p = where_engine.next_app()
+                env = where_engine.engine.envs.get("pc:general")
                 if p is not None and env is not None and env.cur:
                     n = env.count.get((env.cur, "switch_app", p.node), 0)
-                    w.next_app = (p.obs, f"after {env.nodes[env.cur]['obs']}, {n} times out of {sum(c for (u, a, _w), c in env.count.items() if u == env.cur and a == 'switch_app')}")
-            w.expect = lk.day_expect(now, w.activity) or ""
+                    context.next_app = (p.obs, f"after {env.nodes[env.cur]['obs']}, {n} times out of {sum(c for (u, a, _w), c in env.count.items() if u == env.cur and a == 'switch_app')}")
+            context.expect = where_engine.day_expect(now, context.activity) or ""
     except Exception:
         pass
-    return w
+    return context
 
 
 def anticipate_step(rt, now: float, idle_s: Optional[float] = None) -> None:
@@ -477,7 +477,7 @@ def anticipate_step(rt, now: float, idle_s: Optional[float] = None) -> None:
             pass
     quiet = quiet_now(rt)
     deliver_step(rt, now, quiet)
-    n = a.step(anticipate_world(rt, now, idle_s), quiet)
+    n = a.step(anticipation_context(rt, now, idle_s), quiet)
     if (idle_s or 0) < 60:
         rt._jv_last_active = now
     if n is None:

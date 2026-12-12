@@ -321,7 +321,7 @@ class AmbientConfig:
     pcdoctor_reader: Optional[Callable[[], Any]] = None      # tests pass a fake snapshot reader
     # One well-timed line from what ASH already notices: a meeting soon while gaming, a low battery, a birthday
     # (situation.py). Offered through the attention gate like any remark.
-    situation: bool = False
+    nudger: bool = False
     # "Find the contract I was editing last week": your own files, searched on this computer (filesearch.py).
     filesearch: bool = False
     filesearch_folders: Optional[List[str]] = None
@@ -374,7 +374,7 @@ class AmbientConfig:
     photobooth_dir: str = "~/Pictures/ASH"
     photobooth_delay_s: float = 2.5
     photobooth_grab: Optional[Callable[[], Any]] = None       # tests pass a fake frame source
-    situation_probe: Optional[Callable[[], Any]] = None      # () -> (battery (percent, plugged) | None, memory %); tests
+    nudger_probe: Optional[Callable[[], Any]] = None      # () -> (battery (percent, plugged) | None, memory %); tests
     arrivals: bool = False          # "remind me when I get home" (arrival.py)
     arrivals_path: Optional[str] = None
     arrivals_home: str = ""
@@ -917,11 +917,11 @@ class AmbientRuntime:
             from .filesearch import FileSearch
             self.filesearch = FileSearch(folders=self.cfg.filesearch_folders, index_path=self.cfg.filesearch_path,
                                          embed=self.cfg.filesearch_embed)
-        self.situation = None
-        self._situation_at = 0.0
-        if self.cfg.situation:
-            from .nudger import Situation
-            self.situation = Situation()
+        self.nudger = None
+        self._nudger_last_step_at = 0.0
+        if self.cfg.nudger:
+            from .nudger import Nudger
+            self.nudger = Nudger()
         self.pcdoctor = None
         if self.cfg.pcdoctor:
             from .pcdoctor import PCDoctor
@@ -1882,6 +1882,7 @@ class AmbientRuntime:
         except Exception:
             logger.debug("about-you block not built", exc_info=True)
 
+    moment = None                                  # ASH at this instant (moment.py): taken at the top of _handle_event, its turn layer refreshed once the line is read
     STARTUP_QUIET_S = 180.0
 
     def _just_started(self) -> bool:
@@ -2019,8 +2020,8 @@ class AmbientRuntime:
                     self.scene_watch.step(now)
                 except Exception:
                     logger.exception("Camera-change watching failed on a tick")
-            self._step("situation", self._situation_step, now, idle_s)
-            if self.cfg.situation and now - getattr(self, "_jv_at", 0.0) >= 30.0:
+            self._step("situation", self._nudger_step, now, idle_s)
+            if self.cfg.nudger and now - getattr(self, "_jv_at", 0.0) >= 30.0:
                 self._jv_at = now
                 from . import jarvis
                 self._step("anticipation", jarvis.anticipate_step, self, now, idle_s)
@@ -8913,56 +8914,65 @@ class AmbientRuntime:
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
-    def _situation_world(self, now: float, idle_s: Optional[float]):
+    def _nudge_context(self, now: float, idle_s: Optional[float]):
+        """The machine and the calendar, read once per tick: the nudge engine and the anticipator both ask, and each used to probe psutil and read the calendar."""
+        memo = getattr(self, "_tick_nudge_context_cache", None)
+        if memo is not None and memo[0] == now and memo[1] == idle_s:
+            return memo[2]
+        w = self._read_nudge_context(now, idle_s)
+        self._tick_nudge_context_cache = (now, idle_s, w)
+        return w
+
+    def _read_nudge_context(self, now: float, idle_s: Optional[float]):
         from datetime import datetime, timedelta
-        from .nudger import World, birthdays_from
-        w = World(now=now, idle_s=idle_s, activity=self.occasion.now())
-        cal = self.calendar
-        if cal is not None and cal.cfg.enabled and (cal.cfg.files or cal.cfg.urls):
+        from .nudger import NudgeContext, birthdays_from
+        context = NudgeContext(now=now, idle_s=idle_s, activity=self.occasion.now())
+        calendar_source = self.calendar
+        if calendar_source is not None and calendar_source.cfg.enabled and (calendar_source.cfg.files or calendar_source.cfg.urls):
             try:
-                d = datetime.fromtimestamp(now).date()
-                for day in (d, d + timedelta(days=1)):
-                    for e in cal.events_on(day):
-                        if not e.allday:
-                            w.events.append((e.start.timestamp(), e.summary))
+                today = datetime.fromtimestamp(now).date()
+                for day in (today, today + timedelta(days=1)):
+                    for calendar_event in calendar_source.events_on(day):
+                        if not calendar_event.allday:
+                            context.events.append((calendar_event.start.timestamp(), calendar_event.summary))
             except Exception:
-                logger.exception("Situation: reading the calendar failed")
+                logger.exception("Nudge context: reading the calendar failed")
         try:
-            if self.cfg.situation_probe is not None:
-                w.battery, w.mem_percent = self.cfg.situation_probe()
+            if self.cfg.nudger_probe is not None:
+                context.battery, context.mem_percent = self.cfg.nudger_probe()
             else:
                 import psutil
-                b = psutil.sensors_battery()
-                w.battery = (float(b.percent), bool(b.power_plugged)) if b is not None else None
-                w.mem_percent = float(psutil.virtual_memory().percent)
+                battery = psutil.sensors_battery()
+                context.battery = (float(battery.percent), bool(battery.power_plugged)) if battery is not None else None
+                context.mem_percent = float(psutil.virtual_memory().percent)
         except Exception:
             pass
         if self.governor is not None:
             # One memory notice, not two: with the governor running, _memory_notice says it (20 minutes high, once per three hours, kept across
             # restarts). 26 Nov "Memory is 95% full" came at 20:41 and again at 20:52 after a restart, beside the governor's own.
-            w.mem_percent = None
+            context.mem_percent = None
         if self.notes is not None:
-            w.birthdays = birthdays_from(self.notes.items)
-        return w
+            context.birthdays = birthdays_from(self.notes.items)
+        return context
 
-    def _situation_step(self, now: float, idle_s: Optional[float]):
+    def _nudger_step(self, now: float, idle_s: Optional[float]):
         """Every half minute: the one thing worth saying from everything ASH notices, if there is one -- offered
         through the gate, so muted, paused, quiet hours, focus and the hourly budget still decide."""
-        s = self.situation
-        if s is None or now - self._situation_at < 30.0 or self.privacy.paused or self.gate.muted:
+        nudger = self.nudger
+        if nudger is None or now - self._nudger_last_step_at < 30.0 or self.privacy.paused or self.gate.muted:
             return
-        self._situation_at = now
+        self._nudger_last_step_at = now
         try:
-            n = s.tick(self._situation_world(now, idle_s))
+            nudge = nudger.tick(self._nudge_context(now, idle_s))
         except Exception:
-            logger.exception("Situation step failed")
+            logger.exception("Nudger step failed")
             return
-        if n is None:
+        if nudge is None:
             return
-        self.submit(SensorEvent(source="flow", modality=Modality.TEXT, text=n.say, salience=0.6, urgency=n.urgency,
+        self.submit(SensorEvent(source="flow", modality=Modality.TEXT, text=nudge.say, salience=0.6, urgency=nudge.urgency,
                                 ts=now, persistable=False,
-                                meta={"offer": "situation", "offer_strength": n.strength, "say": n.say,
-                                      "topic": "situation", "situation": n.key}))
+                                meta={"offer": "situation", "offer_strength": nudge.strength, "say": nudge.say,
+                                      "topic": "situation", "situation": nudge.key}))
 
     def _pcdoctor_request(self, ev, now: float) -> bool:
         """"Why is my computer slow?": from the real numbers. Its "want me to close Chrome?" is done only on a yes,
@@ -10271,10 +10281,16 @@ class AmbientRuntime:
             address.conversation.note_user_turn(now)
 
         try:                                          # every input is typed first (percept.py): what kind of thing arrived, whether it is meant for ASH, what it expects back
-            from . import percept as _pc
-            self._percept = _pc.evoke_into(_pc.of(ev, True if self._user_source(ev) and self._meant_for_ash(ev) else None), self.brain)
+            from . import classified_input as _ci
+            self._classified_input = _ci.attach_evoked_concepts(_ci.classify_input(ev, True if self._user_source(ev) and self._meant_for_ash(ev) else None), self.brain)
         except Exception:
-            self._percept = None
+            self._classified_input = None
+        try:                                          # ASH at this instant (moment.py): taken before any rule runs, so every part below reads the same facts
+            from .moment import Moment as _Moment
+            self.moment = _Moment.capture(self, ev, now)
+        except Exception:
+            logger.exception("moment capture failed")
+            self.moment = None
         self._reaction = None
         self._repair_hear(ev, now)
         if self._user_source(ev) and getattr(ev, "text", ""):
@@ -10469,10 +10485,12 @@ class AmbientRuntime:
                             logger.debug("miss log failed on a line", exc_info=True)
                     try:                                            # the frame: what the line asks ASH to do and what that needs, against what is available now (frame.py)
                         from . import frame as _fr
-                        _have = {"memory", "files", "speaker", "web"} | (set() if self.privacy.paused else {"screen", "camera", "keyboard"})
-                        self._frame = _fr.build(getattr(self, "_percept", None), _rd.act, _t0, _have)
+                        _have = set(self.moment.self_.capabilities) if self.moment is not None else set()      # what the sensor registry says is active, minus what privacy took away
+                        self._frame = _fr.build(getattr(self, "_classified_input", None), _rd.act, _t0, _have)
                     except Exception:
                         self._frame = None
+                    if self.moment is not None:
+                        self.moment = self.moment.refresh_turn(self, ev, now)       # the reading and the frame belong to this line now
                     if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
                         from . import claims as _cl
                         for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
@@ -10558,17 +10576,15 @@ class AmbientRuntime:
         novelty = min(1.0, max(0.0, float(getattr(self, "_last_novelty", 0.5) or 0.5)))
         try:
             drives = self.brain.homeostasis.drives
-            decision = self.gate.decide(ev, drives, novelty=novelty,
-                                        user_busy=self._user_busy, now=now, activity=self.occasion.context())
+            from .moment import Moment as _Moment
+            decision = self.gate.decide(ev, drives, novelty=novelty, now=now,
+                                        moment=self.moment if self.moment is not None else _Moment(not_available=(("capture", "failed"),)))
         except Exception:
             logger.exception("Attention gate failed; defaulting to observe")
             decision = None
-
-        if (decision is not None and decision.disposition == Disposition.RESPOND and (ev.meta or {}).get("offer")
-                and not getattr(ev, "addressed", False) and self._just_started() and float(getattr(ev, "urgency", 0.0) or 0.0) < 0.8):
-            # 26 Nov: 55 s after a restart "How are you holding up today?", 34 s after another "Still curious: ...", 90 s after a third "Memory is
-            # 93% full". The first minutes after a start belong to the person -- who restarted it to try something -- not to volunteering.
-            decision = None
+        # (26 Nov: 55 s after a restart "How are you holding up today?", 34 s after another "Still curious: ...", 90 s after a third "Memory is 93% full".
+        #  The first minutes after a start belong to the person, and so does a focus session: both are now decided inside the gate, before the remark
+        #  costs any budget -- see AttentionGate.decide.)
         if (ev.meta or {}).get("offer") == "moment" and (
                 decision is None or decision.disposition != Disposition.RESPOND):
             self._moment_inflight = None         # not let through: nothing was said
@@ -10586,10 +10602,10 @@ class AmbientRuntime:
             self.stats["ignored"] += 1
             return
 
-        if (self.focus is not None and self.focus.active(now) and decision.disposition == Disposition.RESPOND
-                and not getattr(ev, "addressed", False) and not getattr(decision, "likely", False)):
-            # Focusing: an unprompted remark is held, not said.
-            self.focus.hold(str(getattr(decision, "kind", "") or "remark"))
+        if getattr(decision, "held_by", "") == "focus":
+            # Focusing: an unprompted remark is held, not said (the gate decided; what is kept for later is recorded here).
+            if self.focus is not None:
+                self.focus.hold(str(getattr(decision, "kind", "") or "remark"))
             for attr in ("_wonder_inflight", "_moment_inflight", "_briefing_inflight"):
                 setattr(self, attr, None)
             self.stats["observed"] += 1
@@ -11737,16 +11753,17 @@ class AmbientRuntime:
             if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now) or self._brain_scan_request(ev, now):
                 return True
             try:
-                from .turnstate import Situation, resolve
+                from .turnstate import resolve
                 _r = resolve(str(getattr(ev, "text", "") or ""), self._wmem(), now)
                 if _r:
                     ev.meta = dict(getattr(ev, "meta", None) or {})
                     ev.meta.setdefault("heard_as", ev.text)
                     logger.info("Resolved %r -> %r (working memory)", ev.text, _r)
                     ev.text = _r
-                self.turn = Situation.build(self, ev, now)
+                if self.moment is not None:                  # working memory may have just rewritten the line: the turn layer is read again
+                    self.moment = self.moment.refresh_turn(self, ev, now)
             except Exception:
-                logger.debug("situation failed", exc_info=True)
+                logger.debug("moment turn refresh failed", exc_info=True)
             try:
                 from . import dialogue as _dlg
                 _dlg.newest_only(self, str(getattr(ev, "text", "") or ""), now)
@@ -12861,7 +12878,7 @@ class AmbientRuntime:
                           "pathway": str(getattr(pw, "value", pw or "")),
                           # whether a model call really wrote the words ("verbatim"/"rule": no; "llm": yes), from the narration itself
                           "narration": str(nar.get("mode", "")), "model_calls": nar.get("calls")}
-        try:                                           # what the answer stood on: where it came from, what was cleaned out of it, what the line brought to mind (worldmodel.py, groundcheck.py, hubs.py)
+        try:                                           # what the answer stood on: where it came from, what was cleaned out of it, what the line brought to mind (knowledge_base.py, groundcheck.py, hubs.py)
             from . import knowledge_base as _wm
             _rd2 = getattr(self, "_last_reading", None)
             _focus = (_rd2.focus if _rd2 is not None else "") or ""
@@ -14091,7 +14108,7 @@ class AmbientRuntime:
             "dwell": self.dwell.status() if self.dwell is not None else None,
             "availability": ({"state": self._avail.state, "can_talk": self._avail.can_talk, "why": self._avail.why,
                               "score": round(self._avail.score, 2)} if self._avail is not None else None),
-            "situation": self.situation.status() if self.situation is not None else None,
+            "nudger": self.nudger.status() if self.nudger is not None else None,
             "filesearch": self.filesearch.status() if self.filesearch is not None else None,
             "phone": self.phone.status() if self.phone is not None else None,
             "guard": self.guard.status() if self.guard is not None else None,

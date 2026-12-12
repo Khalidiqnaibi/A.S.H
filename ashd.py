@@ -379,7 +379,7 @@ def main() -> int:
                 arbiter_path=os.path.join(os.getcwd(), "state", "arbiter.json"),
                 notes_path=os.path.join(os.getcwd(), "state", "notes.json"),
                 pcdoctor=bool(cfg.get("pcdoctor", {}).get("enabled", True)),
-                situation=bool(cfg.get("situation", {}).get("enabled", True)),
+                nudger=bool(cfg.get("situation", {}).get("enabled", True)),
                 phone=bool(cfg.get("phone", {}).get("enabled", True)),
                 phone_cfg=cfg.get("phone", {}),
                 guard=bool(cfg.get("guard", {}).get("enabled", True)),

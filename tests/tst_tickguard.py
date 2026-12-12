@@ -30,7 +30,7 @@ def t1_one_part_fails():
     rt._watch_step = lambda now: ran.append("watch")
     rt._reminder_step = lambda now: (_ for _ in ()).throw(OSError(28, "No space left on device"))
     rt._presence_step = lambda now: ran.append("presence")
-    rt._situation_step = lambda now, idle: ran.append("situation")
+    rt._nudger_step = lambda now, idle: ran.append("situation")
     rt._guard_step = lambda now: ran.append("guard")
     rt._feelings_step = lambda now: ran.append("feelings")
     rt.calendar = type("C", (), {"refresh": lambda self, now: ran.append("calendar")})()

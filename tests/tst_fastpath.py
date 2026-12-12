@@ -277,7 +277,7 @@ def f7_same_tool_from_deliberator():
     v = ex.arbitrate([prop, p2], PerceptBundle(), Drives(), Prediction())
     check("something irreversible still deliberates", v.pathway.value == "slow")
 
-    def P(origin, conf, val, intent="system_stats"):
+    def make_proposal(origin, conf, val, intent="system_stats"):
         return ActionProposal(intent=intent, tool_name=intent, args="", origin=origin, action_class=ActionClass.RETRIEVAL,
                               confidence=conf, value=val, expected_success=0.5, reversible=True)
 
@@ -286,16 +286,16 @@ def f7_same_tool_from_deliberator():
         d.effort_budget, d.urgency = 0.55, 0.3
         return ex.arbitrate(props, PerceptBundle(), d, Prediction())
 
-    v = go([P("system1", 0.74, 0.40)])
+    v = go([make_proposal("system1", 0.74, 0.40)])
     check("a lone reflex at 0.74 / critic 0.40 is not stopped by the effort floor (0.45)", v.pathway.value == "fast",
           str(v.escalation_reasons))
-    v = go([P("system1", 0.74, 0.31), P("system2", 0.74, 0.36)])
+    v = go([make_proposal("system1", 0.74, 0.31), make_proposal("system2", 0.74, 0.36)])
     check("System 2 winning the vote with a low score: the reflex beside it still counts as clear",
           v.pathway.value == "fast" and v.chosen.origin == "system2" and v.score < 0.10, f"{v.pathway.value} {v.score:.3f}")
-    v = go([P("system1", 0.74, 0.40), P("system2", 0.74, 0.36), P("system2", 0.35, 0.99, "file_info")])
+    v = go([make_proposal("system1", 0.74, 0.40), make_proposal("system2", 0.74, 0.36), make_proposal("system2", 0.35, 0.99, "file_info")])
     check("a rival that scores high but is a far worse match (0.35 vs 0.74) is noise", v.pathway.value == "fast",
           str(v.escalation_reasons))
-    v = go([P("system1", 0.74, 0.40), P("system2", 0.74, 0.36), P("system2", 0.55, 0.99, "file_info")])
+    v = go([make_proposal("system1", 0.74, 0.40), make_proposal("system2", 0.74, 0.36), make_proposal("system2", 0.55, 0.99, "file_info")])
     check("one that is nearly as good a match (0.55) is a real contest", v.pathway.value == "slow", str(v.escalation_reasons))
 
     from src.brain import system1 as S1

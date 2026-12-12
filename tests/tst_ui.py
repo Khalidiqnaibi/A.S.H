@@ -435,8 +435,10 @@ def u6_sink():
     import ashd
 
     class Notify:
-        class state:
+        class SensorState:
             value = "active"
+
+        state = SensorState
 
         def __init__(self):
             self.n = 0

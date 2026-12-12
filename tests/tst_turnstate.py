@@ -36,7 +36,7 @@ def main():
     rt.say("what is a raspberry pi?")
     rt.say("how does it work?")
     check("the model is asked about the subject, not 'it'", rt.calls and "raspberry pi" in rt.calls[-1].lower(), str(rt.calls[-2:]))
-    check("the situation is built for the turn", getattr(rt, "turn", None) is not None and rt.turn.memory.get("topic"), str(getattr(rt, "turn", None)))
+    check("the moment is built for the turn, with working memory in it", getattr(rt, "moment", None) is not None and dict(rt.moment.turn.held).get("topic"), str(getattr(rt, "moment", None)))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))
     sys.exit(0 if tw.OK else 1)
 
