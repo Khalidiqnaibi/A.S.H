@@ -19,11 +19,12 @@ from .service import (
     control_client, setup_logging, Watchdog, install_signal_handlers, Stopper,
     load_or_create_control_token,
 )
+from .nlu import yesno
 
 __all__ = [
     "AttentionGate", "Disposition", "AttentionDecision", "Journal",
     "PrivacyPolicy", "AmbientRuntime", "AmbientConfig", "load_config",
     "Wonderer", "Knowledge", "WonderingConfig", "Environment", "SocialLearner", "ReactionTracker", "FlowDetector",
     "DEFAULT_CONFIG", "SingleInstance", "ControlServer", "control_client",
-    "setup_logging", "Watchdog", "install_signal_handlers", "Stopper", "load_or_create_control_token",
+    "setup_logging", "Watchdog", "install_signal_handlers", "Stopper", "load_or_create_control_token","yesno"
 ]
