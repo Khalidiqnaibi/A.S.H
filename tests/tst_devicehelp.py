@@ -13,7 +13,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_desktop as td  # noqa: E402
-from src.daemon import devicehelp as dh  # noqa: E402
+from src.daemon.devices import devicehelp as dh  # noqa: E402
 
 check = tw.check
 PAIRED = [("Galaxy Buds Live (0922)", False), ("MX Master 3", True), ("JBL Flip 5", False)]

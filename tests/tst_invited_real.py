@@ -45,8 +45,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.freemoment import INVITE_SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.freemoment import INVITE_SEEDS
     c = Chooser("i", emb, INVITE_SEEDS, accept=0.62, margin=0.1)
     print("\n=== Invitations the patterns do not list ===")
     hit = 0

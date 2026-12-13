@@ -13,7 +13,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_desktop as td  # noqa: E402
-from src.daemon import recall, toasts  # noqa: E402
+from src.daemon.memory import recall
+from src.daemon import toasts  # noqa: E402
 from src.senses.browsertabs import BrowserTabSensor  # noqa: E402
 
 check = tw.check
@@ -48,7 +49,7 @@ def main():
                               who=rt._relation_of)
     rt.toasts.since = 0
     rt.toasts.poll()
-    from src.daemon import away
+    from src.daemon.companion import away
     got = away.items(rt, time.time() - 600, time.time() + 600)
     check("'what did I miss?' lists them", any("whatsapp from omar" in g.lower() for g in got), str(got))
     from src.ui import settings as st
@@ -143,7 +144,7 @@ def main():
     print("\n=== N5. A download, and Gemini when it is slow ===")
     rt = tm.rig()
 
-    from src.daemon.watch import Probe as _RealProbe
+    from src.daemon.agenda.watch import Probe as _RealProbe
 
     class Probe(_RealProbe):
         def __init__(self):
@@ -152,7 +153,7 @@ def main():
 
         def listdir(self, p):
             return dict(self.files)
-    from src.daemon.watch import Watcher, WatchConfig
+    from src.daemon.agenda.watch import Watcher, WatchConfig
     rt.watcher = Watcher(WatchConfig.from_dict({}), probe=Probe(), clock=lambda: rt.clock()) if "probe" in Watcher.__init__.__code__.co_varnames else None
     if rt.watcher is not None:
         offers = []

@@ -13,7 +13,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_control as tc  # noqa: E402
-from src.daemon import control, dictation as dic  # noqa: E402
+from src.daemon.devices import control, dictation as dic  # noqa: E402
 
 check = tw.check
 

@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import websearch  # noqa: E402
+from src.daemon.agenda import websearch  # noqa: E402
 
 check = tw.check
 
@@ -60,7 +60,7 @@ def s2_runtime():
     plain = tm.rig()
     used, said = plain.say("look up cat pics")
     check("with no desktop control it goes where it did", used or said, str(said))
-    from src.daemon.desktop import Executor
+    from src.daemon.devices.desktop import Executor
     import inspect
     check("the real executor opens a page with startfile (cmd's 'start' splits a URL at '&')", "startswith((\"http://\", \"https://\"" in inspect.getsource(Executor.open))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))

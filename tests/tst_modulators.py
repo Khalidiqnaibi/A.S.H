@@ -7,8 +7,8 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon.userstate import UserState  # noqa: E402
-from src.daemon.memrecall import Episodes  # noqa: E402
+from src.daemon.companion.userstate import UserState  # noqa: E402
+from src.daemon.memory.memrecall import Episodes  # noqa: E402
 
 check = tw.check
 

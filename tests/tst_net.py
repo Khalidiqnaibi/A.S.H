@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import net  # noqa: E402
+from src.daemon.agenda import net  # noqa: E402
 
 check = tw.check
 
@@ -123,7 +123,7 @@ def n2c_cache_and_ads():
     check("an empty answer (a refusal) is not kept: tried again", len(empties) == 2)
     net._state["mem"] = {}
     check("it survives a restart (the file)", net.cached("k", 86400, lambda: "NOT CALLED") == "an answer")
-    from src.daemon import learnweb as lw
+    from src.daemon.learn import learnweb as lw
     check("an advertisement sentence is dropped, the facts stay", lw.clean_snippets("Break a big task into steps. Get the faster, better Opera. Download Opera One for desktop.") == "Break a big task into steps.")
     net.configure(cache_path="", clock=lambda: 1000.0)
 

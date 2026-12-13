@@ -59,8 +59,8 @@ def t3_untouched():
 
 def t4_console_keeps_it():
     print("\n=== The console keeps the text ===")
-    from src.daemon.drafts import Drafts
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "drafts.py"),
+    from src.daemon.agenda.drafts import Drafts
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "agenda", "drafts.py"),
                encoding="utf-8").read()
     check("the string that names the setting is unchanged in the code (only speech is cleaned)",
           "email.allow_send in daemon.json" in src)

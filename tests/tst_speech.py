@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.speech import SpeechControl, shorten, wants_brief, wants_short, wants_stop, words  # noqa: E402
+from src.daemon.voice.speech import SpeechControl, shorten, wants_brief, wants_short, wants_stop, words  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -310,7 +310,7 @@ def p5_runtime():
 
 def p6_shutup_and_stutter():
     print("\n=== P6. 'Shut up' in any sentence, and a command said four times (30 Nov) ===")
-    from src.daemon import speech as spc
+    from src.daemon.voice import speech as spc
     check("'shut up' anywhere in a short line is the quiet command", spc.wants_shutup("That's no time for jokes, shut the fuck up.") and spc.wants_shutup("ash shut up") and spc.wants_shutup("be quiet now please")
           and not spc.wants_shutup("the shutter is up there") and not spc.wants_shutup("what time is it"))
     check("a command said again and again is said once", spc.collapse_repeats("Stop, stop, stop, stop.") == "Stop." and spc.collapse_repeats("no no no") == "No" and spc.collapse_repeats("stop the music") == "stop the music"

@@ -118,7 +118,7 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
             else:
                 role = "remark"
             try:
-                from src.daemon.explain import route_label
+                from src.daemon.selfaware.explain import route_label
                 route = route_label(meta, text, str(getattr(runtime, "_last_tool_used", "") or ""))
             except Exception:
                 route = {}
@@ -236,11 +236,11 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
             return {"ok": True, "vision": lk.snapshot()}
         elif cmd == "thread_info":
             # The /thread page: the conversation card -- the subjects, the last reading, what is waiting for an answer and for how long. Read-only.
-            from src.daemon import dialogue
+            from src.daemon.nlu import dialogue
             return {"ok": True, **dialogue.card(runtime)}
         elif cmd == "mind_info":
             # The /mind page: the concept graph and the rest of what ASH keeps. Read-only; nothing is saved or asked.
-            from src.daemon import mind
+            from src.daemon.memory import mind
             cn = getattr(getattr(getattr(runtime, "brain", None), "concepts", None), "net", None)
             return mind.build(net=cn)
         elif cmd == "settings":
@@ -397,7 +397,7 @@ def _mood(runtime):
 def _learning(runtime):
     """What ASH is learning about the user, for the console's panel (learning.py)."""
     try:
-        from src.daemon.learning import snapshot
+        from src.daemon.learn.learning import snapshot
         return snapshot(runtime, time.time())
     except Exception:
         logger.debug("learning snapshot failed", exc_info=True)
@@ -407,7 +407,7 @@ def _learning(runtime):
 def _headsup(runtime):
     """Soon-to-happen things for the small cards (headsup.py)."""
     try:
-        from src.daemon.headsup import cards
+        from src.daemon.agenda.headsup import cards
         return cards(runtime, time.time())
     except Exception:
         logger.debug("headsup failed", exc_info=True)

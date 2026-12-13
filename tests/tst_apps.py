@@ -13,7 +13,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_inventory as ti  # noqa: E402
-from src.daemon.apps import Registry  # noqa: E402
+from src.daemon.devices.apps import Registry  # noqa: E402
 
 check = tw.check
 

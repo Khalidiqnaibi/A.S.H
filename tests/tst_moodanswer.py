@@ -15,7 +15,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_freemoment as tf  # noqa: E402
-from src.daemon.freemoment import FreeMoments  # noqa: E402
+from src.daemon.companion.freemoment import FreeMoments  # noqa: E402
 
 check = tw.check
 
@@ -54,7 +54,7 @@ def m2_runtime():
 
 def m3_statement():
     print("\n=== M3. A statement about something else is not a mood ===")
-    from src.daemon.freemoment import MoodCheck
+    from src.daemon.companion.freemoment import MoodCheck
     fm = FreeMoments.__new__(FreeMoments)
     fm.read = lambda t: 0.9                       # the sentiment model finds nearly everything 'positive'
     fm.set_mood = lambda v, now: None

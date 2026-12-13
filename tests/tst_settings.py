@@ -216,11 +216,11 @@ def s5_up_to():
     check("nothing yet", [g for g in st.up_to(rt) if g["title"] != "Recent corrections"] == [], str(st.up_to(rt)))
     for i, m in enumerate((10, 20, 30, 40)):
         rt.reminders.hear(f"remind me to call person{i} in {m} minutes", now)
-    from src.daemon.watch import Watch
+    from src.daemon.agenda.watch import Watch
     rt.watcher.watches["w1"] = Watch("w1", "download", "the download", now)
     rt.wonder.observe("I told Omar about it", now=now)
     rt.followups.observe("I have a dentist appointment tomorrow", now=now)
-    from src.daemon.research import Job
+    from src.daemon.agenda.research import Job
     rt.research.jobs["j1"] = Job("j1", "solar panels", now, status="ready")
     rt.research.jobs["j2"] = Job("j2", "old thing", now, status="told")
     rt.routines.seen["a > b"] = {"steps": ["Outlook", "Slack"], "days": ["d1", "d2", "d3"], "hours": [9], "asked": True}

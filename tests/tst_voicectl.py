@@ -27,8 +27,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import voicectl  # noqa: E402
-from src.daemon.voicectl import claimed_action, parse  # noqa: E402
+from src.daemon.voice import voicectl  # noqa: E402
+from src.daemon.voice.voicectl import claimed_action, parse  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -352,7 +352,7 @@ def v6_face_quiet():
 
 def v7_many():
     print("\n=== V7. Several devices in one line ===")
-    from src.daemon.voicectl import parse_many
+    from src.daemon.voice.voicectl import parse_many
     names = lambda q: [c.name for c in parse_many(q)]          # noqa: E731
     for said, want in [("Mic off, camera off.", ["mic_off", "camera_off"]), ("Switch the camera off and the mic off.", ["camera_off", "mic_off"]),
                        ("turn off the mic and the camera", ["mic_off", "camera_off"]), ("mic and camera off", ["mic_off", "camera_off"]),
@@ -383,7 +383,7 @@ def v7_many():
 
 def v8_state_claims():
     print("\n=== V8. What the model says about the devices ===")
-    from src.daemon.voicectl import device_claims, device_truth
+    from src.daemon.voice.voicectl import device_claims, device_truth
     for said, want in [("Mic and camera are both already off. You're good to go without them.", {"microphone": False, "camera": False}),
                        ("The microphone is on.", {"microphone": True}), ("Your camera is currently off.", {"camera": False}),
                        ("The mic is already off.", {"microphone": False}), ("The camera's active right now.", {"camera": True})]:

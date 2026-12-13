@@ -19,7 +19,7 @@ check = tw.check
 def c1():
     print(chr(10) + "=== C1. One final text, a note of what changed, a log of the original ===")
     import tst_modellast as tm
-    from src.daemon.remarks import RemarkLog
+    from src.daemon.companion.remarks import RemarkLog
     rt = tm.rig()
     d = tempfile.mkdtemp()
     rt.remarks = RemarkLog(d)
@@ -42,7 +42,7 @@ def c1():
 def c2():
     print(chr(10) + "=== C2. A clean answer is left alone, no note, no log ===")
     import tst_modellast as tm
-    from src.daemon.remarks import RemarkLog
+    from src.daemon.companion.remarks import RemarkLog
     rt = tm.rig()
     d = tempfile.mkdtemp()
     rt.remarks = RemarkLog(d)
@@ -76,7 +76,7 @@ def c3():
 
 def c4():
     print(chr(10) + "=== C4. A true answer built from a sensor line is not thrown away as an echo ===")
-    from src.daemon import groundcheck as gc
+    from src.daemon.voice import groundcheck as gc
     given = "Screen capture is on. The camera sees a person. Nothing legible on the screen right now."
     ok = "Screen capture is on and I see the person, but I can't read the screen right now. The sensor isn't picking up anything legible. Try moving closer."
     check("a paraphrase with its own words is an answer", not gc.is_echo(ok, given, "why not"))

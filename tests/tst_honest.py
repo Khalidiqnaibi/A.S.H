@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import honest  # noqa: E402
+from src.daemon.voice import honest  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -220,7 +220,7 @@ def h4_runtime():
 
 def h5_small():
     print("\n=== H5. Small things ===")
-    from src.daemon.voicectl import parse
+    from src.daemon.voice.voicectl import parse
     for t, want in (("Switch screen capture on.", "screen_on"), ("turn screen capture on", "screen_on"),
                     ("switch the screen capture off", "screen_off"), ("turn screen capture off", "screen_off"),
                     ("switch on screen capture", "screen_on"), ("screen capture on", "screen_on")):
@@ -339,7 +339,7 @@ def h8_quiet_modes():
     rt = rig()
     rt.say("what modes do you have for minimum interventions?")
     check("in the runtime: answered by rule, no model", rt.out[-1].startswith("These make me quieter") and rt.ash_.calls == [], rt.out[-1])
-    from src.daemon.voicectl import parse
+    from src.daemon.voice.voicectl import parse
     rt.ports = {"console": 8788, "control": 8787, "tabs": 47831}
     rt.say("what port are you on?")
     check("'what port are you on' comes from its own ports, no model", "console is on port 8788" in rt.out[-1] and "8787" in rt.out[-1]

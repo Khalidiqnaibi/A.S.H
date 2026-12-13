@@ -15,7 +15,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .dwell import _span
+from .vision.dwell import _span
 from .activity import chat_phrase, chat_site
 
 _LEAD = r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|um|hey)[,\s]+)?"
@@ -177,7 +177,7 @@ def taught(kb: Any, name: str) -> str:
         return ""
     try:
         from .activity import norm
-        from .wondering import _yours
+        from .memory.wondering import _yours
         t = (kb.terms or {}).get(norm(name)) or {}
         d = str(t.get("definition") or "")
         if not d or d.startswith("ASH itself"):

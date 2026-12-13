@@ -79,7 +79,7 @@ def fix_small_model_outage():
 @section
 def fix_exploration_in_new_activities():
     print("\n=== FIX: a new activity context is not explored harder than the situation it came from ===")
-    from src.daemon.social import SocialLearner
+    from src.daemon.companion.social import SocialLearner
     now = 1_800_000_000.0
     lr = SocialLearner(clock=lambda: now)
     for _ in range(30):
@@ -103,7 +103,7 @@ def fix_exploration_in_new_activities():
 def fix_this_is_not_the_background_song():
     print("\n=== FIX: 'I hate this' about a bug is not a verdict on the song playing behind it ===")
     from tst_taste import kb_with
-    from src.daemon.taste import Taste, TasteConfig, BIND_RECENT_S
+    from src.daemon.memory.taste import Taste, TasteConfig, BIND_RECENT_S
     tk = Taste(kb_with(), user="Khalid", cfg=TasteConfig(), clock=lambda: 1000.0)
 
     def say(line, started_ago):
@@ -136,7 +136,7 @@ def fix_this_is_not_the_background_song():
 @section
 def fix_never_record_list():
     print("\n=== FIX: chat, mail, cloud files, adult and patient sites are never recorded ===")
-    from src.daemon import pagekind as pk
+    from src.daemon.devices import pagekind as pk
     c = pk.Classifier()
     chat = ["app.slack.com", "mycompany.slack.com", "teams.microsoft.com", "web.skype.com", "chat.google.com", "messenger.com",
             "web.whatsapp.com", "discord.com", "app.element.io"]
@@ -169,7 +169,7 @@ def fix_never_record_list():
 def fix_forget_a_site_really_forgets():
     print("\n=== FIX: forgetting a site removes its time from the totals too ===")
     import sqlite3
-    from src.daemon.ledger import Ledger, DAY
+    from src.daemon.memory.ledger import Ledger, DAY
     now = 100 * DAY
     led = Ledger(clock=lambda: now, retention_days=30)
     led.record(now - 40 * DAY, now - 40 * DAY + 3600, "secret-hobby.com", "social", "user")
@@ -208,7 +208,7 @@ def fix_forget_a_site_really_forgets():
 @section
 def fix_churn_means_a_tab_that_came_and_went():
     print("\n=== FIX: churn is a tab opened and closed within seconds -- not a glance, not a switch ===")
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
 
     def tab(i, url, title="", active=False):
@@ -253,8 +253,8 @@ def fix_churn_means_a_tab_that_came_and_went():
     s3.submit({"focused": True, "tabs": [tab(1, "https://a.com", "a", True)]})
     s3.read()
     check("a tab that was open for 29 seconds is not churn either (the line is ten)", s3.stats["churn"] == 0, str(s3.stats))
-    from src.daemon.browsing import Browsing
-    src = open(os.path.join(HERE, "src", "daemon", "browsing.py"), encoding="utf-8").read()
+    from src.daemon.devices.browsing import Browsing
+    src = open(os.path.join(HERE, "src", "daemon", "devices", "browsing.py"), encoding="utf-8").read()
     check("and the answers say what is counted, not 'dropped tabs' or 'hopping between tabs'",
           "dropped tabs" not in src and "hopping between" not in src)
 
@@ -262,7 +262,7 @@ def fix_churn_means_a_tab_that_came_and_went():
 @section
 def fix_a_film_is_not_idle():
     print("\n=== FIX: watching a video with no keyboard input is still watching ===")
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     t = [3000.0]
     idle = [0.0]
@@ -314,8 +314,8 @@ def _world(fill=True):
 @section
 def feature_timed_private_mode():
     print("\n=== FEATURE: 'don't record the next hour' -- a pause that ends by itself ===")
-    from src.daemon.browsing import Browsing, parse
-    from src.daemon.ledger import Ledger
+    from src.daemon.devices.browsing import Browsing, parse
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     ok = {"don't record the next hour": 3600, "don't record my browsing for an hour": 3600, "go private for 30 minutes": 1800,
           "stop tracking my tabs for forty five minutes": 2700, "don't watch my tabs for the next two hours": 7200,
@@ -362,9 +362,9 @@ def feature_timed_private_mode():
 @section
 def feature_never_track_a_site():
     print("\n=== FEATURE: 'never track youtube' -- a site you keep out ===")
-    from src.daemon.browsing import Browsing, parse
-    from src.daemon.pagekind import Classifier
-    from src.daemon.ledger import Ledger
+    from src.daemon.devices.browsing import Browsing, parse
+    from src.daemon.devices.pagekind import Classifier
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     ok = {"never track youtube": ("ignore_site", "youtube.com"), "don't track reddit.com": ("ignore_site", "reddit.com"),
           "ignore github.com": ("ignore_site", "github.com"), "stop tracking netflix": ("ignore_site", "netflix.com"),
@@ -413,7 +413,7 @@ def feature_never_track_a_site():
 def feature_show_and_export_everything():
     print("\n=== FEATURE: 'show me everything you hold' and 'export my browsing data' ===")
     import json
-    from src.daemon.browsing import Browsing, parse
+    from src.daemon.devices.browsing import Browsing, parse
     s, led, now = _world()
     folder = tempfile.mkdtemp()
     b = Browsing(lambda: s, clock=lambda: now, export_dir=folder)
@@ -446,8 +446,8 @@ def feature_show_and_export_everything():
 @section
 def feature_unknown_sites_and_tag_by_name():
     print("\n=== FEATURE: 'what sites can't you place?' and 'tag acme.dev as work' ===")
-    from src.daemon.browsing import Browsing, parse
-    from src.daemon.ledger import Ledger, DAY
+    from src.daemon.devices.browsing import Browsing, parse
+    from src.daemon.memory.ledger import Ledger, DAY
     from src.senses.browsertabs import BrowserTabSensor
     ok = {"what sites can't you place": ("unknown_sites", None), "which sites are unknown": ("unknown_sites", None),
           "tag acme.dev as work": ("tag_site", "acme.dev"), "acme.dev is a work site": ("tag_site", "acme.dev"),
@@ -496,7 +496,7 @@ def feature_unknown_sites_and_tag_by_name():
 @section
 def feature_goals():
     print("\n=== FEATURE: 'keep social under 3 hours a week' -- a goal, and how it is going ===")
-    from src.daemon.browsing import Browsing, parse
+    from src.daemon.devices.browsing import Browsing, parse
     ok = {"keep social under 3 hours a week": ("social", 10800, "week"), "limit video to two hours a day": ("video", 7200, "day"),
           "no more than 30 minutes of news a day": ("news", 1800, "day"), "set a goal: games under an hour a day": ("games", 3600, "day"),
           "cap my shopping at 90 minutes a week": ("shopping", 5400, "week"), "hold my social browsing to 5 hours per week": ("social", 18000, "week")}
@@ -532,7 +532,7 @@ def feature_goals():
     led.forget_all()
     check("forgetting your browsing does not delete the goals you set (they are settings, not data)", led.goals() == [("social", 3600.0, "day")])
     p = os.path.join(tempfile.mkdtemp(), "g.sqlite3")
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     a = Ledger(p)
     a.set_goal("news", 1800, "day")
     a.close()
@@ -543,8 +543,8 @@ def feature_goals():
 def feature_goal_and_focus_cards():
     print("\n=== FEATURE: console cards for a goal you are over, and a leisure page during focus mode ===")
     import tst_effects as te
-    from src.daemon import headsup
-    from src.daemon.focus import Focus
+    from src.daemon.agenda import headsup
+    from src.daemon.agenda.focus import Focus
     s, led, now = _world()
     rt = te.rig()
     rt.periphery.sensors["browser_tabs"] = s
@@ -584,8 +584,8 @@ def feature_goal_and_focus_cards():
 @section
 def feature_tab_hoarding():
     print("\n=== FEATURE: 'how many tabs do I have open?' -- and how many have been left alone ===")
-    from src.daemon.browsing import Browsing, parse
-    from src.daemon.ledger import Ledger
+    from src.daemon.devices.browsing import Browsing, parse
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     t = [10_000.0]
     s = BrowserTabSensor(enabled=True, ledger=Ledger(clock=lambda: t[0]), clock=lambda: t[0])
@@ -630,8 +630,8 @@ def feature_tab_hoarding():
 @section
 def feature_background_listening():
     print("\n=== FEATURE: music or a lecture in a background tab counts as listening ===")
-    from src.daemon.browsing import Browsing
-    from src.daemon.ledger import Ledger
+    from src.daemon.devices.browsing import Browsing
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     t = [1000.0]
 
@@ -726,7 +726,7 @@ def feature_background_listening():
 @section
 def feature_compare_days_and_weeks():
     print("\n=== FEATURE: 'how was today compared to yesterday?' ===")
-    from src.daemon.browsing import Browsing, parse
+    from src.daemon.devices.browsing import Browsing, parse
     ok = {"how was today compared to yesterday": "compare_day", "compare today with yesterday": "compare_day",
           "how does today compare to yesterday": "compare_day", "compare this week with last week": "compare_week",
           "how is this week vs last week": "compare_week"}
@@ -743,7 +743,7 @@ def feature_compare_days_and_weeks():
     say = b.hear("compare this week with last week", now)
     check("a week against the one before: this week 14 hours 30, last week nothing", say.startswith("This week you've spent 14 hours 30 minutes")
           and "last week it was under a minute" in say and "code +" in say, say)
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     led2 = Ledger(clock=lambda: now)
     for k in (0, 1):
@@ -760,8 +760,8 @@ def feature_compare_days_and_weeks():
 def feature_weekly_review_includes_browsing():
     print("\n=== FEATURE: 'how was my week?' includes where the browser time went ===")
     import tst_effects as te
-    from src.daemon.browsing import Browsing
-    from src.daemon.weekly import Weekly
+    from src.daemon.devices.browsing import Browsing
+    from src.daemon.agenda.weekly import Weekly
     s, led, now = _world()
     b = Browsing(lambda: s, clock=lambda: now)
     line = b.weekly_line(now)
@@ -775,7 +775,7 @@ def feature_weekly_review_includes_browsing():
     check("paused: nothing is said (and nothing is made up)", b.weekly_line(now) is None)
     s.resume()
     check("tab tracking off: nothing", Browsing(lambda: None).weekly_line(now) is None)
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     thin = BrowserTabSensor(enabled=True, ledger=Ledger(clock=lambda: now), clock=lambda: now)
     thin.ledger.record(now - 3600, now - 3000, "github.com", "code", "table")
@@ -800,8 +800,8 @@ def feature_weekly_review_includes_browsing():
 def feature_why_did_you_speak_with_numbers():
     print("\n=== FEATURE: 'why did you say that?' says how such remarks have landed, for the ones ASH volunteered ===")
     import tst_effects as te
-    from src.daemon import uxreport
-    from src.daemon.social import SocialLearner
+    from src.daemon.companion import uxreport
+    from src.daemon.companion.social import SocialLearner
     now = 1_800_000_000.0
     lr = SocialLearner(clock=lambda: now)
     check("no learner: nothing added", uxreport.about(None, "moment", "idle/evening", now) == "")
@@ -840,7 +840,7 @@ def feature_why_did_you_speak_with_numbers():
 def feature_panel_lists_goals_and_kept_out_sites():
     print("\n=== FEATURE: 'What I'm learning about you' lists your goals and the sites you keep out ===")
     import tst_effects as te
-    from src.daemon import learning
+    from src.daemon.learn import learning
     s, led, now = _world()
     rt = te.rig()
     rt.periphery.sensors["browser_tabs"] = s

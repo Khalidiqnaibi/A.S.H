@@ -22,8 +22,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 from src.daemon import AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy  # noqa: E402
-from src.daemon.desktop import Desktop, DesktopConfig, Executor  # noqa: E402
-from src.daemon.wondering import Knowledge  # noqa: E402
+from src.daemon.devices.desktop import Desktop, DesktopConfig, Executor  # noqa: E402
+from src.daemon.memory.wondering import Knowledge  # noqa: E402
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 check = tw.check
@@ -291,7 +291,7 @@ def d9_split_names():
 
 def d8_pick_window():
     print("\n=== D8. Which of a program's windows is brought forward ===")
-    from src.daemon.desktop import pick_window
+    from src.daemon.devices.desktop import pick_window
     cands = [{"hwnd": 1, "area": 400, "tool": True, "owned": False}, {"hwnd": 2, "area": 90000, "tool": False, "owned": True},
              {"hwnd": 3, "area": 50000, "tool": False, "owned": False}, {"hwnd": 4, "area": 20000, "tool": False, "owned": False}]
     check("the biggest main window -- not a tool window or an owned pop-up (28 Nov: 'Switch to Opera' took a helper and failed)", pick_window(cands) == 3)

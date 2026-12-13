@@ -35,7 +35,7 @@ def tab(i, url, title="", active=False, audible=False, incognito=False):
 
 def t1_pagekind():
     print("\n=== T1. What kind of page ===")
-    from src.daemon import pagekind as pk
+    from src.daemon.devices import pagekind as pk
     c = pk.Classifier()
     want = {("github.com", ""): ("code", "table"), ("www.youtube.com", "x"): ("video", "table"),
             ("docs.google.com", ""): ("docs", "table"), ("google.com", ""): ("search", "table"),
@@ -112,7 +112,7 @@ def t2_sanitize():
 
 
 def sensor(**kw):
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     t = [1000.0]
     led = Ledger(clock=lambda: t[0], **kw.pop("ledger_kw", {}))
@@ -210,7 +210,7 @@ def t3_episodes():
 
 def t4_ledger():
     print("\n=== T4. The ledger ===")
-    from src.daemon.ledger import Ledger, DAY
+    from src.daemon.memory.ledger import Ledger, DAY
     t = [100 * DAY]
     led = Ledger(clock=lambda: t[0], retention_days=30)
     now = t[0]
@@ -300,7 +300,7 @@ def t6_no_llm():
     print("\n=== T6. No LLM, no network ===")
     banned = {"requests", "openai", "ollama", "langchain", "langchain_core", "transformers", "torch", "urllib3", "httpx",
               "aiohttp", "anthropic", "tools"}
-    for rel in ("src/daemon/pagekind.py", "src/daemon/ledger.py", "src/senses/browsertabs.py", "src/daemon/browsing.py"):
+    for rel in ("src/daemon/devices/pagekind.py", "src/daemon/memory/ledger.py", "src/senses/browsertabs.py", "src/daemon/devices/browsing.py"):
         tree = ast.parse(open(os.path.join(HERE, rel), encoding="utf-8").read())
         mods = set()
         for n in ast.walk(tree):
@@ -331,7 +331,7 @@ def t6_no_llm():
 
     socket.socket.connect = guarded
     try:
-        from src.daemon.ledger import Ledger
+        from src.daemon.memory.ledger import Ledger
         from src.senses.browsertabs import BrowserTabSensor
         t = [1000.0]
         led = Ledger(clock=lambda: t[0])

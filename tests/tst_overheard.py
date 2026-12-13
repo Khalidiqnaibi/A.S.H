@@ -140,7 +140,7 @@ def o4_confirm():
 def o5_games():
     print("\n=== O5. Games ===")
     rt = make()
-    from src.daemon.play import Play
+    from src.daemon.companion.play import Play
     rt.play.enabled = True
     rt.hear("let's play a game")
     check("'let's play a game' from the room starts nothing", not rt.play.playing, str(rt.out[-1:]))
@@ -167,7 +167,7 @@ def o5_games():
     rt.hear("next")
     check("'next' from the room after a game starts nothing (it is also what the TV says)", not rt.play.playing)
 
-    from src.daemon.play import Play, _EASY, _HARD, _MORE
+    from src.daemon.companion.play import Play, _EASY, _HARD, _MORE
     for t in ("Easy, set a timer for ten minutes", "I don't know what to cook tonight", "easy come easy go"):
         check(f"not a reaction to the game: {t!r}", not _EASY.match(t) and not _HARD.match(t))
     for t in ("that's easy", "thats easy peasy!", "easy", "too hard", "no idea", "I don't know"):
@@ -183,7 +183,7 @@ def o5_games():
     p.last = ("trivia", T0)
     check("and it lapses after two minutes", p.hear("another one", T0 + 130) is None)
 
-    from src.daemon import yesno
+    from src.daemon.nlu import yesno
     for t in ("stop the music", "cancel my reminder", "wait for me", "hold the door", "forget it for now please"):
         check(f"not a refusal: {t!r}", not yesno.is_no(t))
     for t in ("stop", "wait", "hold on", "never mind", "no", "nope", "not now", "cancel", "stop it"):
@@ -192,7 +192,7 @@ def o5_games():
 
 def o6_unlearned():
     print("\n=== O6. A lecture is heard, not learned from ===")
-    from src.daemon.availability import Avail
+    from src.daemon.companion.availability import Avail
     seen = []
 
     class Trace:

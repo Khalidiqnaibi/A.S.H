@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.timetable import NO_TIMETABLE, Timetable, _span  # noqa: E402
+from src.daemon.agenda.timetable import NO_TIMETABLE, Timetable, _span  # noqa: E402
 
 check = tw.check
 SUN = time.mktime((2026, 3, 8, 8, 0, 0, 0, 0, -1))        # Sunday 08:00

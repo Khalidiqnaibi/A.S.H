@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import frame as fr  # noqa: E402
-from src.daemon.classified_input import ClassifiedInput  # noqa: E402
+from src.daemon.nlu import frame as fr  # noqa: E402
+from src.daemon.nlu.classified_input import ClassifiedInput  # noqa: E402
 
 check = tw.check
 said = ClassifiedInput("said_to_ash", "console", "", True, "answer")

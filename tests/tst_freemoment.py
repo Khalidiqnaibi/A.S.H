@@ -20,10 +20,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 from src.daemon import (AmbientConfig, AmbientRuntime, AttentionGate, Journal,  # noqa: E402
                         PrivacyPolicy)
-from src.daemon.freemoment import (Activity, Candidate, FreeMoments, FreeMomentsConfig,  # noqa: E402
-                                   GapClosure, Joke, MoodCheck, ProviderActivity, default_moments,
-                                   mood_of, read_with)
-from src.daemon.wondering import Environment  # noqa: E402
+from src.daemon.companion.freemoment import Activity, Candidate, FreeMoments, FreeMomentsConfig, GapClosure, Joke, MoodCheck, ProviderActivity, default_moments, mood_of, read_with
+from src.daemon.memory.wondering import Environment  # noqa: E402
 from src.senses.base import PeripheryRegistry  # noqa: E402
 
 check = tw.check

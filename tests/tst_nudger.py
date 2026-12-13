@@ -19,7 +19,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.nudger import Nudger, NudgeContext, parse_birthday, birthdays_from  # noqa: E402
+from src.daemon.agenda.nudger import Nudger, NudgeContext, parse_birthday, birthdays_from  # noqa: E402
 
 check = tw.check
 
@@ -92,7 +92,7 @@ def s4_birthdays():
     s = sit()
     s.tick(NudgeContext(now=at(10, day=12), idle_s=5, birthdays=b))
     check("once a day", s.tick(NudgeContext(now=at(12, day=12), idle_s=5, birthdays=b)) is None)
-    from src.daemon.notes import Notes
+    from src.daemon.memory.notes import Notes
     nt = Notes(None)
     nt.keep_note("my sister's birthday is on May 3rd")
     nt.keep_note("I parked on level 3")

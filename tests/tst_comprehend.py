@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import comprehend  # noqa: E402
+from src.daemon.nlu import comprehend  # noqa: E402
 
 check = tw.check
 NN = ("neural network",)
@@ -46,7 +46,7 @@ def main():
     check("with nothing before it, 'What do you think?' asks about what", r.ask == "About what?", r.ask)
     print("\n=== R4. On the runtime: a belief is never looked up, a question about an unknown concept still is ===")
     import tst_effects as te
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.configure(probe=lambda: True)
     h = te.rig()
     rt = getattr(h, "rt", h)

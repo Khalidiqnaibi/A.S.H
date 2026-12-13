@@ -55,8 +55,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.arbiter import SOURCE_SEEDS, WHO_SEEDS, loose_subject
-    from src.daemon.chooser import Chooser
+    from src.daemon.nlu.arbiter import SOURCE_SEEDS, WHO_SEEDS, loose_subject
+    from src.daemon.nlu.chooser import Chooser
     src = Chooser("s", emb, SOURCE_SEEDS, accept=0.55, margin=0.1)
     who = Chooser("w", emb, WHO_SEEDS, accept=0.6, margin=0.1)
 

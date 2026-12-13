@@ -57,7 +57,7 @@ def h2_describe():
 def h3_runtime():
     print(chr(10) + "=== H3. The concept question answers from the filtered list ===")
     from types import SimpleNamespace
-    from src.daemon import selfmodel
+    from src.daemon.selfaware import selfmodel
     net = ConceptNetwork(dim=8)
     v = lambda i: np.eye(8)[i].astype("float32")
     net.add_concept(v(0), label="rule:A", origin=Origin.CORE, seed_text="A rule sentence here")

@@ -11,7 +11,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_skills as ts  # noqa: E402
-from src.daemon import methods as M  # noqa: E402
+from src.daemon.learn import methods as M  # noqa: E402
 
 check = tw.check
 ADVICE = ("Search for a well-rated tutorial on the topic. Watch videos at 1.5x speed to save time. Read the transcript as you watch. "
@@ -25,7 +25,7 @@ def rig():
     rt = tm.rig()
     rt.cfg.life_dir = tempfile.mkdtemp()
     rt.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.online = lambda *a, **k: False             # every step in the same turn, no background job
     rt._learn_fetch = lambda: (lambda q: ADVICE)
     rt._yt_search = lambda topic: ("https://www.youtube.com/watch?v=abcdefghijk", "How to Take a Screenshot in Windows 11")

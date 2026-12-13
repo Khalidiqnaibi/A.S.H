@@ -317,7 +317,7 @@ def t3_profile():
 
 def t4_runtime():
     print("\n=== N4. On the runtime ===")
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     from src.senses.base import Modality, SensorEvent
     d = tempfile.mkdtemp()
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "knowledge.json"),
@@ -358,7 +358,7 @@ def t4_runtime():
 def t5_wired():
     print("\n=== N5. Wired in ===")
     from src.daemon.service import DEFAULT_CONFIG
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
     from src.senses import build_periphery
     from src.senses.base import PeripheryRegistry
     cfg = DEFAULT_CONFIG

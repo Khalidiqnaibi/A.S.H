@@ -24,7 +24,7 @@ def l1():
     took.clear()
     used, out = rt.say("give each of those 5 minutes", source="console")
     check("the time-boxing line still goes to planning", "_planning_request" in took, str(list(took)))
-    from src.daemon import machine
+    from src.daemon.devices import machine
     for t in ["what are my pc specs", "whats my pc specs", "what are my computer specs", "what are the laptop specs"]:
         check(f"{t!r} is the machine's specs", machine.parse(t) == ("specs", ""), str(machine.parse(t)))
 
@@ -44,7 +44,8 @@ def l2():
 
 def l3():
     print(chr(10) + "=== L3. Greeting, battery, and a model that parrots what it was handed ===")
-    from src.daemon import rituals, machine, groundcheck as gc
+    from src.daemon.voice import rituals, groundcheck as gc
+    from src.daemon.devices import machine
     for t in ["hello", "hi", "hey ash", "hello there"]:
         check(f"{t!r} is a greeting answered by rule", rituals.kind_of(t) == "hello", str(rituals.kind_of(t)))
     check("a longer sentence starting with hello is not", rituals.kind_of("hello world how are you doing today") is None)
@@ -69,7 +70,7 @@ def l4():
 
 def l5():
     print(chr(10) + "=== L5. Listening is not a play/pause key; a topic word is needed for a topic rule ===")
-    from src.daemon import voicectl
+    from src.daemon.voice import voicectl
     check("pause listening is the microphone", getattr(voicectl.parse("pause listening"), "name", "") == "mic_off")
     check("resume listening is back on", getattr(voicectl.parse("resume listening"), "name", "") == "privacy_off")
     import tst_realclassifier as trc
@@ -82,7 +83,7 @@ def l5():
 
 def l6():
     print(chr(10) + "=== L6. A shutdown with its reason is still a shutdown (4 Dec 16:46: the model said 'Shutting down' and did nothing) ===")
-    from src.daemon import voicectl
+    from src.daemon.voice import voicectl
     for t in ["shut down need to fix you up", "shut down because i need to fix you", "ash shut down so I can update you"]:
         c = voicectl.parse(t)
         check(f"{t!r} asks to confirm a shutdown", c is not None and c.name == "shutdown", str(c))
@@ -92,7 +93,7 @@ def l6():
 
 def l7():
     print(chr(10) + "=== L7. The machine's own questions are answered from the machine (4 Dec 12:52: 'what is taking so much memory' returned a core-rule sentence; 'what processes are running' went to Wikipedia) ===")
-    from src.daemon import machine
+    from src.daemon.devices import machine
     for t, k in [("what's the top consumption of memory I have on my PC?", "memory"), ("which program uses the most memory", "memory"), ("what is my cpu usage", "cpu"), ("what is using my cpu", "cpu"),
                  ("what background processes are running?", "procs"), ("what's running in the background", "procs")]:
         check(f"{t!r} is the machine's {k}", machine.parse(t) == (k, ""), str(machine.parse(t)))
@@ -120,7 +121,7 @@ def l8():
 
 def l9():
     print(chr(10) + "=== L9. 'Summarize what you just said' is about ASH's own last answer (4 Dec 12:55: 'Sorry?', then the model asked what to summarize) ===")
-    from src.daemon import speech
+    from src.daemon.voice import speech
     for t in ["Summarize.", "Summarize what you just said.", "summarize your last answer", "sum that up"]:
         check(f"{t!r} asks for the short version of the last answer", speech.wants_short(t))
     check("'summarize this page' is still the page summary, not the last answer", not speech.wants_short("summarize this page"))
@@ -129,7 +130,7 @@ def l9():
 def l10():
     print(chr(10) + "=== L10. 'Why are you frustrated?' is answered from ASH's own feelings (4 Dec 12:52: an apology, then the model saying it felt nothing, while the engine said frustration was strong) ===")
     from types import SimpleNamespace as N
-    from src.daemon import feelings as fe
+    from src.daemon.companion import feelings as fe
     for t, want in [("Why are you frustrated?", ("frustration", True)), ("are you frustrated", ("frustration", False)), ("you seem sad", ("sad", False)), ("how are you", None), ("are you ready", None)]:
         check(f"{t!r} is read as {want}", fe.emotion_question(t) == want, str(fe.emotion_question(t)))
     res = N(emotions={"happy": 6.0, "frustration": 4.0, "calm": 1.0}, reasons=["three corrections today"])

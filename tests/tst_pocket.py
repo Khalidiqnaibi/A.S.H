@@ -14,7 +14,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_desktop as td  # noqa: E402
-from src.daemon import pocket  # noqa: E402
+from src.daemon.companion import pocket  # noqa: E402
 
 check = tw.check
 
@@ -93,7 +93,7 @@ def main():
     check("parsed", pocket.music_ask("play my coding music") == "coding" and pocket.music_ask("play something I like") == "" and pocket.music_ask("play the video") is None)
     items = {"lofi": {"item": "Lofi Girl", "kind": "music", "score": 0.5, "last": 1, "seen_when": {"coding": 4}, "n": 4},
              "tenet": {"item": "Tenet", "kind": "movie", "score": 0.6, "last": 2}}
-    from src.daemon.taste import occasion_of
+    from src.daemon.memory.taste import occasion_of
     check("what goes with coding", pocket.pick_music(items, "coding", occasion_of) == "Lofi Girl")
     check("a film is not music", pocket.pick_music(items, "", occasion_of) == "Lofi Girl")
     rt = tm.rig()

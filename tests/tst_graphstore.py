@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.graphstore import GraphStore  # noqa: E402
+from src.daemon.memory.graphstore import GraphStore  # noqa: E402
 
 check = tw.check
 
@@ -74,7 +74,7 @@ def g4_disk_and_migration():
     g.close()
     again = GraphStore(f)
     check("it survives a restart", again.counts() == {"nodes": 2, "edges": 2})
-    from src.daemon.wondering import Knowledge
+    from src.daemon.memory.wondering import Knowledge
     kb = Knowledge(path=os.path.join(d, "k.json"))
     kb.store_relation("Omar", role="cousin", via="said", source="remember Omar is my cousin")
     kb.store_relation("Linda", role="sister", via="answered", source="you answered a question I asked about Linda")

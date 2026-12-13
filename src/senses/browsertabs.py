@@ -100,7 +100,7 @@ class BrowserTabSensor(Sensor):
                  idle_s: Optional[Callable[[], float]] = None, idle_after_s: float = 180.0,
                  idle_audible_max_s: float = 4 * 3600.0, idle_tab_s: float = 6 * 3600.0, bg_min_s: float = 10.0,
                  scrub: Optional[Callable[[str], str]] = None, listen: bool = False):
-        from src.daemon.pagekind import Classifier   # lazy: senses must not import the daemon at load time
+        from src.daemon.devices.pagekind import Classifier   # lazy: senses must not import the daemon at load time
         self.cls = classifier if classifier is not None else Classifier()
         self.ledger = ledger
         self.clock = clock
@@ -190,7 +190,7 @@ class BrowserTabSensor(Sensor):
             return c
 
     def submit_page(self, rep: Dict[str, Any]) -> None:
-        from src.daemon.pagekind import host_of, is_sensitive
+        from src.daemon.devices.pagekind import host_of, is_sensitive
         self._page_init()
         if self.paused or not isinstance(rep, dict):
             raise ValueError("paused")
@@ -269,7 +269,7 @@ class BrowserTabSensor(Sensor):
         return None
 
     def sanitize(self, tab: Any) -> Optional[Dict[str, Any]]:
-        from src.daemon.pagekind import host_of, is_sensitive, site_of
+        from src.daemon.devices.pagekind import host_of, is_sensitive, site_of
         if not isinstance(tab, dict):
             return None
         if tab.get("incognito"):

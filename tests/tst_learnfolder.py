@@ -7,9 +7,9 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import learnfolder as lf  # noqa: E402
-from src.daemon import learnweb as lw  # noqa: E402
-from src.daemon import pipeline as pl  # noqa: E402
+from src.daemon.learn import learnfolder as lf  # noqa: E402
+from src.daemon.learn import learnweb as lw  # noqa: E402
+from src.daemon.nlu import pipeline as pl  # noqa: E402
 
 check = tw.check
 
@@ -58,7 +58,7 @@ def main():
     check("'what did you learn' says it, with where it came from", not used and said and "lease agreement" in said[-1] and "your folder" in said[-1], f"{used} {said}")
     used, said = rt.say("learn from the folder C:\\definitely\\not\\here")
     check("a folder that is not there is said", not used and said and "couldn't find" in said[-1], f"{used} {said}")
-    from src.daemon import learnfolder as _lf
+    from src.daemon.learn import learnfolder as _lf
     for said, want in [(r"learn all of the documents in this path : C:\Users\x\KB", r"C:\Users\x\KB"), (r"study the files at D:\notes\week 1.", r"D:\notes\week 1"), ("learn from google", None), ("learn how to cook pasta", None)]:
         check(f"3 Dec wording: {said!r} -> {want!r}", _lf.parse(said) == want, str(_lf.parse(said)))
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))

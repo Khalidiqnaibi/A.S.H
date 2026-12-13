@@ -11,7 +11,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_skills as ts  # noqa: E402
-from src.daemon import learnweb, skills  # noqa: E402
+from src.daemon.learn import learnweb, skills  # noqa: E402
 
 check = tw.check
 FOLDER = "Open Notepad. Type the note you want to keep, then press Ctrl + S to save the note."
@@ -33,7 +33,7 @@ def main():
     rt.cfg.life_dir = tempfile.mkdtemp()
     rt.cfg.skills_path = os.path.join(tempfile.mkdtemp(), "skills.json")
     rt._learn_fetch = lambda: (lambda q: FOLDER)
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.online = lambda *a, **k: False             # learned in the same turn (no background job), from the fake search
     rt._skills_sync = True
     h = ts.Fake()
@@ -91,7 +91,7 @@ def main():
     used, said = rt3.say("quiz me on entropy")
     check("'quiz me on <something learned>' asks from that lesson, not the notes", not used and said and said[-1].startswith("About “entropy”"), str(said))
     print("\n=== A3. 7 Dec 21:53-21:54: shortcuts learned as definitions ===")
-    from src.daemon import shortcuts
+    from src.daemon.learn import shortcuts
     check("'the keyboard shortcut for copying' is the shortcut for copy", shortcuts.asked_for("the keyboard shortcut for copying") == "copy" and shortcuts._name("pasting") == "paste")
     check("'keyboard shortcuts' / 'a list of keyboard shortcuts' is all of them", shortcuts.wants_all("keyboard shortcuts") and shortcuts.wants_all("a list of keyboard shortcuts")
           and not shortcuts.wants_all("fix laptops"))

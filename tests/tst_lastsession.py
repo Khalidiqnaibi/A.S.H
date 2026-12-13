@@ -39,7 +39,7 @@ from tools import screen_tool as _screen_tool  # noqa: E402,F401  (imported once
 def l1_games():
     print("\n=== L1. Games ===")
     import random
-    from src.daemon.play import Play
+    from src.daemon.companion.play import Play
     from src.daemon.service import DEFAULT_CONFIG
 
     check("the games speak in ASH's own voice by default", DEFAULT_CONFIG["play"]["voice"] == "", str(DEFAULT_CONFIG["play"]))
@@ -104,13 +104,13 @@ def l1_games():
     check("five minutes after the game, 'thats easy' is not about the game", g.hear("thats easy", T0 + 400) is None)
     check("with no game before it, nor is 'another one'", Play(clock=lambda: T0).hear("another one", T0) is None)
 
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
 
 
 def l2_jokes_and_yes():
     print("\n=== L2. Jokes and yes ===")
-    from src.daemon.fun import _JOKE
-    from src.daemon import yesno
+    from src.daemon.companion.fun import _JOKE
+    from src.daemon.nlu import yesno
     for t in ("thank you ash .. tell me a joke", "thanks, tell me a joke", "ok so tell me a joke please", "tell me a joke",
               "cool, another one"):
         check(f"a joke, by rule: {t!r}", bool(_JOKE.match(t)))
@@ -166,7 +166,7 @@ def l3_saves():
     check("...and is recognised", atomic.is_disk_full(e) and not atomic.is_disk_full(ValueError()))
 
     # dwell and crashes: found empty after a hard stop
-    from src.daemon.dwell import Dwell
+    from src.daemon.vision.dwell import Dwell
     dp = os.path.join(d, "dwell.json")
     dw = Dwell(path=dp, clock=lambda: T0) if "path" in Dwell.__init__.__code__.co_varnames else None
     if dw is not None:
@@ -178,7 +178,7 @@ def l3_saves():
         again = Dwell(path=dp, clock=lambda: T0)
         check("dwell: an empty file at start brings back the last good copy instead of starting fresh",
               again.day.get("2026-11-14", {}).get("code.exe") == 120.0, str(again.day))
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
     cp = os.path.join(d, "crashes.json")
     cw = CrashWatch(path=cp, clock=lambda: T0, reader=lambda: [], background=False)
     cw._save_runs(T0 + 100)
@@ -216,7 +216,7 @@ def l3_saves():
           str(list(st3.episodes)))
 
     # the journal on a full disk keeps what it could not write, a little, and says so once
-    from src.daemon.journal import Journal
+    from src.daemon.memory.journal import Journal
     from src.senses.base import Modality, SensorEvent
     j = Journal(os.path.join(d, "journal"))
     real_open = open
@@ -397,7 +397,7 @@ def l5_loop():
 
 def l6_voice():
     print("\n=== L6. What neither JARVIS nor BMO would say ===")
-    from src.daemon import honest
+    from src.daemon.voice import honest
     leaks = ["I'm DeepSeek-R1, an AI assistant created exclusively by DeepSeek.",
              "I am Qwen, a large language model.",
              "As an AI, I don't have feelings.",
@@ -435,14 +435,14 @@ def l6_voice():
     import re
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "ambient.py"),
                encoding="utf-8").read()
-    src += "".join(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", n), encoding="utf-8").read() for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon")) if n.startswith("rt_"))
+    src += "".join(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "runtime", n), encoding="utf-8").read() for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "runtime")) if n.startswith("rt_"))
     check("no prompt tells the model 'the user did not ask you anything' any more", "the user did not ask you" not in src)
     from src.daemon.ambient import AmbientRuntime, NO_MODEL_TEXT
     cues = AmbientRuntime._CUES
     check("the stall lines are in character, and there is a choice of them", len(cues) >= 6 and "Hmm, let me think." not in cues
           and all(len(c) < 40 for c in cues), str(cues))
     check("the no-model line is not a status page", "brain" in NO_MODEL_TEXT and "model" not in NO_MODEL_TEXT.lower())
-    from src.daemon.freemoment import MoodCheck, FreeMoments
+    from src.daemon.companion.freemoment import MoodCheck, FreeMoments
     from src.brain.memory_engine import NO_REPLY_TEXT
     check("'nothing useful' is not what ASH says", "stumped" in NO_REPLY_TEXT)
 

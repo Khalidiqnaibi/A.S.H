@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import semantic_fake as sf  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon.chooser import Chooser, clean  # noqa: E402
+from src.daemon.nlu.chooser import Chooser, clean  # noqa: E402
 
 check = tw.check
 

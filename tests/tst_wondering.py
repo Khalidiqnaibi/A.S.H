@@ -37,8 +37,7 @@ os.environ.setdefault("ASH_NO_VIDEO_TOOLS", "1")   # tests never download or tra
 
 from src.daemon import (AmbientConfig, AmbientRuntime, AttentionGate, Journal,  # noqa: E402
                         PrivacyPolicy)
-from src.daemon.wondering import (Environment, Knowledge, Wonderer, WonderingConfig,  # noqa: E402
-                                  extract_people, norm)
+from src.daemon.memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig, extract_people, norm
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 OK = True
@@ -743,7 +742,7 @@ def w8_switches():
         def emit(self, rec):
             self.lines.append(rec.getMessage())
     h = H()
-    lg = logging.getLogger("ash.daemon.wondering")
+    lg = logging.getLogger("ash.daemon.memory.wondering")
     lg.addHandler(h); lg.setLevel(logging.DEBUG)
     w = rig()
     w.observe("I told Omar Secretname something about the Hushhush project")
@@ -1189,7 +1188,7 @@ def w12_fuzz():
 
 def w13_answered_any_way():
     print("\n=== W13. A question answered any way leaves the list ===")
-    from src.daemon import remember
+    from src.daemon.memory import remember
 
     def asked():
         w = rig()
@@ -1287,7 +1286,7 @@ def w14_asr_noise():
     w2 = rig()
     w2.observe("I keep opening ItzYman")
     w2.observe("I keep opening ItzYman again")
-    from src.daemon.wondering import Wonderer
+    from src.daemon.memory.wondering import Wonderer
     check("'Yeah man is a friend' loses the filler", Wonderer._strip_lead("Yeah man is a friend and muting is something else.")
           == "is a friend and muting is something else", Wonderer._strip_lead("Yeah man is a friend and muting is something else."))
     check("a real 'man' later in the sentence is left alone (only the lead-in is stripped)", Wonderer._strip_lead("Yeah he is a man") == "a man")

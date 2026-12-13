@@ -1,7 +1,7 @@
 """7 Dec: bare numbers after the numbered list, 'to' for two, 'right arrow three times', nearest labels for a misheard target."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.daemon import control as c
+from src.daemon.devices import control as c
 
 
 class Ex:

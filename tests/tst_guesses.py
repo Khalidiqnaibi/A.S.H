@@ -20,8 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.wondering import (Environment, Knowledge, Wonderer, WonderingConfig,  # noqa: E402
-                                  context_of)
+from src.daemon.memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig, context_of
 
 check, rig = tw.check, tw.rig
 T0 = tw.T0

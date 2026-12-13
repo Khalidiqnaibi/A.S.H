@@ -1,7 +1,7 @@
 """Shortcuts are atomic skills: one action, one chord."""
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.daemon import shortcuts, learnweb as lw
+from src.daemon.learn import shortcuts, learnweb as lw
 
 
 def main():
@@ -22,7 +22,8 @@ def main():
     assert shortcuts.parse("How to copy?") == ("how", "copy")
     assert shortcuts.parse("Ash, remember, copy is Ctrl plus C.") == ("teach", "copy", "ctrl+c")
     assert shortcuts.parse("how do I banana") is None
-    from src.daemon import capabilities, skills
+    from src.daemon.selfaware import capabilities
+    from src.daemon.learn import skills
     assert capabilities.match("Can I teach you by doing something on my PC?").name == "watch"
     it = iter([({0x41}, (False, 0, 0)), (set(), (False, 0, 0)), (set(), (True, 100, 200)), (set(), (False, 0, 0))])
     r = skills.KeyRecorder(lambda: next(it, (set(), (False, 0, 0))))

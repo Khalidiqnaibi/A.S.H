@@ -45,8 +45,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.feelings import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.feelings import SEEDS
     c = Chooser("f", emb, SEEDS, accept=0.6, margin=0.1)
     for label, items in (("feelings", FEELINGS), ("status", STATUS)):
         print(f"\n=== {label}: phrasings neither rule lists ===")

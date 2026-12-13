@@ -9,7 +9,7 @@ refactored from the if else stuff claude made.. thanks btw
 from dataclasses import dataclass
 from typing import Callable
 
-from ...src.daemon.turnstate import Situation
+from ...src.daemon.nlu.turnstate import Situation
 
 current_situation = Situation.build()
 

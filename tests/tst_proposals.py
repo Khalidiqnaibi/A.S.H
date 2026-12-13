@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import featurerig  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import proposals  # noqa: E402
+from src.daemon.learn import proposals  # noqa: E402
 
 check = tw.check
 
@@ -45,7 +45,7 @@ def main():
     check("a yes is learned, not run, no model", not used and "Learned" in (out[-1] if out else ""), str(out[-1:] if out else ""))
     row = [r for r in rt.corpus.rows() if r["text"] == line][0]
     check("the corpus row now says which feature it must reach", bool(row.get("expect")), str(row))
-    v = rt.chooser("meaning", __import__("src.daemon.meaning", fromlist=["x"]).make_seeds(), accept=0.5, margin=0.04).classify(line)
+    v = rt.chooser("meaning", __import__("src.daemon.nlu.meaning", fromlist=["x"]).make_seeds(), accept=0.5, margin=0.04).classify(line)
     check("the chooser reaches that line by meaning now", v is not None and v.label == row["expect"], str(v and (v.label, v.score)))
     print("\n=== P4. A no is kept ===")
     rt.corpus.add("my screen looks way too bright right now", "model")

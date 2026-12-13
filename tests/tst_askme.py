@@ -16,7 +16,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_freemoment as tf  # noqa: E402
-from src.daemon import front  # noqa: E402
+from src.daemon.nlu import front  # noqa: E402
 from src.daemon.ambient import AmbientRuntime as R  # noqa: E402
 
 check = tw.check

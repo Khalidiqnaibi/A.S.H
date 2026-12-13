@@ -31,8 +31,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 from src.daemon import (AmbientConfig, AmbientRuntime, AttentionGate, Journal,  # noqa: E402
                         PrivacyPolicy)
 from src.daemon.activity import (ActivityConfig, ActivityMemory, keywords, norm)  # noqa: E402
-from src.daemon.wondering import (Environment, Knowledge, Wonderer,  # noqa: E402
-                                  WonderingConfig)
+from src.daemon.memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 OK = True
@@ -407,7 +406,7 @@ for _ in range(3):
 a2.observe(win("x.py"), a2.t[0])
 check("an everyday word shared with what was said is not a connection ('you've talked about custom')",
       not any("talked about" in w["question"] for w in pending(a2)), str([w["question"] for w in pending(a2)]))
-from src.daemon.dwell import Dwell  # noqa: E402
+from src.daemon.vision.dwell import Dwell  # noqa: E402
 _t = [T0]
 dw = Dwell(clock=lambda: _t[0])
 dw.window("opera.exe", "Custom TPU Prototyping", "Google Gemini", now=_t[0])

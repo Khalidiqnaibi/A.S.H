@@ -85,14 +85,14 @@ def s3():
     print("\n=== S3. Facts on by default ===")
     src = open(os.path.join(HERE, "ashd.py"), encoding="utf-8").read()
     check("the daemon defaults facts to enabled", 'get("facts", {}).get("enabled", True)' in src)
-    from src.daemon.facts import FactsConfig
+    from src.daemon.agenda.facts import FactsConfig
     check("a bare config stays off (tests, embedding)", FactsConfig().enabled is False)
     check("explicit false still turns it off", FactsConfig.from_dict({"enabled": False}).enabled is False)
 
 
 def s4():
     print("\n=== S4. Claims of undone actions ===")
-    from src.daemon import honest
+    from src.daemon.voice import honest
     for t in ("I've sent the email to Sara.", "Sure, I just called him for you.", "I have set a reminder for 5.",
               "The message has been sent.", "Done! I've ordered the pizza."):
         check(f"caught: {t}", honest.claimed_unperformed(t))
@@ -119,7 +119,7 @@ def s4():
 
 def s5():
     print("\n=== S5. The 'why' card ===")
-    from src.daemon.explain import route_label
+    from src.daemon.selfaware.explain import route_label
     a = {"addressed": True}
     cases = [
         ({**a, "pathway": "slow"}, "Hello.", "", "model"),
@@ -207,7 +207,7 @@ def s6():
 
 def s7():
     print("\n=== S7. Quiet till a time ===")
-    from src.daemon import quiet
+    from src.daemon.voice import quiet
     now = time.mktime((2026, 11, 9, 22, 0, 0, 0, 0, -1))
     cases = [("quiet till 9", 11.0), ("be quiet until 9am", 11.0), ("do not disturb for 2 hours", 2.0),
              ("quiet for an hour", 1.0), ("quiet for 30 minutes", 0.5), ("quiet until noon", 14.0),
@@ -268,7 +268,7 @@ def s8():
 
 def s9():
     print("\n=== S9. Undo buttons on the timeline ===")
-    from src.daemon.forget import UndoStack
+    from src.daemon.memory.forget import UndoStack
     t = [100.0]
     u = UndoStack(window_s=600, clock=lambda: t[0])
     log = []
@@ -335,7 +335,7 @@ def s10():
 
 def s11():
     print("\n=== S11. Scenes ===")
-    from src.daemon.scenes import Scenes
+    from src.daemon.agenda.scenes import Scenes
     S = Scenes({"movie": {"quiet_min": 150, "face": "sleepy", "say": "Enjoy."}})
     for t, want in [("work mode", "work"), ("start work mode", "work"), ("wind down", "wind down"),
                     ("it's lunch time", "break"), ("movie mode", "movie"), ("ash, deep work mode", "work")]:
@@ -379,7 +379,7 @@ def s11():
 
 def s12():
     print("\n=== S12. Pretend play ===")
-    from src.daemon import personas as P
+    from src.daemon.voice import personas as P
     n = 1000.0
     for t, name, mins in [("be a pirate", "pirate", 10), ("talk like a robot for 15 minutes", "robot", 15),
                           ("pretend you're a detective", "detective", 10), ("act like a wizard for an hour", "wizard", 60),
@@ -421,7 +421,7 @@ def s12():
 
 def s13():
     print("\n=== S13. Greeting rituals ===")
-    from src.daemon import rituals as R
+    from src.daemon.voice import rituals as R
     def at(h, m=4):
         return time.mktime((2026, 11, 9, h, m, 0, 0, 0, -1))
     for t, want in [("good morning", "morning"), ("morning ash", "morning"), ("hey ash, good evening", "evening"),

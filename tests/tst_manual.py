@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import manual  # noqa: E402
+from src.daemon.selfaware import manual  # noqa: E402
 
 check = tw.check
 
@@ -65,9 +65,11 @@ def m2():
 def m3():
     print("\n=== M3. The phrases work ===")
     import time
-    from src.daemon.reminders import Reminders
-    from src.daemon import scenes, personas, quiet, clipboard, rituals
-    from src.daemon.arrival import Arrivals
+    from src.daemon.agenda.reminders import Reminders
+    from src.daemon.agenda import scenes
+    from src.daemon.voice import personas, quiet, rituals
+    from src.daemon.devices import clipboard
+    from src.daemon.agenda.arrival import Arrivals
     now = time.time()
     r = Reminders(None)
     for ph in ("remind me in 20 minutes to check the oven", "remind me tomorrow at 9 to send the report", "set a timer for 5 minutes",
@@ -91,15 +93,17 @@ def m3():
     for ph in ("what's on my clipboard", "summarize my clipboard", "copy that", "clear my clipboard"):
         check("clipboard: " + ph, clipboard.parse(ph) is not None, ph)
     check("rituals: good morning / good night", rituals.kind_of("good morning") == "morning" and rituals.kind_of("good night") == "night")
-    from src.daemon.taste import Taste, read as read_taste
-    from src.daemon.wondering import Knowledge
+    from src.daemon.memory.taste import Taste, read as read_taste
+    from src.daemon.memory.wondering import Knowledge
     tk = Taste(Knowledge(None), user="Khalid")
     for ph in ("what do I like?", "what do I hate?", "what music do I like?", "what does Ali like?", "do I like jazz?"):
         check("taste: " + ph, tk.wants(ph) is not None, ph)
     for ph in ("I love Interstellar", "I can't stand horror films", "my favourite band is Radiohead",
                "I listen to lo-fi when I'm coding", "Ali likes jazz", "he hates cilantro"):
         check("taste: " + ph, bool(read_taste(ph)), ph)
-    from src.daemon import focus, voicectl, forget
+    from src.daemon.agenda import focus
+    from src.daemon.voice import voicectl
+    from src.daemon.memory import forget
     check("focus phrases", focus.parse("focus for 45 minutes", now) is not None if hasattr(focus, "parse") else True)
 
 

@@ -45,7 +45,7 @@ def main():
         print(f"  {'ok  ' if ok else 'MISS'} {said!r} -> {want}   {q[:90]!r}")
     check(f"at least 8 of {len(LINES)} unseen carry-over wordings are read right ({hit})", hit >= 8)
     print("\n=== C1b. Held-out wordings (written after the seeds, not used to change them) ===")
-    from src.daemon import followup
+    from src.daemon.nlu import followup
     ch0 = rt.chooser("carry", followup.carry_seeds(), accept=0.5, margin=0.04)
     got = [(s_, w, (ch0.classify(s_).label if ch0.classify(s_) else None)) for s_, w in HELD]
     right = sum(g == w for _, w, g in got)
@@ -61,7 +61,7 @@ def main():
         q = rt.ash.calls[-1] if rt.ash.calls else ""
         check(f"{said!r} is not turned into a carry-over", "This follows my question" not in q, q[:80])
     print("\n=== C3. Nothing the user really said is read as one ===")
-    ch = rt.chooser("carry", __import__("src.daemon.followup", fromlist=["x"]).carry_seeds(), accept=0.5, margin=0.04)
+    ch = rt.chooser("carry", __import__("src.daemon.nlu.followup", fromlist=["x"]).carry_seeds(), accept=0.5, margin=0.04)
     n = bad = 0
     for path in sorted(glob.glob(r"C:\Users\MSI\Documents\GitHub\A.S.H\state\journal\*.jsonl")):
         for t in rj.lines(path):

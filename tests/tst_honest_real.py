@@ -46,8 +46,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.honest import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.voice.honest import SEEDS
     c = Chooser("h", emb, SEEDS, accept=0.62, margin=0.1)
     print("\n=== Capability questions the pattern does not list ===")
     hit = 0

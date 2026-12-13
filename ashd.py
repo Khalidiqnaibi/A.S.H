@@ -256,7 +256,7 @@ def main() -> int:
 
         # The manual: what ASH can and cannot do, in its own core memory (idempotent).
         try:
-            from src.daemon import manual as _manual
+            from src.daemon.selfaware import manual as _manual
             logger.info("Manual in core memory: %s", _manual.seed(getattr(ash, "core_memory", None)))
         except Exception:
             logger.exception("Could not seed the manual")
@@ -332,7 +332,7 @@ def main() -> int:
         print(periphery.report(), flush=True)
 
         if args.check:
-            from src.daemon import doctor
+            from src.daemon.devices import doctor
             print(doctor.report(doctor.run()), flush=True)
             logger.info("--check: exiting after capability report")
             lock.release()

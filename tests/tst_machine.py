@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon import machine  # noqa: E402
+from src.daemon.devices import machine  # noqa: E402
 
 check = tw.check
 GB = 1024 ** 3
@@ -74,7 +74,7 @@ def main():
     used, said = rt.say("free up some memory")
     check("asked again while unloaded: said so, nothing done twice", said and said[-1] == "The language model isn't loaded right now." and unloaded == [1], str(said))
     print("\n=== M4. Can this PC run it: looked up online, only when online ===")
-    from src.daemon import canrun
+    from src.daemon.devices import canrun
     for t in ["Can this little stupid old device run GTA 6?", "can my pc run cyberpunk", "can I run minecraft on this laptop", "will elden ring run on my pc", "can this device handle valorant"]:
         check(f"asked: {t!r}", machine.parse(t) is not None and machine.parse(t)[0] == "run", str(machine.parse(t)))
     check("not asked: 'can you run a timer'", machine.parse("can you run a timer for me") is None)

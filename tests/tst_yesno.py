@@ -16,7 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.yesno import is_no, is_yes  # noqa: E402
+from src.daemon.nlu.yesno import is_no, is_yes  # noqa: E402
 
 check = tw.check
 
@@ -105,7 +105,7 @@ def y4_others():
     rt.say("nah")
     check("'nah' leaves it open", fake.closed == [] and "leave it open" in rt.out[-1], rt.out[-1])
 
-    from src.daemon.phone import Phone, PhoneConfig
+    from src.daemon.devices.phone import Phone, PhoneConfig
     T = [1_800_000_000.0]
 
     class CLI:
@@ -127,7 +127,7 @@ def y4_others():
     ph.hear("text Omar saying I'm late", now=T[0])
     check("'nope' drops it", ph.hear("nope", now=T[0] + 3) == "Okay, I won't send it." and ph.pending_sms is None)
 
-    from src.daemon.drafts import Drafts
+    from src.daemon.agenda.drafts import Drafts
     import tst_drafts as td
     d = td.make_drafts() if hasattr(td, "make_drafts") else None
     if d is not None:

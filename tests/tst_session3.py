@@ -64,7 +64,7 @@ def t1_transcripts():
 
 def t2b_repeat_other_question():
     print("\n=== T2b. The same answer to a different question is an answer ===")
-    from src.daemon.repeat import NOTHING_NEW, RepeatGuard
+    from src.daemon.voice.repeat import NOTHING_NEW, RepeatGuard
     g = RepeatGuard(clock=lambda: 0)
     a = "The microphone is off, so I can't hear anything right now."
     check("the first time, said as is", g.check(a, question="can you hear me") == a)
@@ -82,7 +82,7 @@ def t2b_repeat_other_question():
 
 def t2_repeat():
     print("\n=== T2. Not twice ===")
-    from src.daemon.repeat import NOTHING_NEW, RepeatGuard
+    from src.daemon.voice.repeat import NOTHING_NEW, RepeatGuard
     g = RepeatGuard(clock=lambda: 0)
     A = "I didn't go to privacy mode because there was no trigger to activate it."
     B = "As you know, my actions are deterministic and I don't invent facts."
@@ -243,7 +243,7 @@ def t4_shared_model():
 
 def t5_crashes():
     print("\n=== T5. Crashes ===")
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
     p = os.path.join(tempfile.mkdtemp(), "crashes.json")
     t = [T0]
     log = [{"t": T0 - 3 * HOUR, "code": 10}, {"t": T0 - 5 * DAY, "code": 0}, {"t": T0 - 12 * DAY, "code": 0},

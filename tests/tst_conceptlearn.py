@@ -203,7 +203,7 @@ def c4_exemplars():
     b.load(folder)
     ca, cb = next(iter(a.concepts.values())), next(iter(b.concepts.values()))
     check("the exemplars survive a restart", ca.exemplars and [t for _s, t in cb.exemplars] == [t for _s, t in ca.exemplars])
-    from src.daemon import mind
+    from src.daemon.memory import mind
     an = mind.analyze_graph(mind.graph_from_files(folder))
     check("the mind page names the concept by it", an["concepts"][0]["name"].startswith(ca.exemplars[0][1][:20]) and an["concepts"][0]["named"])
 
@@ -326,7 +326,7 @@ def c7_episodes_know_concepts():
     check("the brain hands the router the five strongest concepts after it perceives", b.memory.router.active_concepts == [4, 7, 9, 11, 12])
     b.memory = SimpleNamespace()
     check("a brain whose memory has no router is not broken by it", b._conceive(bundle)[0] is act)
-    from src.daemon import mind
+    from src.daemon.memory import mind
     root = tempfile.mkdtemp()
     ep_path = os.path.join(root, "episodic_memory.jsonl")
     with open(ep_path, "w") as f:

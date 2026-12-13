@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import lecture  # noqa: E402
+from src.daemon.learn import lecture  # noqa: E402
 
 check = tw.check
 
@@ -50,7 +50,7 @@ def l2_runtime():
         took.clear()
         used, out = rt.say(said)
         check(f"{said!r} starts it, says what is and is not kept, no model", not used and out and out[-1].startswith("Taking lecture notes") and "nothing leaves this machine" in out[-1] and rt._lecture is not None, f"model={used} took={took} {out[-1:]}")
-    from src.daemon import dialogue
+    from src.daemon.nlu import dialogue
     check("the conversation card shows it is on", dialogue.card(rt)["lecture"]["on"] is True)
     for t in ["Today we cover pushdown automata and stacks and how they relate", "The homework is due on Friday, chapter four exercises", "Why does a stack help with nested parentheses?", "ok"]:
         heard(rt, t)

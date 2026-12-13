@@ -12,7 +12,7 @@ os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import featurerig  # noqa: E402
 import replay_journal as rj  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import meaning  # noqa: E402
+from src.daemon.nlu import meaning  # noqa: E402
 
 check = tw.check
 NEW = {"quiz", "glossary", "review", "concept_diff", "prereq", "logic_follows", "logic_suggest", "wish", "wish_list", "my_rules", "rule_check", "would_break", "lexicon_list", "think_start", "think_end",

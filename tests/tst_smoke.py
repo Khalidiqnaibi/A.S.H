@@ -15,7 +15,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon import net, machine  # noqa: E402
+from src.daemon.agenda import net
+from src.daemon.devices import machine  # noqa: E402
 
 check = tw.check
 

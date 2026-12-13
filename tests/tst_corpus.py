@@ -9,8 +9,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import replay_corpus as rc  # noqa: E402
-from src.daemon.corpus import Corpus  # noqa: E402
-from src.daemon import meaning  # noqa: E402
+from src.daemon.nlu.corpus import Corpus  # noqa: E402
+from src.daemon.nlu import meaning  # noqa: E402
 
 check = tw.check
 

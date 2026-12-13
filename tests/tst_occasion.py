@@ -2,7 +2,7 @@
 tst_occasion.py -- "Khalid listens to this while he's coding".
 
 Two facts and a link: a song (senses/nowplaying.py), a stretch of work
-(daemon/occasion.py), and the link between them, which is only worth keeping once
+(daemon/agenda/occasion.py), and the link between them, which is only worth keeping once
 it has happened more than once. The link goes into the same profile as what the
 person says ("I listen to lo-fi while I'm coding"), under the same words.
 
@@ -31,22 +31,22 @@ NOW = 1_800_000_000.0
 
 def t1_programs():
     print("\n=== O1. Programs ===")
-    from src.daemon.occasion import activity_of
+    from src.daemon.agenda.occasion import activity_of
     for proc, want in [("Code.exe", "coding"), ("pycharm64.exe", "coding"), ("cursor.exe", "coding"),
                        ("WINWORD.EXE", "writing"), ("EXCEL.EXE", "working"), ("Teams.exe", "working"),
                        ("SumatraPDF.exe", "reading"), ("Figma.exe", "designing"), ("steam.exe", "gaming"),
                        ("chrome.exe", ""), ("msedge.exe", ""), ("WindowsTerminal.exe", ""), ("cmd.exe", ""),
                        ("Spotify.exe", ""), ("Discord.exe", ""), ("", ""), ("explorer.exe", "")]:
         check(f"{proc or '(none)'} -> {want or 'nothing'}", activity_of(proc) == want, activity_of(proc))
-    from src.daemon.taste import _ACTIVITIES
-    from src.daemon.occasion import ACTIVITY_OF
+    from src.daemon.memory.taste import _ACTIVITIES
+    from src.daemon.agenda.occasion import ACTIVITY_OF
     check("every activity it can name is one the profile accepts", set(ACTIVITY_OF.values()) <= _ACTIVITIES,
           str(set(ACTIVITY_OF.values()) - _ACTIVITIES))
 
 
 def t2_tracker():
     print("\n=== O2. The tracker ===")
-    from src.daemon.occasion import Occasion
+    from src.daemon.agenda.occasion import Occasion
     o = Occasion(clock=lambda: NOW)
     o.window("Code.exe", NOW)
     check("in an editor: coding", o.now() == "coding")
@@ -105,7 +105,7 @@ def music(item_start, secs=200, title="Lofi Beats", artist="Lofi Girl"):
 def t3_link():
     print("\n=== O3. The link ===")
     import tst_taste as tt_
-    from src.daemon.taste import occasion_of
+    from src.daemon.memory.taste import occasion_of
     tt = tt_.taste()
     key = "lofi beats by lofi girl"
     item = lambda: tt.kb.tastes["khalid"]["items"][key]
@@ -178,7 +178,7 @@ def t4_asked_and_used():
     check("choosing music while coding: what goes with coding comes first and is marked",
           "Lofi Beats by Lofi Girl (while coding)" in ctx and ctx.index("Lofi Beats") < ctx.index("Gym Rap"), ctx)
 
-    from src.daemon.taste import mirror
+    from src.daemon.memory.taste import mirror
     kb = tt.kb
     calls = []
     kb.entities = object()
@@ -191,7 +191,7 @@ def t4_asked_and_used():
 
 def t5_runtime():
     print("\n=== O5. On the runtime ===")
-    from src.daemon.taste import Taste, TasteConfig, occasion_of
+    from src.daemon.memory.taste import Taste, TasteConfig, occasion_of
     from src.senses.base import Modality, SensorEvent
     d = tempfile.mkdtemp()
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "knowledge.json"),
@@ -238,7 +238,7 @@ def t5_runtime():
 
 def t6_manual():
     print("\n=== O6. The manual ===")
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
     ids = {e[0]: e[2] for e in manual.ENTRIES}
     check("there is an entry for what goes with what, with the phrase that works",
           "occasion" in ids and "what do I listen to while coding" in ids["occasion"], str(list(ids)))

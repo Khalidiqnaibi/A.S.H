@@ -11,7 +11,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_skills as ts  # noqa: E402
-from src.daemon import algorithms as A, skills  # noqa: E402
+from src.daemon.learn import algorithms as A, skills  # noqa: E402
 
 check = tw.check
 SEARCH = """# Search YouTube for {topic}

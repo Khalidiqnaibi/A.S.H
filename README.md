@@ -117,7 +117,7 @@ You do not need exact wording: ASH reads what you *mean* (it asks “Did you mea
 * **Concepts** (`src/concepts/`): ideas that keep coming up are linked when they appear together, so related things surface together.
 * **Senses and actuators** (`src/senses/`): microphone (local Whisper), screen (OCR), camera, window titles, battery and memory; and the things it can do -- open apps, media keys, clipboard.
   Anything that changes your machine is **dry-run until you switch it on**, and everything is behind a fake in the tests.
-* **Pipes** (`src/daemon/pipeline.py`): steps (find, search, read, summarize, note, ...) are chained; each stage declares what it takes and gives; a plan that changes something is read back once.
+* **Pipes** (`src/daemon/nlu/pipeline.py`): steps (find, search, read, summarize, note, ...) are chained; each stage declares what it takes and gives; a plan that changes something is read back once.
 * **The face** (`src/face/`): an animated face that reacts to what is happening. `python ashctl.py face happy` triggers one.
 
 * **Offline knowledge pack** (`knowledge/*.json`): when there is no internet (or a search comes back empty), “learn how to ...” falls back on short entries that ship with ASH -- add your own as `[{"title", "aliases", "text"}]` in that folder, or point `ASH_KNOWLEDGE_DIR` at another.

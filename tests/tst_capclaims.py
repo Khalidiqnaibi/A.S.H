@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon.capabilities import CAPS  # noqa: E402
+from src.daemon.selfaware.capabilities import CAPS  # noqa: E402
 
 check = tw.check
 # Quoted bits that are syntax, not a command on their own ("A, then B"; "only if it mentions X").

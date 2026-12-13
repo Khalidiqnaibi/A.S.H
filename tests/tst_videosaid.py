@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import youtube as y  # noqa: E402
-from src.daemon import net as net_mod  # noqa: E402
+from src.daemon.learn import youtube as y  # noqa: E402
+from src.daemon.agenda import net as net_mod  # noqa: E402
 
 check = tw.check
 

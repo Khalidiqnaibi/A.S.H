@@ -13,8 +13,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon import mindlink  # noqa: E402
-from src.daemon.graphstore import GraphStore  # noqa: E402
+from src.daemon.memory import mindlink  # noqa: E402
+from src.daemon.memory.graphstore import GraphStore  # noqa: E402
 
 check = tw.check
 
@@ -55,7 +55,7 @@ def m2_runtime():
         rt._tick()
     go = getattr(rt, "_gap_offer", None)
     check("a belief about a subject nothing holds is OFFERED, not looked up", go is not None and not any("looking it up" in o.lower() for o in rt.out[-3:]), str((go, rt.out[-2:])))
-    from src.daemon import dialogue
+    from src.daemon.nlu import dialogue
     check("the offer is on the conversation card with Yes / No", any(p["kind"] == "learn" and p["options"] == ["yes", "no"] for p in dialogue.card(rt)["pending"]), str(dialogue.card(rt)["pending"]))
     if go:
         rt.say("yes")

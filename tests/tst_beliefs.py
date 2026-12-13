@@ -24,8 +24,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 from src.daemon import AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy  # noqa: E402
-from src.daemon.wondering import (Environment, Knowledge, Wonderer, WonderingConfig,  # noqa: E402
-                                  definitions_differ, relations_conflict)
+from src.daemon.memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig, definitions_differ, relations_conflict
 from src.senses.base import PeripheryRegistry  # noqa: E402
 
 check, rig, kinds = tw.check, tw.rig, tw.kinds

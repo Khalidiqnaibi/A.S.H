@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tst_wondering as tw  # noqa: E402
-from src.daemon import affect  # noqa: E402
+from src.daemon.companion import affect  # noqa: E402
 
 check = tw.check
 SAYS = {"sentiment": "negative", "confidence": 0.999}

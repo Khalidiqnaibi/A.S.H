@@ -52,8 +52,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.courtesy import SEEDS, Courtesy
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.voice.courtesy import SEEDS, Courtesy
     c = Courtesy(chooser=Chooser("courtesy", emb, SEEDS, accept=0.6, margin=0.12))
     print("\n=== Real encoder: what the rules never listed ===")
     total = hit = 0

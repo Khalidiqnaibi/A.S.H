@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.guard import Guard  # noqa: E402
+from src.daemon.vision.guard import Guard  # noqa: E402
 
 check = tw.check
 T0 = 1_800_000_000.0

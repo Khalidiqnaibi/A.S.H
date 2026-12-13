@@ -17,7 +17,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.courtesy import Courtesy  # noqa: E402
+from src.daemon.voice.courtesy import Courtesy  # noqa: E402
 
 check = tw.check
 from datetime import datetime  # noqa: E402
@@ -110,8 +110,8 @@ def y4b_nothing_asked():
 def y5_by_meaning():
     print("\n=== Y5. By meaning ===")
     import semantic_fake as sf
-    from src.daemon.chooser import Chooser
-    from src.daemon.courtesy import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.voice.courtesy import SEEDS
     ch = Chooser("courtesy", sf.embed, SEEDS, accept=0.6, margin=0.12)
     c = Courtesy(chooser=ch)
     check("'much obliged' is not in the rules, so without the chooser it is left alone", Courtesy().kind("much obliged") is None)

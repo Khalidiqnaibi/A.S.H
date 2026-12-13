@@ -8,12 +8,12 @@ ASH daemon: the always-on runtime.
     service         -- config, single instance, signals, control socket, watchdog
 """
 
-from .attention import AttentionGate, Disposition, AttentionDecision
-from .journal import Journal
+from .companion.attention import AttentionGate, Disposition, AttentionDecision
+from .memory.journal import Journal
 from .privacy import PrivacyPolicy
 from .ambient import AmbientRuntime, AmbientConfig
-from .wondering import Wonderer, Knowledge, WonderingConfig, Environment
-from .social import SocialLearner, ReactionTracker, FlowDetector
+from .memory.wondering import Wonderer, Knowledge, WonderingConfig, Environment
+from .companion.social import SocialLearner, ReactionTracker, FlowDetector
 from .service import (
     load_config, DEFAULT_CONFIG, SingleInstance, ControlServer,
     control_client, setup_logging, Watchdog, install_signal_handlers, Stopper,

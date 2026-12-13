@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import misslog as ml  # noqa: E402
-from src.daemon import missdrive as md  # noqa: E402
+from src.daemon.learn import misslog as ml  # noqa: E402
+from src.daemon.learn import missdrive as md  # noqa: E402
 
 check = tw.check
 
@@ -52,7 +52,7 @@ def d1_needs():
 def d2_questions():
     print(chr(10) + "=== D2. One question, rate limited ===")
     log, t = weak_log()
-    from src.daemon.wondering import Wonderer, Knowledge, WonderingConfig
+    from src.daemon.memory.wondering import Wonderer, Knowledge, WonderingConfig
     kb = Knowledge()
     wd = Wonderer(WonderingConfig(), kb, clock=lambda: t[0])
     dr = md.Drive(log, wd, kb)

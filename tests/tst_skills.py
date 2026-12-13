@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon import skills as sk  # noqa: E402
+from src.daemon.learn import skills as sk  # noqa: E402
 
 check = tw.check
 LESSON = "To search Google for X means: open a new tab, go to google.com, type X, press enter, click the first result, read the title, save it as a note"
@@ -212,7 +212,7 @@ def main():
           and any(x.startswith("search google for x keeps failing at step 1") for x in lines), str(lines))
     check("the status carries it (console and ashctl)", rt.status()["skills"]["skills"] == 1 and rt.status()["skills"]["failing"] == ["search google for x"],
           str(rt.status().get("skills")))
-    from src.daemon import digest as dg
+    from src.daemon.companion import digest as dg
     path = dg.write(tempfile.mkdtemp(), None, None, extra=lines)
     check("written under 'What you taught me'", "## What you taught me" in open(path, encoding="utf-8").read())
     print("\n=== S7. 8 Dec: the ways people teach ===")

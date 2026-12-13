@@ -47,8 +47,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.play import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.play import SEEDS
     c = Chooser("p", emb, SEEDS, accept=0.62, margin=0.1)
     hit = total = 0
     print("\n=== Requests the patterns do not list ===")

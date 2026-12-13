@@ -42,8 +42,8 @@ def main():
     if emb is None:
         check("no encoder here: skipped", True)
         return
-    from src.daemon.chooser import Chooser
-    from src.daemon.fun import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.fun import SEEDS
     c = Chooser("j", emb, SEEDS, accept=0.6, margin=0.1)
     print("\n=== Complaints the patterns do not list ===")
     hit = 0

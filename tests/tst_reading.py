@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import comprehend  # noqa: E402
+from src.daemon.nlu import comprehend  # noqa: E402
 
 check = tw.check
 
@@ -52,7 +52,7 @@ def t1_table():
 
 def t2_not_polluted():
     print("\n=== T2. Lines that are not about a subject never become the subject ===")
-    from src.daemon import topicstack
+    from src.daemon.nlu import topicstack
     st = topicstack.Stack(clock=lambda: 0.0)
     st.push("fpgas", "question", "")
     for line in ["Nice, good shit.", "Bruh.", "Keep them.", "Why did you say that?", "I meant CPU."]:

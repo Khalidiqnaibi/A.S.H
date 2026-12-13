@@ -78,10 +78,10 @@ def main():
     act.LEXICON.clear()
 
     print("\n=== E4. An exam counted down in the morning ===")
-    from src.daemon.followups import FollowUp
+    from src.daemon.agenda.followups import FollowUp
     rt = tm.rig()
     if rt.followups is None:
-        from src.daemon.followups import FollowUps
+        from src.daemon.agenda.followups import FollowUps
         rt.followups = FollowUps(clock=lambda: rt.clock()) if "clock" in FollowUps.__init__.__code__.co_varnames else FollowUps()
     now = time.time()
     rt.followups.items["x"] = FollowUp(id="x", key="nosql exam", what="your NoSQL exam", noun="exam", start=now + 3 * 86400 + 60, clock=True,

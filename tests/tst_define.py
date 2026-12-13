@@ -16,8 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import define  # noqa: E402
-from src.daemon.define import Define, DefineConfig  # noqa: E402
+from src.daemon.agenda import define  # noqa: E402
+from src.daemon.agenda.define import Define, DefineConfig  # noqa: E402
 
 check = tw.check
 SEGUE = {"en": [{"partOfSpeech": "Noun", "definitions": [{"definition": "A <a href='x'>smooth</a> transition from one thing to another."}]},
@@ -61,7 +61,7 @@ def d2_answer():
 
 def d3_facts_and_runtime():
     print("\n=== D3. The facts rule and the runtime ===")
-    from src.daemon.facts import topic_of
+    from src.daemon.agenda.facts import topic_of
     check("a definition is not a Wikipedia article title any more", topic_of("what's the definition of segue") is None)
     check("a person still is one", topic_of("who was Ada Lovelace") == "Ada Lovelace")
     import tst_modellast as tm

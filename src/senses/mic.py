@@ -256,7 +256,7 @@ class MicrophoneSensor(Sensor):
         # Words worth hearing right: names of people, classes, ports. Handed to the LOCAL recogniser only, as the start of its
         # prompt (it makes "Linda" likelier than "Lender" and "port" than "board"); never to an online service.
         self.hint_words: Callable[[], List[str]] = lambda: []
-        self.corrector: Optional[Callable[[str], str]] = None       # learned mishearings put right (daemon/misheard.py)
+        self.corrector: Optional[Callable[[str], str]] = None       # learned mishearings put right (daemon/voice/misheard.py)
 
         self._backend: Optional[str] = None
         self._vad = None

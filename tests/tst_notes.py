@@ -25,7 +25,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.notes import Notes, keys, stem, turn_round  # noqa: E402
+from src.daemon.memory.notes import Notes, keys, stem, turn_round  # noqa: E402
 
 check = tw.check
 T = 1_800_000_000.0
@@ -226,7 +226,7 @@ def n11_who_is_name():
 
 def n12_alias_learning():
     print("\n=== N12. Another name the person goes by ===")
-    from src.daemon.identity import alias_in
+    from src.daemon.memory.identity import alias_in
     for said, name, whole in [("lieth is only a friend of khalid (me) not his best friend", "Khalid", False), ("khalid is me", "Khalid", True),
                               ("my real name is khalid", "Khalid", True), ("I'm also called Khalid", "Khalid", True),
                               ("Ash, my name is also khalid.", "Khalid", True)]:
@@ -256,7 +256,7 @@ def n12_alias_learning():
 
 def n13_same_person_and_spelling():
     print("\n=== N13. 'Khalid and Immortal are the same person'; 'Khaled' is 'Khalid' ===")
-    from src.daemon.identity import same_person_in, sounds_like
+    from src.daemon.memory.identity import same_person_in, sounds_like
     check("the pair is read from a long line", same_person_in("im telling you that khalid and immortal are the same person .. khalid just likes to "
                                                               "be called immortal as a nickname") == ("Khalid", "Immortal"))
     check("'X likes to be called Y'", same_person_in("khalid just likes to be called immortal") == ("Khalid", "Immortal"))
@@ -277,7 +277,7 @@ def n13_same_person_and_spelling():
 
 def n14_mom_mother_and_a_bad_file():
     print("\n=== N14. 'mom' is 'mother'; a notes file that will not load is kept, not wiped ===")
-    from src.daemon.notes import _ALL
+    from src.daemon.memory.notes import _ALL
     for t in ("what do you reme", "what do you rem?", "what do you reme.", "what do you remember."):
         check(f"{t!r} (whisper cuts the word short) is 'what do you remember'", bool(_ALL.match(t)))
     check("...but 'what do you recall about it' is not", not _ALL.match("what do you recall about it"))

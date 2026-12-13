@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.phone import Phone, PhoneConfig  # noqa: E402
+from src.daemon.devices.phone import Phone, PhoneConfig  # noqa: E402
 
 check = tw.check
 T = [1_800_000_000.0]

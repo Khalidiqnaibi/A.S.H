@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import codegraph  # noqa: E402
+from src.daemon.selfaware import codegraph  # noqa: E402
 
 check = tw.check
 
@@ -38,7 +38,7 @@ def s2_runtime():
     print(chr(10) + "=== S2. In the runtime ===")
     import tst_realclassifier as trc
     rt, took = trc.rig_with_encoder()
-    for q, want in [("what does youtube.py do", "youtube (src/daemon/youtube.py"), ("What does your productive model do?", "predictive (src/brain/predictive.py"), ("what does your predictive model do", "predictive (src/brain/predictive.py")]:
+    for q, want in [("what does youtube.py do", "youtube (src/daemon/learn/youtube.py"), ("What does your productive model do?", "predictive (src/brain/predictive.py"), ("what does your predictive model do", "predictive (src/brain/predictive.py")]:
         took.clear()
         used, out = rt.say(q)
         check(f"{q!r} is answered from the source, no model, no web", not used and out and out[-1].startswith(want) and not any("looking it up" in o for o in out), f"model={used} took={took} {out[-1:] and out[-1][:100]}")

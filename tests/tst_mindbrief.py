@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import comprehend, mindbrief as briefing  # noqa: E402
+from src.daemon.nlu import comprehend
+from src.daemon.memory import mindbrief as briefing  # noqa: E402
 
 check = tw.check
 BELIEF = "I believe ... my conspiracy theory, that LMs, or really the idea of a neural network, is the most inefficient way to solve a problem ever."

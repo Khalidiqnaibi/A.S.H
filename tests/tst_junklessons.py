@@ -1,7 +1,7 @@
 """7 Dec: 'learn how to copy and paste' kept dictionary boilerplate as the lesson."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.daemon import learnweb as lw
+from src.daemon.learn import learnweb as lw
 
 
 def main():

@@ -17,8 +17,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 from src.senses.mic import is_loop, trusted_text  # noqa: E402
-from src.daemon.repeat import RepeatGuard  # noqa: E402
-from src.daemon import repeat as repeat_mod  # noqa: E402
+from src.daemon.voice.repeat import RepeatGuard  # noqa: E402
+from src.daemon.voice import repeat as repeat_mod  # noqa: E402
 
 check = tw.check
 

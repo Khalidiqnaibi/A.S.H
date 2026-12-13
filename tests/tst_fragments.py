@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_modellast as tm  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import fragments  # noqa: E402
+from src.daemon.nlu import fragments  # noqa: E402
 from src.senses.base import Modality, SensorEvent  # noqa: E402
 
 check = tw.check

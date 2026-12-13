@@ -14,7 +14,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon.claims import Claims, sentences  # noqa: E402
+from src.daemon.memory.claims import Claims, sentences  # noqa: E402
 
 check = tw.check
 
@@ -62,7 +62,7 @@ def c2_runtime():
 
 def c3_contradiction():
     print(chr(10) + "=== C3. A line that says the opposite of an older one challenges it ===")
-    from src.daemon.claims import Claims, contradicts
+    from src.daemon.memory.claims import Claims, contradicts
     check("negation flips it", contradicts("neural networks are inefficient for most things", "neural networks are not inefficient for most things"))
     check("a different number for the same words", contradicts("my dad is 50 years old", "my dad is 60 years old"))
     check("the same thing said again, or different things, is not a contradiction", not contradicts("neural networks are efficient", "neural networks are efficient") and not contradicts("my dad is 50 years old", "my sister is 30 years old") and not contradicts("I like tea in the morning", "I do not like coffee at night"))

@@ -133,7 +133,7 @@ def main() -> int:
 
     if sys.argv[1:2] == ["doctor"]:
         # What is missing on this machine and the command that fixes each; needs no daemon.
-        from src.daemon import doctor
+        from src.daemon.devices import doctor
         print(doctor.report(doctor.run()))
         return 0
 
@@ -145,7 +145,7 @@ def main() -> int:
         ap.add_argument("--out", default="", help="where to write the page (default state/exports/mind.html)")
         ap.add_argument("--open", action="store_true", help="open it in the browser")
         a = ap.parse_args(sys.argv[2:])
-        from src.daemon import mind
+        from src.daemon.memory import mind
         root = os.path.abspath(a.root)
         data = mind.build(state_dir=os.path.join(root, "state"), entities_path=os.path.join(root, "entities.json"),
                           episodic_path=os.path.join(root, "episodic_memory.jsonl"),

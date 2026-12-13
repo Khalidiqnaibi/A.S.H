@@ -43,8 +43,8 @@ def entity(eid, name, **attrs):
 
 
 def main():
-    from src.daemon.forget import forget_subject, _name_rx, _scrub
-    from src.daemon.wondering import Knowledge
+    from src.daemon.memory.forget import forget_subject, _name_rx, _scrub
+    from src.daemon.memory.wondering import Knowledge
 
     print("\n=== F1. The scrub ===")
     rx = _name_rx({"Omar"})

@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import bookreader, docask, learnfolder, mindbrief, passages as P  # noqa: E402
+from src.daemon.learn import bookreader, docask, learnfolder, passages as P
+from src.daemon.memory import mindbrief  # noqa: E402
 
 check = tw.check
 
@@ -67,7 +68,7 @@ def p2_reader(tmp):
 
 def p3_learnfolder(tmp):
     print(chr(10) + "=== P3. Learn from a folder keeps what it says ===")
-    from src.daemon import learnweb
+    from src.daemon.learn import learnweb
     st = learnweb.Store(None)
     ps = P.PassageStore(None)
     reader = lambda f, n: open(f, encoding="utf-8", errors="ignore").read(n) if f.endswith(".txt") else ""
@@ -125,7 +126,7 @@ def p5_runtime(tmp):
     for said in ["what does the news say about the election", "the book is on the table"]:
         used, out = rt.say(said)
         check(f"{said!r} is not a question to the documents", not any(o.startswith("From “") or "found nothing" in o for o in out[-1:]), str(out[-1:]))
-    from src.daemon import knowabout
+    from src.daemon.memory import knowabout
     check("'what do you know about sodium hydroxide' now includes the document, with the page", any("the document “" in src and "page" in src for src, _t in knowabout.gather(rt, "sodium hydroxide")), str(knowabout.gather(rt, "sodium hydroxide")))
     check("a subject the documents cover is not looked up on the web", rt._knows_concept("sodium hydroxide") and not rt._knows_concept("zeppelin navigation"))
     check("the document's terms are concepts in the graph", rt.graph.find("sulfuric acid") is not None or rt.graph.find("cold water") is not None, str(rt.graph.counts()))

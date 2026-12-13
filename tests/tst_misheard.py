@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.misheard import Misheard  # noqa: E402
+from src.daemon.voice.misheard import Misheard  # noqa: E402
 
 check = tw.check
 
@@ -85,7 +85,7 @@ def m3_runtime():
     mic.corrector = rt.misheard.fix
     check("the sensor has the hook", hasattr(MicrophoneSensor, "_finish") and mic.corrector("open obra") == "open Opera")
     print("\n=== M4. Learned from the repeat, without being told ===")
-    from src.daemon.misheard import Misheard
+    from src.daemon.voice.misheard import Misheard
     m = Misheard(None)
     check("one word changed that sounds alike: kept", m.from_repeat("open obra please", "open Opera please") == ("obra", "Opera") and m.fix("go to obra") == "go to Opera")
     check("not twice, not a word it already maps", m.from_repeat("open obra please", "open Opera please") is None)

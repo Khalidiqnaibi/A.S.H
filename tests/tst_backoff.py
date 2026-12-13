@@ -20,9 +20,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.backoff import Backoff  # noqa: E402
-from src.daemon.freemoment import Candidate, FreeMoments, FreeMomentsConfig  # noqa: E402
-from src.daemon.wondering import Environment, Knowledge, Wonderer, WonderingConfig  # noqa: E402
+from src.daemon.companion.backoff import Backoff  # noqa: E402
+from src.daemon.companion.freemoment import Candidate, FreeMoments, FreeMomentsConfig  # noqa: E402
+from src.daemon.memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -165,14 +165,14 @@ def b4_runtime():
                               salience=0.9, urgency=0.6))
         rt._tick()
 
-    from src.daemon.social import Offer
+    from src.daemon.companion.social import Offer
     for i in range(3):
         o = rt.reactions.register("moment", "", f"joke {i}", clock[0], topic="joke")
         say("no thanks")
     check("(three jokes waved off, through the real tracker)", rt.reactions.counts["rejected"] == 3)
     check("jokes are benched", rt.moments.backoff.benched("joke"), str(rt.moments.backoff.status()))
     check("the mood check is not", not rt.moments.backoff.benched("mood_check"))
-    from src.daemon.social import SocialLearner
+    from src.daemon.companion.social import SocialLearner
     rt.gate.learner = SocialLearner()          # the gate's own, broad learning is a separate thing: start it fresh
     rt.gate.learner.clock = lambda: clock[0]
     rt.moments._mood = None

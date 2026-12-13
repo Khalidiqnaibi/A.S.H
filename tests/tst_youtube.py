@@ -12,8 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import youtube as y  # noqa: E402
-from src.daemon import pipeline as pl  # noqa: E402
+from src.daemon.learn import youtube as y  # noqa: E402
+from src.daemon.nlu import pipeline as pl  # noqa: E402
 
 check = tw.check
 
@@ -54,7 +54,7 @@ def y2_pipe():
     print("\n=== Y2. As a pipe ===")
     check("'learn from this video' stands for a pipe", pl.learn_this("learn from this video") == "read the video, summarize it, learn from it" and pl.learn_this("Ash, learn from this page.") == "read the page, summarize it, learn from it"
           and pl.learn_this("learn how to open discord") is None)
-    from src.daemon import learnweb as lw
+    from src.daemon.learn import learnweb as lw
     for said in ("Learn from this video everything it has to offer.", "Learn from this video what you can.", "learn from this page everything", "Learn from this video."):
         check(f"{said!r} is the video in front (a pipe), NOT a topic to google (30 Nov: 'I couldn't find a thing to learn in that')", pl.learn_this(said) is not None and lw.parse(said) is None, f"{pl.learn_this(said)} {lw.parse(said)}")
     check("a topic is still a topic", lw.parse("learn about logic gates") == "logic gates" and pl.learn_this("learn about logic gates") is None)
@@ -124,7 +124,7 @@ def y4_screen_ladder():
 def y5_link_and_transcript():
     print(chr(10) + "=== Y5. 7 Dec 21:49-21:52: the link in the line, ASH's console in front, captions withheld ===")
     import tst_effects as te
-    from src.daemon import net
+    from src.daemon.agenda import net
     rt = te.rig()
     rt.cfg.life_dir = tempfile.mkdtemp()
     LINK = "https://www.youtube.com/watch?v=ceFFEmkxTLg"
@@ -133,7 +133,7 @@ def y5_link_and_transcript():
     rt._front_url = lambda: "http://127.0.0.1:8765/"            # ASH's own console in front, as on 7 Dec
     rt._front_title = lambda: "A.S.H"
     seen = []
-    import src.daemon.youtube as yt
+    import src.daemon.learn.youtube as yt
     real = yt.learnable
     yt.learnable = lambda url, fetch: (seen.append(url), {"title": "How Your Brain Chooses What to Remember", "text": "How Your Brain Chooses What to Remember. Visit brilliant.org.", "source": "description"})[1]
     online = net.online

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import digest  # noqa: E402
+from src.daemon.companion import digest  # noqa: E402
 
 check = tw.check
 NOW = 1795700000.0
@@ -49,7 +49,7 @@ def d1_summary():
     check("a file, named for the day", path.endswith(".md") and "digest-2026-11-" in path, path)
     check("the file names the failures, the slow ones and the next rule", "repair mode started" in text and "fact corrected" in text and "40 s" in text and "2 x “Spell Segway”" in text, text)
     check("a slow line carries why it was slow", "40 s -- \u201ctell me a story about space\u201d -- the model had to be loaded first; memory was at 91%" in text, text)
-    from src.daemon.unrouted import Unrouted
+    from src.daemon.nlu.unrouted import Unrouted
     from src.daemon.ambient import AmbientRuntime
     ur = Unrouted(os.path.join(d, "x.jsonl"))
     ur.model_turn("a slow one", "no_tool_matched", 50.0, note="the machine was squeezed (memory is at 90%)")

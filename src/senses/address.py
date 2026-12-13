@@ -40,7 +40,7 @@ for ASH, not certainly. These do not override the attention gate; they enter
 it with the politeness timer and the unsolicited budget waived and a score
 floor set by the confidence, so a bare "what time is it" gets answered in a
 quiet room and stays quiet in the middle of a busy one. See
-src/daemon/attention.py, route 1b.
+src/daemon/companion/attention.py, route 1b.
 
 State
 -----
@@ -195,7 +195,7 @@ _HUMAN_ERRAND = re.compile(
 _OTHER_DEVICE = re.compile(r"\b(?:oven|stove|microwave|kettle|washer|washing\s+machine|dryer|dishwasher|toaster|fridge)\b", re.I)
 CAP_OTHERS = 0.30        # just under "probably for ASH": heard, not acted on
 
-# Hooks that let the daemon say "that is a command one of my handlers understands" (daemon/grammar.py). Returns
+# Hooks that let the daemon say "that is a command one of my handlers understands" (daemon/nlu/grammar.py). Returns
 # 0..1; it lifts the confidence to at least that, never above it, so a recognised command is "probably" for ASH.
 _GRAMMARS: List = []
 

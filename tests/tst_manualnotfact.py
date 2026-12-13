@@ -51,7 +51,7 @@ def m2_no_fact():
     for r in w.pending():
         if r["kind"] == "role" and "brother" in r["question"].lower():
             q = r
-    from src.daemon.wondering import Wonder
+    from src.daemon.memory.wondering import Wonder
     wd = Wonder(id="r1", kind="role", subject="brother", question="What's your brother's name?", key="role:brother", subjects=["brother"], data={"role": "brother"})
     w.wonders["r1"] = wd
     got = w._from_memory(wd, w.clock())

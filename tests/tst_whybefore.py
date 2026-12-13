@@ -13,7 +13,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon import explain  # noqa: E402
+from src.daemon.selfaware import explain  # noqa: E402
 
 check = tw.check
 
@@ -35,7 +35,7 @@ def b2_runtime():
     rt._last_why = {"kind": "correction"}
     rt.response_sink("Paris is the capital of France.", {"addressed": True, "source": "console", "pathway": "fast"})
     h.say("why did you say the one before it", source="console")
-    from src.daemon.explain import explain as ex
+    from src.daemon.selfaware.explain import explain as ex
     check("it explains the earlier answer (the timetable), not the last (a correction)", h.out[-1] == ex({"kind": "asked", "query": "your timetable"}) and h.out[-1] != ex({"kind": "correction"}), h.out[-1])
     h.say("why did you say that", source="console")
     check("'why did you say that' is still the last one", h.out[-1] == ex({"kind": "correction"}), h.out[-1])

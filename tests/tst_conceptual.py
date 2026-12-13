@@ -15,7 +15,7 @@ import numpy as np  # noqa: E402
 import tst_wondering as tw  # noqa: E402
 from src.concepts.model import Origin  # noqa: E402
 from src.concepts.network import ConceptNetwork  # noqa: E402
-from src.daemon import conceptual as cn  # noqa: E402
+from src.daemon.memory import conceptual as cn  # noqa: E402
 
 check = tw.check
 

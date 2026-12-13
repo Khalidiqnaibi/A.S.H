@@ -22,7 +22,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_gamemode as tg  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon.governor import Governor, GovernorConfig  # noqa: E402
+from src.daemon.devices.governor import Governor, GovernorConfig  # noqa: E402
 
 check = tw.check
 T0 = tg.T0

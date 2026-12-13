@@ -30,7 +30,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import numpy as np  # noqa: E402
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import mind  # noqa: E402
+from src.daemon.memory import mind  # noqa: E402
 
 check = tw.check
 HTML = os.path.join(HERE, "src", "ui", "static", "mind.html")
@@ -258,7 +258,7 @@ def m5_live_and_readonly():
     time.sleep(0.05)
     build_from(root)
     check("building the picture changes no file and creates none", before == snap())
-    src = open(os.path.join(HERE, "src", "daemon", "mind.py"), encoding="utf-8").read()
+    src = open(os.path.join(HERE, "src", "daemon", "memory", "mind.py"), encoding="utf-8").read()
     body = src.split("def standalone_html")[0]
     check("the analysis has no write, no network and no model call in it", not re.search(r"open\([^)]*['\"][wa]b?['\"]|requests|urllib|llm\.|\.save\(", body))
 

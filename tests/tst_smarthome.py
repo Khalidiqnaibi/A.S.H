@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.smarthome import SmartHome, SmartHomeConfig  # noqa: E402
+from src.daemon.devices.smarthome import SmartHome, SmartHomeConfig  # noqa: E402
 
 check = tw.check
 

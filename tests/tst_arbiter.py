@@ -23,7 +23,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.arbiter import Arbiter, Option, subject_of  # noqa: E402
+from src.daemon.nlu.arbiter import Arbiter, Option, subject_of  # noqa: E402
 
 check = tw.check
 
@@ -191,8 +191,8 @@ def a4_runtime():
 def a5_by_meaning():
     print("\n=== A5. By meaning ===")
     import semantic_fake as sf
-    from src.daemon.arbiter import SOURCE_SEEDS, WHO_SEEDS, loose_subject
-    from src.daemon.chooser import Chooser
+    from src.daemon.nlu.arbiter import SOURCE_SEEDS, WHO_SEEDS, loose_subject
+    from src.daemon.nlu.chooser import Chooser
     src = Chooser("s", sf.embed, SOURCE_SEEDS, accept=0.55, margin=0.1)
     a = Arbiter(clock=lambda: 1000.0, sources=src)
     a.decide("who is mercury", "mercury", opts([], wikipedia=0.6))

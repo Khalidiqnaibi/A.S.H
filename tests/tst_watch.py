@@ -25,7 +25,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 from src.daemon import AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy  # noqa: E402
-from src.daemon.watch import Probe, WatchConfig, Watcher, parse_request, wants_cancel  # noqa: E402
+from src.daemon.agenda.watch import Probe, WatchConfig, Watcher, parse_request, wants_cancel  # noqa: E402
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 check = tw.check

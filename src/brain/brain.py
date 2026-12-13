@@ -404,7 +404,7 @@ class Brain:
         timings["conceive"] = (time.perf_counter() - t0) * 1000.0
         if activation is not None:
             trace.concepts = self.concepts.net.explain(activation)
-            from src.daemon import affect as _affect
+            from src.daemon.companion import affect as _affect
             self._feel(activation, _affect.gate(query, sentiment))
 
         # --- 4. Predict ------------------------------------------------
@@ -725,10 +725,10 @@ class Brain:
             # made the model answer everything with "Do you mean ...?" -- "yes" to which was asked again, three times, live.
             note = "Multiple interpretations scored equally. Ask one clarifying question."
         ln = str(getattr(self, "learned_note", "") or "")
-        if ln:                                   # what was just learned for this very question (daemon/knowing.py): used once
+        if ln:                                   # what was just learned for this very question (daemon/memory/knowing.py): used once
             note = (note + " " + ln).strip()            # kept for every pass of THIS line (the daemon clears it when the next line arrives): the first pass used it up and the answer said 'I don't have much information about ARM chips' just after learning them
         bn = str(getattr(self, "briefing_note", "") or "")
-        if bn:                                   # what the mind holds about the subject, and what it does not (daemon/briefing.py): for this one line
+        if bn:                                   # what the mind holds about the subject, and what it does not (daemon/agenda/briefing.py): for this one line
             note = (note + " " + bn).strip()
             self.briefing_note = ""
         ev = [e[1] for e in (getattr(self, "last_evoked", None) or [])]
@@ -739,7 +739,7 @@ class Brain:
             note = (note + " " + sn).strip()
             self.screen_note = ""
         tn = str(getattr(self, "tone_note", "") or "")
-        if tn:                                   # the humour dial the person set (daemon/personality.py): tone only, for every answer until it is changed
+        if tn:                                   # the humour dial the person set (daemon/voice/personality.py): tone only, for every answer until it is changed
             note = (note + " " + tn).strip()
         rn = str(getattr(self, "repair_note", "") or "")
         if rn:                                   # the person is frustrated (daemon/repair.py): short, no guessing, no questions back

@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_intents as ti  # noqa: E402  (fake media/desktop executors; the real ones are trapped)
 import tst_wondering as tw  # noqa: E402
-from src.daemon.commands import Catalog, CATALOG, Commands, Speller, clean, edit_distance  # noqa: E402
+from src.daemon.nlu.commands import Catalog, CATALOG, Commands, Speller, clean, edit_distance  # noqa: E402
 
 check = tw.check
 CM = Commands()
@@ -279,7 +279,8 @@ def c11_overheard_instructions():
 
 def c12_by_sound():
     print("\n=== C12. A media verb as the microphone heard it (30 Nov: 'Unbose my video' x4, 'Boss the video') ===")
-    from src.daemon import commands as cmd, media
+    from src.daemon.nlu import commands as cmd
+    from src.daemon.devices import media
     cm = cmd.Commands()
     check("'Unbose' / 'unboss' are 'unpause' by how they sound", cm.speller.correct("Unbose my video") == "unpause my video" and cm.speller.correct("unboss the music") == "unpause the music")
     check("a real word is never turned into a verb ('the boss is here', 'a long pause', 'pass the salt')", all(cm.speller.correct(t) == t for t in ("the boss is here", "a long pause", "pass the salt", "what time is it")))

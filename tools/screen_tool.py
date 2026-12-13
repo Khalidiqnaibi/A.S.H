@@ -94,7 +94,7 @@ def _spoken_text(text: str) -> str:
 
 def describe_view(view: Dict[str, Any]) -> str:
     """One short spoken paragraph from what the sensor found."""
-    from src.daemon.social import friendly_app
+    from src.daemon.companion.social import friendly_app
 
     why = view.get("withheld")
     if why:

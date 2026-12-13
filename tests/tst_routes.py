@@ -1,8 +1,8 @@
-"""tests/tst_routes.py -- the route registry and the choice by confidence (src/daemon/routes.py)."""
+"""tests/tst_routes.py -- the route registry and the choice by confidence (src/daemon/runtime/routes.py)."""
 import os, sys, types
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.daemon import routes
+from src.daemon.runtime import routes
 from src.daemon.ambient import AmbientRuntime
 
 failures = []

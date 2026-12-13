@@ -18,7 +18,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.availability import judge  # noqa: E402
+from src.daemon.companion.availability import judge  # noqa: E402
 
 check = tw.check
 T0 = time.mktime((2026, 3, 10, 14, 0, 0, 0, 0, -1))
@@ -146,7 +146,7 @@ def v3_runtime():
     never("chrome.exe", "Meet - abc-defg-hij - Google Chrome", "in a Meet tab titled 'Meet - code'")
     g = rig()
     seed(g)
-    from src.daemon.availability import Avail
+    from src.daemon.companion.availability import Avail
     g.rt._avail = Avail("call", False, 0.0, "in a call")
     n = len(g.out)
     g.rt.response_sink("You keep switching between Meet and ASH Mind.", {"addressed": False, "source": "flow", "pathway": "offer"})

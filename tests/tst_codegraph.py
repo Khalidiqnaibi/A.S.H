@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import codegraph  # noqa: E402
+from src.daemon.selfaware import codegraph  # noqa: E402
 
 check = tw.check
 
@@ -29,7 +29,7 @@ def k1_graph():
     check("the tests that name a module are found", any(t.startswith("tst_") for t in mods["meaning"]["tests"]))
     check("the handlers come from the coverage table", len(g["handlers"]) > 50)
     d = codegraph.describe(g, "how does your chooser work")
-    check("a module is described: purpose, size, users, tests", d.startswith("chooser (src/daemon/chooser.py") and "Used by" in d and "Covered by" in d, d)
+    check("a module is described: purpose, size, users, tests", d.startswith("chooser (src/daemon/nlu/chooser.py") and "Used by" in d and "Covered by" in d, d)
     check("no module named: the overall shape, and an invitation", "modules" in codegraph.describe(g, "how is your code organised") and "Name one" in codegraph.describe(g, "how is your code organised"))
     w = codegraph.weak(g)
     check("the weak spots are counted from the code, not invented", w.startswith("Reading my own code:") and "lines" in w, w)
@@ -49,7 +49,7 @@ def k3_features():
     d = codegraph.describe(g, "list me what your learning feature's code does")
     check("'your learning feature's code' is the learning flow with its modules, not the lessons list", d.startswith("My learning:") and "learnweb" in d and "The code is in" in d, d[:160])
     d = codegraph.describe(g, "how does your chooser work")
-    check("a module named stays that module (not its feature)", d.startswith("chooser (src/daemon/chooser.py"), d[:80])
+    check("a module named stays that module (not its feature)", d.startswith("chooser (src/daemon/nlu/chooser.py"), d[:80])
     d = codegraph.describe(g, "so your knowme code and features are useless")
     check("a name that is no module is said so, with what it may mean", d.startswith("I have no module or file called knowme.") and "selfknow" in d, d)
     d = codegraph.describe(g, "how do you handle large output in your code", taught={"large output handling": "your folder KB"})
@@ -89,7 +89,7 @@ def k2_runtime():
 def k4_architecture():
     print(chr(10) + "=== K4. Architecture, unused parts, a function, a line's journey: read from the source, never the model ===")
     import tst_modellast as tm
-    from src.daemon import codegraph
+    from src.daemon.selfaware import codegraph
     g = codegraph.build()
     check("the graph indexes functions by name", "response_sink" in g.get("funcs", {}) and g["funcs"]["response_sink"][0][0] == "ambient")
     check("an import from a package's __init__ counts as use: ambient is not an orphan", "(package)" in g["modules"]["ambient"]["used_by"] or g["modules"]["ambient"]["used_by"], str(g["modules"]["ambient"]["used_by"]))

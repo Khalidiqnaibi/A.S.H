@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import typo  # noqa: E402
-from src.daemon.commands import english_words  # noqa: E402
+from src.daemon.nlu import typo  # noqa: E402
+from src.daemon.nlu.commands import english_words  # noqa: E402
 
 check = tw.check
 

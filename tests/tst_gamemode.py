@@ -31,8 +31,8 @@ T0 = 1_800_000_000.0
 
 def g1_what_is_a_game():
     print("\n=== G1. What is a game ===")
-    from src.daemon.gamemode import looks_like_game
-    from src.daemon.occasion import activity_of
+    from src.daemon.devices.gamemode import looks_like_game
+    from src.daemon.agenda.occasion import activity_of
     for proc, fs, want in [
         ("League of Legends.exe", False, "game"), ("LeagueClientUx.exe", False, ""), ("LeagueClient.exe", False, ""),
         ("VALORANT-Win64-Shipping.exe", False, "game"), ("cs2.exe", False, "game"), ("eldenring.exe", True, "game"),
@@ -47,7 +47,7 @@ def g1_what_is_a_game():
     check("fullscreen_counts off: an unknown program is not guessed", looks_like_game("somegame.exe", True, False) == "")
     check("League of Legends counts as gaming for who may be spoken to", activity_of("League of Legends.exe") == "gaming")
     check("...and so does a launcher", activity_of("steam.exe") == "gaming")
-    from src.daemon.availability import judge
+    from src.daemon.companion.availability import judge
     check("availability: League of Legends in front is 'gaming', never spoken to",
           judge("League of Legends.exe", "", 30.0).state == "gaming" and not judge("League of Legends.exe", "", 30.0).can_talk)
     check("...and game_up says so for a game it does not know by name",
@@ -76,7 +76,7 @@ class Per:
 
 
 def mode(per=None, running=None, **cfg):
-    from src.daemon.gamemode import GameMode, GameModeConfig
+    from src.daemon.devices.gamemode import GameMode, GameModeConfig
     calls = {"priority": [], "release": 0, "restore": 0, "unload": 0}
     gm = GameMode(GameModeConfig.from_dict(cfg), clock=lambda: T0, periphery=per or Per(screenshot="active", microphone="active"),
                   release=lambda: calls.__setitem__("release", calls["release"] + 1),
@@ -160,7 +160,7 @@ def g2_state_machine():
     g.look("steam.exe", False, T0 + 99)
     check("browsing the Steam store does not", not g.active)
 
-    from src.daemon.gamemode import GameMode, GameModeConfig
+    from src.daemon.devices.gamemode import GameMode, GameModeConfig
     bad = GameMode(GameModeConfig(), clock=lambda: T0, periphery=Per(screenshot="active"), release=lambda: 1 / 0,
                    restore=lambda: 1 / 0, scan=lambda: [], own_priority=lambda low: 1 / 0, unload_model=lambda: 1 / 0)
     bad.look("cs2.exe", False, T0)
@@ -188,7 +188,7 @@ def g3_running_behind():
     for i in range(10):
         g2.look("Code.exe", False, T0 + i)
     check("...it ran once in ten seconds", len(n) == 1, str(n))
-    from src.daemon.gamemode import running_games
+    from src.daemon.devices.gamemode import running_games
     check("the real scan answers without raising", isinstance(running_games(), list))
 
 
@@ -270,7 +270,7 @@ def g5_pieces():
     p = v.extract(np.zeros((32, 32, 3), dtype=np.float32))
     check("and it still sees, with the descriptor", p is not None and p.meta["backend"] == "descriptor")
 
-    from src.daemon import gamemode
+    from src.daemon.devices import gamemode
     seen = []
     real = gamemode.urllib.request.urlopen
     gamemode.urllib.request.urlopen = lambda req, timeout=0: (seen.append(req.full_url), type("R", (), {"read": lambda s: b""})())[1]
@@ -301,7 +301,7 @@ def g5_pieces():
     gmc = DEFAULT_CONFIG.get("game_mode", {})
     check("the default config turns it on, with every part on", gmc.get("enabled") is True
           and all(gmc.get(k) is True for k in ("lower_priority", "pause_screen", "pause_mic", "free_model")), str(gmc))
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
     ids = {e[0]: e[2] for e in manual.ENTRIES}
     check("the manual in core memory has an entry for it", "game" in ids and "idle priority" in ids["game"], str(list(ids)))
     check("...which fits", len(ids["game"]) < 760, str(len(ids.get("game", ""))))
@@ -309,8 +309,8 @@ def g5_pieces():
 
 def g6_robustness():
     print("\n=== G6. What review found ===")
-    from src.daemon.gamemode import GameMode, GameModeConfig, looks_like_game, running_games
-    from src.daemon.occasion import activity_of
+    from src.daemon.devices.gamemode import GameMode, GameModeConfig, looks_like_game, running_games
+    from src.daemon.agenda.occasion import activity_of
 
     check("the League client (open for hours) is a launcher: it does not keep game mode on all day",
           looks_like_game("LeagueClientUx.exe") == "" and looks_like_game("LeagueClient.exe") == "")
@@ -334,7 +334,7 @@ def g6_robustness():
     # privacy mode on during the game
     per = Per(screenshot="active", microphone="active")
     held = []
-    from src.daemon.gamemode import GameMode as GM
+    from src.daemon.devices.gamemode import GameMode as GM
     gm = GM(GameModeConfig(), clock=lambda: T0, periphery=per, release=lambda: None, restore=lambda: None, scan=lambda: [],
             own_priority=lambda low: None, unload_model=lambda: None, held=lambda: True, on_held=held.append)
     gm.look("cs2.exe", False, T0)
@@ -378,7 +378,7 @@ def g6_robustness():
 
     # which model is unloaded
     seen = []
-    from src.daemon import gamemode as gmod
+    from src.daemon.devices import gamemode as gmod
     real = gmod.unload_ollama
     gmod.unload_ollama = lambda model="", url="": seen.append((model, url))
     try:

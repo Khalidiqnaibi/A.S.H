@@ -24,7 +24,7 @@ check = tw.check
 
 def t1():
     print("\n=== T1. Home-arrival reminders ===")
-    from src.daemon.arrival import Arrivals
+    from src.daemon.agenda.arrival import Arrivals
     net = {"v": "Cafe"}
     d = tempfile.mkdtemp()
     a = Arrivals(os.path.join(d, "a.json"), ssid=lambda: net["v"], away_after_s=60)
@@ -67,7 +67,7 @@ def t1():
 
 def t2():
     print("\n=== T2. Clipboard, on request only ===")
-    from src.daemon import clipboard as C
+    from src.daemon.devices import clipboard as C
     P = C.parse
     check("read", P("what's on my clipboard") == ("read", "") and P("read my clipboard") == ("read", "") and P("what did I copy?") == ("read", ""))
     check("ask", P("summarize my clipboard")[0] == "ask" and P("translate what I copied to french")[0] == "ask", str(P("translate what I copied to french")))
@@ -110,8 +110,8 @@ def t2():
 def t3():
     print("\n=== T3. Heads-up cards ===")
     from datetime import datetime, timedelta
-    from src.daemon.headsup import cards
-    from src.daemon.calendar_ics import Event
+    from src.daemon.agenda.headsup import cards
+    from src.daemon.agenda.calendar_ics import Event
     now = datetime(2026, 11, 10, 9, 0).timestamp()
 
     class Cal:
@@ -208,7 +208,7 @@ def t5():
 
 def t6():
     print("\n=== T6. Macros: save what I just did ===")
-    from src.daemon.tasks import Tasks
+    from src.daemon.agenda.tasks import Tasks
     t = Tasks(os.path.join(tempfile.mkdtemp(), "t.json"))
     check("nothing to save yet", "haven't seen" in t.hear("save that as start work", 0)["say"])
     t.hear("open outlook and set a timer for 25 minutes", 10)
@@ -300,7 +300,7 @@ def t7():
         said = llm._call(msg)
     check("an empty small-model answer falls back too, and stays on", said == "ok" and llm._light_model == "tiny:1b", f"{said!r} {calls2}")
 
-    from src.daemon.modelpick import pick
+    from src.daemon.selfaware.modelpick import pick
     light = ["hello", "thanks a lot", "how are you?", "I'm so tired", "tell me a joke", "hey ash how's it going", "good one", "I love you"]
     heavy = ["what is a black hole", "who is Omar", "explain recursion", "thanks, can you write a poem", "I'm tired of this error",
              "set a timer for 5 minutes", "hello " * 12, "hello", ]

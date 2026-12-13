@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import featurerig  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import planning  # noqa: E402
-from src.daemon.timetable import Timetable  # noqa: E402
+from src.daemon.agenda import planning  # noqa: E402
+from src.daemon.agenda.timetable import Timetable  # noqa: E402
 
 check = tw.check
 

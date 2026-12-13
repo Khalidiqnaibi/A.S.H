@@ -20,10 +20,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.freemoment import FreeMoments, FreeMomentsConfig, Joke  # noqa: E402
-from src.daemon.lookup import Lookup, LookupConfig  # noqa: E402
-from src.daemon.research import Research, ResearchActivity, ResearchConfig, parse_request  # noqa: E402
-from src.daemon.wondering import Environment  # noqa: E402
+from src.daemon.companion.freemoment import FreeMoments, FreeMomentsConfig, Joke  # noqa: E402
+from src.daemon.agenda.lookup import Lookup, LookupConfig  # noqa: E402
+from src.daemon.agenda.research import Research, ResearchActivity, ResearchConfig, parse_request  # noqa: E402
+from src.daemon.memory.wondering import Environment  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -143,7 +143,7 @@ def r3_telling():
 
     p = os.path.join(tempfile.mkdtemp(), "r.json")
     a = Research(ResearchConfig(), lookup=lk, path=p, clock=lambda: T0, background=False)
-    a.jobs["x"] = __import__("src.daemon.research", fromlist=["Job"]).Job("x", "Raft", T0, status="working")
+    a.jobs["x"] = __import__("src.daemon.agenda.research", fromlist=["Job"]).Job("x", "Raft", T0, status="working")
     a.save()
     b = Research(ResearchConfig(), lookup=lk, path=p, clock=lambda: T0, background=False)
     check("an interrupted job is queued again after a restart", b.jobs["x"].status == "queued")

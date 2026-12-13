@@ -281,7 +281,7 @@ class FaceBridge:
         self._play(candidate)
 
     def on_feeling(self, animation: str):
-        """A lasting feeling (src/daemon/feelings.py): worn as the face's slow mood until it changes. "" = none."""
+        """A lasting feeling (src/daemon/companion/feelings.py): worn as the face's slow mood until it changes. "" = none."""
         if not self.enabled:
             return
         name = animation or None

@@ -14,7 +14,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon import dialogue, kept  # noqa: E402
+from src.daemon.nlu import dialogue
+from src.daemon.memory import kept  # noqa: E402
 
 check = tw.check
 
@@ -110,7 +111,7 @@ if __name__ == "__main__":
     d3_runtime()
     d4_page()
     print("=== D9. A yes answers the newest question, and closes the older ones ===")
-    from src.daemon import dialogue as _d
+    from src.daemon.nlu import dialogue as _d
     class R: pass
     r = R()
     r._install_offer = {"names": ["webrtcvad"], "at": 1000.0}

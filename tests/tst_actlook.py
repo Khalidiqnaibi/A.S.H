@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_control as tc  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import actlook, control  # noqa: E402
+from src.daemon.devices import actlook, control  # noqa: E402
 
 check = tw.check
 

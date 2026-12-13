@@ -7,8 +7,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-from daemon import intents, meaning  # noqa: E402
-from daemon.coverage import COVERAGE  # noqa: E402
+from daemon.nlu import intents, meaning  # noqa: E402
+from daemon.nlu.coverage import COVERAGE  # noqa: E402
 
 failures = []
 
@@ -112,7 +112,7 @@ BASELINE = {
 
 
 def handlers():
-    from daemon.routes import handler_names
+    from daemon.runtime.routes import handler_names
     return handler_names()
 
 
@@ -121,7 +121,7 @@ def main():
     new = [n for n in names if n not in COVERAGE and n not in BASELINE]
     check("every handler in _rules is classified (new ones: " + ", ".join(new) + ")", not new, "add it to coverage.COVERAGE, reached by meaning, or justify it")
     stale = [n for n in BASELINE if n not in names or n in COVERAGE]
-    from daemon.coverage import JUSTIFY
+    from daemon.nlu.coverage import JUSTIFY
     conv = [n for n, how in COVERAGE.items() if how == "conversational"]
     bare = [n for n in conv if len((JUSTIFY.get(n) or "").strip()) < 20]
     check("every 'conversational' handler says why it is not reached by meaning (a hiding place otherwise)", not bare, ", ".join(bare))

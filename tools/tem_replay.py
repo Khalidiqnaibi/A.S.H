@@ -18,7 +18,7 @@ import tempfile
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.daemon import temlink  # noqa: E402
+from src.daemon.learn import temlink  # noqa: E402
 
 
 class _KB:

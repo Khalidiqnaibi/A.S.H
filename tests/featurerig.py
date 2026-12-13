@@ -15,11 +15,11 @@ import tst_inbox as tib  # noqa: E402
 import tst_media as tmd  # noqa: E402
 import tst_realclassifier as trc  # noqa: E402
 import tst_weather as twx  # noqa: E402
-from src.daemon.clipboard import Clipboard  # noqa: E402
-from src.daemon.filesearch import FileSearch  # noqa: E402
-from src.daemon.define import Define, DefineConfig  # noqa: E402
-from src.daemon.reminders import Reminders  # noqa: E402
-from src.daemon.research import Research, ResearchConfig  # noqa: E402
+from src.daemon.devices.clipboard import Clipboard  # noqa: E402
+from src.daemon.devices.filesearch import FileSearch  # noqa: E402
+from src.daemon.agenda.define import Define, DefineConfig  # noqa: E402
+from src.daemon.agenda.reminders import Reminders  # noqa: E402
+from src.daemon.agenda.research import Research, ResearchConfig  # noqa: E402
 
 
 class Fakes:

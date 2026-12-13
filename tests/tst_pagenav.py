@@ -1,7 +1,7 @@
 """Click and type by the page's own structure (HTML) when the screen has no text for it."""
 import os, sys, threading
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.daemon import control as c
+from src.daemon.devices import control as c
 from src.senses.browsertabs import BrowserTabSensor
 
 

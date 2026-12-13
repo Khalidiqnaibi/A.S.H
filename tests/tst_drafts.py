@@ -20,8 +20,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.drafts import Draft, Drafts, compose, smtp_host_for, smtp_send  # noqa: E402
-from src.daemon.inbox import Inbox, InboxConfig  # noqa: E402
+from src.daemon.agenda.drafts import Draft, Drafts, compose, smtp_host_for, smtp_send  # noqa: E402
+from src.daemon.agenda.inbox import Inbox, InboxConfig  # noqa: E402
 
 check = tw.check
 T = [1_800_000_000.0]

@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import knowing as k  # noqa: E402
+from src.daemon.memory import knowing as k  # noqa: E402
 
 check = tw.check
 
@@ -79,7 +79,7 @@ def k2_gate():
 def k3_runtime():
     print("\n=== K3. On the runtime: ask, learn, show, then answer ===")
     import tst_effects as te
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.configure(probe=lambda: True)
     h = te.rig()
     rt = getattr(h, "rt", h)
@@ -118,7 +118,7 @@ def k4_async_ack():
     print("\n=== K4. Beside the loop: the acknowledgement comes first ===")
     import time
     import tst_effects as te
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.configure(probe=lambda: True)
     h = te.rig()
     rt = getattr(h, "rt", h)

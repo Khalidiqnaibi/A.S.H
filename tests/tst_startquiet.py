@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon.freemoment import FreeMoments, MoodCheck  # noqa: E402
-from src.daemon.wondering import Environment  # noqa: E402
+from src.daemon.companion.freemoment import FreeMoments, MoodCheck  # noqa: E402
+from src.daemon.memory.wondering import Environment  # noqa: E402
 from src.senses.base import Modality, SensorEvent  # noqa: E402
 
 check = tw.check

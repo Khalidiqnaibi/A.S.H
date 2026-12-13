@@ -19,7 +19,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.dwell import Dwell  # noqa: E402
+from src.daemon.vision.dwell import Dwell  # noqa: E402
 
 check = tw.check
 T0 = time.mktime((2026, 3, 10, 10, 0, 0, 0, 0, -1))

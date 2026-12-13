@@ -9,7 +9,7 @@ os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_control as tc  # noqa: E402
 import tst_meaning4 as m4  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import control, ctlmore, devicehelp  # noqa: E402
+from src.daemon.devices import control, ctlmore, devicehelp  # noqa: E402
 
 check = tw.check
 
@@ -87,7 +87,7 @@ def main():
     used, out = rt.say("keep pressing down until you see settings")
     check("never forever: stops after 15 and says so", len([x for x in ex.log if x[0] == "keys"]) == 15 and "can't see" in out[-1], f"{len(ex.log)} {out[-1:]}")
     print(chr(10) + "=== M5b. A request with a condition, as a sequence (3 Dec: switch to terminal, click up arrow untill the start of the command is iwr, click enter) ===")
-    from src.daemon import ctlbridge
+    from src.daemon.devices import ctlbridge
     rt._ctl_sleep = lambda s: None
     switched = []
     _orig_act = ctlbridge._act

@@ -480,7 +480,7 @@ def waiting(runtime, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     tk = getattr(runtime, "tasks", None)
     plan = tk.awaiting(now) if tk is not None else None
     if plan:
-        from src.daemon.tasks import describe
+        from src.daemon.agenda.tasks import describe
         return {"kind": "plan", "text": "Go ahead with: " + describe(plan["steps"]) + "?", "replies": ["Yes", "No"]}
     aw = getattr(runtime, "_awaiting_meaning", None)
     if aw and now - aw.get("t", 0) <= runtime.cfg.correction_window_s:

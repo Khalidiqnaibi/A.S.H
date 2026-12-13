@@ -330,7 +330,7 @@ def face(box=(200, 100, 120, 140)):
 
 def looking(things=(), faces=(), vectors=(), eye_paused=False, grab=True, frames=None, **kw):
     """A Looking with a fake eye (a synthetic frame, or the `frames` in turn), fake models, an in-memory visual memory."""
-    from src.daemon.looking import Looking, LookingConfig
+    from src.daemon.vision.looking import Looking, LookingConfig
     from src.vision.backends import ThingEmbedder
     from src.vision.eye import Eye
     from src.vision.memory import VisualMemory
@@ -357,7 +357,7 @@ def looking(things=(), faces=(), vectors=(), eye_paused=False, grab=True, frames
 @section
 def step1_look_around_and_what_am_i_holding():
     print("\n=== STEP 1: 'look around' and 'what am I holding?' -- from the labels, no model ===")
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     ok = {"look around": "see", "what's in front of the camera": "see", "can you see me": "me", "use the camera": "see",
           "what do you see through the camera": "see", "check the webcam and tell me what you see": "see",
           "what am I holding": "holding", "look at this": "holding", "what's in my hand": "holding", "what is this thing I'm holding": "holding",
@@ -434,7 +434,7 @@ def step1_look_around_and_what_am_i_holding():
 @section
 def step2_teach_by_showing():
     print("\n=== STEP 2: 'remember this as my blue mug' / 'this is Omar, remember his face' -- numbers, not pictures ===")
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     ok = {"remember this as my blue mug": ("teach_thing", "my blue mug"), "remember this is my blue mug": ("teach_thing", "my blue mug"),
           "this is my blue mug, remember it": ("teach_thing", "my blue mug"), "remember this person as Omar": ("teach_person", "Omar"),
           "remember Omar's face": ("teach_person", "Omar"), "this is Omar, remember his face": ("teach_person", "Omar"),
@@ -551,7 +551,7 @@ def near(base, cos, seed=5):
 def step3_recognise_who_and_what():
     print("\n=== STEP 3: 'who's this?', 'is this my mug?', 'where are my keys?' -- cautious, and honest about close calls ===")
     import time as _t
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     omar, ali = vec(1), vec(2)
     check("the ways people ask", all((parse(q) or (None,))[0] == k for q, k in (
         ("who's this", "who"), ("who is in front of the camera", "who"), ("do you recognize me", "who"), ("is this my blue mug", "is_this"),
@@ -686,7 +686,7 @@ def step3_recognise_who_and_what():
 def step4_presence_and_the_stranger_hold():
     print("\n=== STEP 4: who is here, from the camera's own frames -- a state, never a recording ===")
     from src.vision.presence import Presence
-    from src.daemon.looking import LookingConfig as LookingConfigDefaults
+    from src.daemon.vision.looking import LookingConfig as LookingConfigDefaults
     p = Presence(away_after_s=90.0, hold_s=120.0, confirm=2)
     check("someone seen is an arrival", p.update(["Omar"], 100.0) == [("arrived", "Omar")] and p.here(100.0) == ["Omar"])
     check("...seen again is not another", p.update(["Omar"], 108.0) == [] and p.here(110.0) == ["Omar"])
@@ -870,7 +870,7 @@ def step5_manage_what_it_knows():
     print("\n=== STEP 5: what it knows, forgetting it, saving a photo -- and where it shows ===")
     import json
     import time as _t
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     omar, ali = vec(1), vec(2)
     ok = {"what have you saved": "list", "what faces do you know": "list", "who do you know by sight": "list", "what have I shown you": "list",
           "export the faces": "export", "export what you've seen": "export", "save that photo": "save_photo", "save the last picture": "save_photo",
@@ -943,7 +943,8 @@ def step5_manage_what_it_knows():
 
     # the panel and the cards
     import tst_effects as te
-    from src.daemon import headsup, learning
+    from src.daemon.agenda import headsup
+    from src.daemon.learn import learning
     from src.senses.base import Modality, SensorEvent
     from src.vision.eye import Eye
     from src.vision.memory import VisualMemory
@@ -995,7 +996,7 @@ def step6_open_questions_opt_in():
     print("\n=== STEP 6: 'what does this label say?' -- a local vision model, only if switched on ===")
     import base64
     import cv2
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     from src.vision.vlm import OllamaVision, is_local, jpeg_b64, INSTRUCTION
     ok = {"what does this label say": "read", "what's written on this": "read", "read this label": "read", "describe what you see": "describe",
           "describe this in detail": "describe", "look and tell me if the stove is on": "ask", "use the camera to check whether the door is open": "ask"}
@@ -1085,7 +1086,7 @@ def step6_open_questions_opt_in():
     rt.submit(SensorEvent(source="microphone", modality=Modality.TEXT, text="describe what you see", addressed=False, salience=0.4, meta={}))
     rt._tick()
     check("overheard speech neither", eye.looks == n and vl.calls == 1)
-    from src.daemon.looking import build
+    from src.daemon.vision.looking import build
     lk = build(dict(open_questions=True, vlm_model="llava"), dict(eye=eye, faces=FakeFaces(), objects=FakeObjects([])), lambda: None, lambda: False, lambda: 1.0, None,
                ollama_url="http://127.0.0.1:4444/api/chat")
     check("built from the config: it uses the language model's own Ollama address", lk.vlm is not None and lk.vlm.url == "http://127.0.0.1:4444/api/chat" and lk.vlm.model == "llava")

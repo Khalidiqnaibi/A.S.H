@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import watching as w  # noqa: E402
+from src.daemon.vision import watching as w  # noqa: E402
 
 check = tw.check
 
@@ -42,7 +42,7 @@ def p2_runtime():
     n = len(rt.ash.calls)
     h.say("what am I watching", source="console")
     check("answered from the window in front, no model", h.out[-1] == "You're watching \u201cLecture 5\u201d." and len(rt.ash.calls) == n, h.out[-1])
-    from src.daemon import net
+    from src.daemon.agenda import net
     net.configure(probe=lambda: True)
     rt.jobs.sync = True
     real = net.get_json

@@ -27,7 +27,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import threading  # noqa: E402
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.weekly import Weekly  # noqa: E402
+from src.daemon.agenda.weekly import Weekly  # noqa: E402
 
 check = tw.check
 # A Sunday evening.

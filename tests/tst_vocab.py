@@ -97,7 +97,7 @@ def v4_learned_and_front():
 def v5_conversation_and_projects():
     print("\n=== V5. What the conversation is about now, and the projects (5 Dec: 'ARM CPUs' heard as 'ARM CBUs') ===")
     import tst_effects as te
-    from src.daemon import topicstack
+    from src.daemon.nlu import topicstack
     d = tempfile.mkdtemp()
     rt = te.rig(wonder=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
     rt.cfg.life_dir = d
@@ -106,7 +106,7 @@ def v5_conversation_and_projects():
         rt._tstack.push("arm cpus")
         rt._tstack.push("phone motherboard")
     rt._tstack.push("lai")
-    from src.daemon import projects
+    from src.daemon.memory import projects
     rt.projects = projects.Projects(None, clock=lambda: rt.clock())
     rt.projects.items["NoSQL diagram"] = {}
     words = [w.lower() for w in rt.vocab_hint()]

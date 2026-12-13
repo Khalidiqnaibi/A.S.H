@@ -21,7 +21,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.filesearch import FileSearch, kind_of, when_range, words  # noqa: E402
+from src.daemon.devices.filesearch import FileSearch, kind_of, when_range, words  # noqa: E402
 
 check = tw.check
 NOW = datetime(2026, 11, 12, 15, 0).timestamp()          # a Thursday

@@ -25,7 +25,7 @@ check = tw.check
 
 def t1_mail():
     print("\n=== Mail ===")
-    from src.daemon.inbox import why_it_failed
+    from src.daemon.agenda.inbox import why_it_failed
     for exc, want in [(OSError("x"), "the mail server wouldn't answer"), (ConnectionRefusedError(), "the mail server wouldn't answer"),
                       (socket.timeout(), "it took too long to answer"), (TimeoutError(), "it took too long to answer"),
                       (EOFError(), "the mail server wouldn't answer"), (KeyError("k"), "something went wrong")]:
@@ -34,7 +34,7 @@ def t1_mail():
         check(f"...no class name in it", type(exc).__name__ not in got)
 
     import tst_inbox as ti
-    from src.daemon import inbox
+    from src.daemon.agenda import inbox
     d = ti.make() if hasattr(ti, "make") else None
     if d is not None:
         d.last_error = why_it_failed(OSError())
@@ -42,8 +42,8 @@ def t1_mail():
         say = d.hear("any new email?")
         check("the email answer carries the words", say and "OSError" not in say and "mail server" in say, str(say))
 
-    from src.daemon.drafts import Drafts
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "drafts.py"),
+    from src.daemon.agenda.drafts import Drafts
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "agenda", "drafts.py"),
                encoding="utf-8").read()
     check("a failed send does not read a class name aloud", "type(e).__name__" not in src)
     check("...and says the draft is still there", "The draft is still here" in src)

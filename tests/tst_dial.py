@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon import dial  # noqa: E402
-from src.daemon.inbox import Inbox, InboxConfig  # noqa: E402
+from src.daemon.companion import dial  # noqa: E402
+from src.daemon.agenda.inbox import Inbox, InboxConfig  # noqa: E402
 
 check = tw.check
 
@@ -86,7 +86,7 @@ def main():
     rt._mem_high_since = now - 1300
     rt._mem_told_at = -1e18
     rt._memory_notice(now)
-    from src.daemon import headsup
+    from src.daemon.agenda import headsup
     cards = headsup.cards(rt, now)
     check("a card under the face", any(c.get("title") == "Memory at 95%" for c in cards), str(cards))
     check("not spoken over whatever they were doing", not any(o.startswith("Memory has been above") for o in out), str(out))

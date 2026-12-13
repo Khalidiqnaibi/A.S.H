@@ -10,7 +10,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import learnweb as lw  # noqa: E402
+from src.daemon.learn import learnweb as lw  # noqa: E402
 
 check = tw.check
 
@@ -62,7 +62,7 @@ def main():
         if "bing.com" in url:
             return 200, '<li class="b_algo"><h2>t</h2><p class="b_lineclamp2">May 13, 2015 &#0183; Break a big task into steps you can finish in one sitting.</p></li>'
         return 200, "{}"
-    from src.daemon import net as _net
+    from src.daemon.agenda import net as _net
     real_get, real_online = lw._get, lw.is_online
     _clear = lambda: _net._state.__setitem__("mem", {})
     lw._get = fake_get
@@ -201,7 +201,7 @@ def main():
     check("a tab title becomes a lesson name: no '(2)', no '- YouTube', never a number",
           lw.clean_title("(2) The Modular Architecture of Intelligence - YouTube") == "The Modular Architecture of Intelligence" and lw.clean_title("3.6K", "youtube.com") == "youtube.com"
           and lw.clean_title("", "host") == "host")
-    from src.daemon import front
+    from src.daemon.nlu import front
     check("what you told me: a statement is a telling; a request, or ASH's own words quoted back, is not",
           front.is_telling("My brother likes chess.") and not front.is_telling("Recommend me videos about my conspiracy theory")
           and not front.is_telling("About my conspiracy theory I told you about") and not front.is_telling("I said: hello"))

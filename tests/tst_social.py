@@ -29,7 +29,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 from src.daemon import (AmbientConfig, AmbientRuntime, AttentionGate, FlowDetector,  # noqa: E402
                         Journal, PrivacyPolicy, ReactionTracker, SocialLearner)
-from src.daemon.social import classify_reply, context_key, error_signature  # noqa: E402
+from src.daemon.companion.social import classify_reply, context_key, error_signature  # noqa: E402
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 OK = True
@@ -883,7 +883,7 @@ def with_process(h, process="Code.exe"):
 
 def s9_lines_and_outages():
     print("\n=== S9. The check-in line, and a model that is down ===")
-    from src.daemon.social import compose_check_in, friendly_app, is_generic_checkin
+    from src.daemon.companion.social import compose_check_in, friendly_app, is_generic_checkin
     from src.daemon.ambient import NO_MODEL_TEXT
 
     check("friendly app names", [friendly_app(p) for p in ("Code.exe", "claude.exe", "WindowsTerminal.exe",

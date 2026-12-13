@@ -1,4 +1,4 @@
-"""tst_temlink.py -- the where-engine connected to what ASH does (src/daemon/temlink.py, phase C of
+"""tst_temlink.py -- the where-engine connected to what ASH does (src/daemon/learn/temlink.py, phase C of
 documentation/design-2026-12-08-hippocampus-tem.md): relations never said worked out from the ones that were and offered as a
 guess; "where were we"; what usually comes after an app; what came after a part of something read; a skill that went differently;
 what it has mapped; forgetting one map; and ASH_TEM=0 leaving everything as it was. Fake hands only.
@@ -12,7 +12,7 @@ os.environ["ASH_BRAIN_STATE"] = tempfile.mkdtemp()
 os.environ.setdefault("ASH_NO_VIDEO_TOOLS", "1")
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon import temlink  # noqa: E402
+from src.daemon.learn import temlink  # noqa: E402
 
 check = tw.check
 
@@ -70,7 +70,7 @@ def main():
     lk.topic("a b", [])
     for noise in ("huh yo", "breath f11", "uh um okay"):
         lk.topic(noise, [])
-    from src.daemon.temlink import misheard_topic
+    from src.daemon.learn.temlink import misheard_topic
     check("mishearings are not subjects", all(misheard_topic(n) for n in ("huh yo", "breath f11", "uh um okay")) and not misheard_topic("black holes") and not misheard_topic("raspberry pi"))
     check("a command or a mishearing is not a conversation subject", not lk.trail)
     lk.topic("black holes", [])
@@ -124,7 +124,7 @@ def main():
     used, said = rt.say("how are Noor and Lina connected?")
     check("how two people are connected, by the shortest chain", said and "Noor is Maya's son" in said[-1] and "Lina" in said[-1], str(said))
     check("running ahead: from code (the thesis switch is on the computer's one map too), chrome, then slack", lk.next_apps(n=2) == ["chrome", "slack"], str(lk.next_apps(n=2)))
-    from src.daemon import anticipate
+    from src.daemon.agenda import anticipate
     a = anticipate.Anticipator(clock=lambda: 1e9)
     n = a.step(anticipate.AnticipationContext(now=1e9, next_app=("chrome", "after code, 5 times")))
     check("anticipation offers what usually comes next, with why", n is not None and n.say == "You usually open chrome next (after code, 5 times). Open it?", str(n and n.say))
@@ -159,7 +159,7 @@ def main():
     print("\n=== C7. One door: recall, the world model, places ===")
     used, said = rt.say("pull up everything on chrome")
     check("'everything on chrome' says where it was seen", said and "used on your computer" in said[-1], str(said))
-    from daemon.knowledge_base import KnowledgeBase
+    from daemon.memory.knowledge_base import KnowledgeBase
     w = KnowledgeBase(rt)
     check("the world model asks the same engine", "pc:general" in w.where("slack") and w.next("pc:general", "switch_app") is not None)
     lk.place("arrive", "home")

@@ -69,7 +69,7 @@ def f1_in_flight():
 
 def f2_voice():
     print("\n=== By voice ===")
-    from src.daemon import browsing as br
+    from src.daemon.devices import browsing as br
     src = open(br.__file__, encoding="utf-8").read()
     check("ignore, forget a site, forget a kind and forget all each drop what is in flight",
           src.count("s.drop(") == 4, str(src.count("s.drop(")))
@@ -79,14 +79,14 @@ def f2_voice():
 
 def f3_ledger():
     print("\n=== The ledger file ===")
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     led = Ledger(path=os.path.join(tempfile.mkdtemp(), "l.sqlite3"))
     check("deleted rows are overwritten, not just unlinked (secure_delete)", led.db.execute("PRAGMA secure_delete").fetchone()[0] == 1)
 
 
 def f4_tags():
     print("\n=== The sites you told ASH about ===")
-    from src.daemon import pagekind as pk
+    from src.daemon.devices import pagekind as pk
     p = os.path.join(tempfile.mkdtemp(), "pk.json")
     c = pk.Classifier(p)
     c.ignore("youtube.com")

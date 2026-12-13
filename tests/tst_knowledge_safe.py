@@ -26,7 +26,7 @@ def check(label, cond, detail=""):
 
 
 def main():
-    from src.daemon.wondering import Knowledge
+    from src.daemon.memory.wondering import Knowledge
     print("\n=== K1. Saving and loading ===")
     p = os.path.join(tempfile.mkdtemp(), "knowledge.json")
     k = Knowledge(p)

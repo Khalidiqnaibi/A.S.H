@@ -12,8 +12,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 from src.daemon import doing  # noqa: E402
-from src.daemon.calendar_ics import Calendar, CalendarConfig  # noqa: E402
-from src.daemon.inbox import Inbox, InboxConfig  # noqa: E402
+from src.daemon.agenda.calendar_ics import Calendar, CalendarConfig  # noqa: E402
+from src.daemon.agenda.inbox import Inbox, InboxConfig  # noqa: E402
 
 check = tw.check
 

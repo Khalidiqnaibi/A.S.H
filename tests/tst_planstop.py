@@ -1,7 +1,7 @@
 """A failed step stops the plan; the rest is named, not run."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.daemon.tasks import Tasks
+from src.daemon.agenda.tasks import Tasks
 
 
 def main():

@@ -13,7 +13,7 @@ check = tw.check
 
 def main():
     import tst_modellast as tm
-    from src.daemon import doctor
+    from src.daemon.devices import doctor
     print("\n=== W1. Held back after two bad turns ===")
     rt = tm.rig()
     rt._doctor_checks = doctor.run({"module": lambda m: m != "spacy", "spacy_model": lambda: True, "ollama": lambda u: ["mistral:latest"], "python": lambda: (3, 11, 0)})

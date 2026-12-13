@@ -289,7 +289,7 @@ class NowPlayingSensor(Sensor):
             # What the browser-tab sensor would never record is not recorded here either: a video watched for ten minutes
             # became "likes <title>" in the profile, fed to the model and mirrored into entity memory -- a health, divorce or
             # adult title included.
-            from src.daemon.pagekind import SENSITIVE_TITLE
+            from src.daemon.devices.pagekind import SENSITIVE_TITLE
             return bool(SENSITIVE_TITLE.search(title or ""))
         except Exception:
             return True                  # can't tell: leave it out

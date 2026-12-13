@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import jobs  # noqa: E402
+from src.daemon.agenda import jobs  # noqa: E402
 
 check = tw.check
 
@@ -64,7 +64,8 @@ def j2_cancel_and_fail():
 def j3_runtime():
     print("\n=== J3. On the runtime ===")
     import tst_effects as te
-    from src.daemon import machine, net
+    from src.daemon.devices import machine
+    from src.daemon.agenda import net
     from src.daemon import ambient  # noqa: F401
     h = te.rig()
     rt = getattr(h, "rt", h)
@@ -107,7 +108,7 @@ def j4_ack_first():
 def j5_still_working():
     print(chr(10) + "=== J5. A job past its limit says it is still working, once; a quick one does not ===")
     import time as _t
-    from src.daemon.jobs import Jobs
+    from src.daemon.agenda.jobs import Jobs
     said = []
     js = Jobs(say=said.append, slow_s=0.2)
     js.start("the slow lookup", lambda: _t.sleep(0.6) or "x", lambda r: "Done: the slow lookup.")

@@ -75,8 +75,8 @@ def build_periphery(config: dict, tts_engine=None, registry=None) -> PeripheryRe
     # Browser tabs, from the ash-tabs extension. Off until switched on: it is a record of what you browse.
     bt = s.get("browser_tabs", {})
     if bt.get("enabled", False):
-        from src.daemon.ledger import Ledger
-        from src.daemon.pagekind import Classifier
+        from src.daemon.memory.ledger import Ledger
+        from src.daemon.devices.pagekind import Classifier
         from .browsertabs import BrowserTabSensor, load_or_create_token, write_extension_config
         state = os.environ.get("ASH_STATE_DIR", os.path.join(os.getcwd(), "state"))
         token = load_or_create_token(os.path.join(state, "browser_token.txt"))

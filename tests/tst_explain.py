@@ -19,7 +19,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 from src.daemon import AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy  # noqa: E402
-from src.daemon.explain import asked_why, explain  # noqa: E402
+from src.daemon.selfaware.explain import asked_why, explain  # noqa: E402
 from src.senses.base import Modality, PeripheryRegistry, SensorEvent  # noqa: E402
 
 check = tw.check
@@ -163,7 +163,7 @@ def e3_runtime():
     import tst_watch as twa
     h = rt_rig()
     h.rt.cfg.watch = True
-    from src.daemon.watch import WatchConfig, Watcher
+    from src.daemon.agenda.watch import WatchConfig, Watcher
     probe = twa.FakeProbe()
     h.rt.watcher = Watcher(WatchConfig(disk_trend=False), probe=probe, clock=lambda: h.clock[0])
     h.say("tell me when chrome closes")
@@ -180,7 +180,7 @@ def e3_runtime():
 
 def e4_did_it_and_slow():
     print("\n=== E4. 'Did you do it?' and 'why so slow' are answered from ASH's own record ===")
-    from src.daemon import explain as ex
+    from src.daemon.selfaware import explain as ex
     for t in ("Did you do it?", "did that work", "is it done", "did you open it"):
         check(f"{t!r} asks whether it did it", ex.asks_did_it(t))
     for t in ("Why did you take that long to read the clock?", "why so slow", "why are you so slow", "what took so long"):
@@ -202,7 +202,7 @@ def e4_did_it_and_slow():
 
 def e5_no_model_said_right():
     print("\n=== E5. A turn with no model call is not explained as one ===")
-    from src.daemon import explain
+    from src.daemon.selfaware import explain
     tool_only = {"kind": "answer", "query": "What's the temperature today?", "intent": "system_stats", "tool": "system_stats", "pathway": "slow",
                  "narration": "verbatim", "model_calls": 0}
     s = explain.explain(tool_only)
@@ -236,7 +236,7 @@ def e6_stood_on():
 
 def e7_sure():
     print(chr(10) + "=== E7. 'How sure are you about that' / 'is that true' are the same question as 'are you sure' (6 Dec probe: to the model) ===")
-    from src.daemon.explain import _SOURCE
+    from src.daemon.selfaware.explain import _SOURCE
     for t in ("are you sure", "how sure are you about that", "is that true", "can I trust that", "how confident are you", "is it right"):
         check(f"{t!r} asks where the last answer came from", bool(_SOURCE.match(t)))
     for t in ("is the sky blue", "is that true that cats fly", "how sure are you that the bus comes"):

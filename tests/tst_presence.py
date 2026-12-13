@@ -12,8 +12,8 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 import tst_desktop as td  # noqa: E402
-from src.daemon import presence as pr  # noqa: E402
-from src.daemon.crashwatch import CrashWatch  # noqa: E402
+from src.daemon.companion import presence as pr  # noqa: E402
+from src.daemon.selfaware.crashwatch import CrashWatch  # noqa: E402
 
 check = tw.check
 

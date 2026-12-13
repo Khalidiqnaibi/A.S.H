@@ -25,8 +25,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.play import Bored, NumberGame, PeopleQuiz, Play, Story  # noqa: E402
-from src.daemon.wondering import Environment, Knowledge  # noqa: E402
+from src.daemon.companion.play import Bored, NumberGame, PeopleQuiz, Play, Story  # noqa: E402
+from src.daemon.memory.wondering import Environment, Knowledge  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -174,7 +174,7 @@ def p6_runtime():
 
 def p7_late_yes_and_trivia_words():
     print("\n=== P7. A late yes; today's trivia in plain words ===")
-    from src.daemon.games import DailyTrivia
+    from src.daemon.companion.games import DailyTrivia
     spoke = [0.0]
     p = Play(seed=1)
     p.ash_last = lambda: spoke[0]
@@ -211,8 +211,8 @@ def p7_late_yes_and_trivia_words():
 def p8_by_meaning():
     print("\n=== P8. By meaning ===")
     import semantic_fake as sf
-    from src.daemon.chooser import Chooser
-    from src.daemon.play import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.play import SEEDS
     ch = Chooser("play", sf.embed, SEEDS, accept=0.62, margin=0.1)
     p = Play(seed=1)
     check("without a chooser 'trivia question todays' is not a request", p.hear("trivia question todays", T0) is None and not p.playing)

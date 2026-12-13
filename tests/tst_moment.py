@@ -1,5 +1,5 @@
 """
-tst_moment.py -- ASH at one moment, in one object (src/daemon/moment.py).
+tst_moment.py -- ASH at one moment, in one object (src/daemon/companion/moment.py).
 
   M1  capabilities come from the sensor registry, not a constant; privacy takes the private ones away; a dead sensor is named with its reason
   M2  one answer to "may ASH volunteer now?", with the first reason
@@ -21,7 +21,7 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.moment import Moment, NEEDS, SelfLayer  # noqa: E402
+from src.daemon.companion.moment import Moment, NEEDS, SelfLayer  # noqa: E402
 
 check = tw.check
 
@@ -118,10 +118,10 @@ def test_turn_layer_is_staged():
 
 def test_real_objects_are_read_correctly():
     print("\n=== R1. The real objects, not fakes ===")
-    from src.daemon import frame
-    from src.daemon.classified_input import ClassifiedInput
-    from src.daemon.focus import Focus
-    from src.daemon.kids import KidsMode
+    from src.daemon.nlu import frame
+    from src.daemon.nlu.classified_input import ClassifiedInput
+    from src.daemon.agenda.focus import Focus
+    from src.daemon.companion.kids import KidsMode
     from src.daemon.privacy import PrivacyPolicy
 
     clock = lambda: 1000.0  # noqa: E731
@@ -157,7 +157,7 @@ def test_real_objects_are_read_correctly():
 
 def test_gate_decides_from_the_moment():
     print("\n=== G1. The gate, from the moment ===")
-    from src.daemon.attention import AttentionGate, Disposition
+    from src.daemon.companion.attention import AttentionGate, Disposition
     from src.brain.signals import Drives
     from src.senses.base import Modality, SensorEvent
 
@@ -206,7 +206,7 @@ def test_gate_through_the_real_runtime():
     import tempfile
     import time
     import tst_modellast as tm
-    from src.daemon.focus import Focus
+    from src.daemon.agenda.focus import Focus
     from src.senses.base import Modality, SensorEvent
 
     runtime = tm.rig()

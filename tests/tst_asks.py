@@ -21,7 +21,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.asks import Asks, TimingModel, context_of, keys_of  # noqa: E402
+from src.daemon.companion.asks import Asks, TimingModel, context_of, keys_of  # noqa: E402
 
 check = tw.check
 def at(day, hour, minute=0):
@@ -347,8 +347,8 @@ def a9_the_model_knows():
 
 def a10_timing_in_the_chooser():
     print("\n=== A10. What the answers taught is used when choosing ===")
-    from src.daemon.freemoment import Candidate
-    from src.daemon.wondering import Environment
+    from src.daemon.companion.freemoment import Candidate
+    from src.daemon.memory.wondering import Environment
     h = rig(moments=True, moments_cfg={"jokes": False, "mood_check": False, "min_gap_s": 0})
     ctx = h.rt._ask_ctx(h.clock[0], 40.0)
     env = Environment(idle_s=40.0)

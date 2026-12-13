@@ -8,7 +8,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import selfknow as sk  # noqa: E402
+from src.daemon.selfaware import selfknow as sk  # noqa: E402
 
 check = tw.check
 F = {"model": "mistral", "light_model": "qwen3.5:1.5b", "face": True, "camera": False, "screen": True, "muted": False, "paused": False, "episodes": 1400, "entities": 380}
@@ -63,7 +63,7 @@ def main():
 
 def s9_bare_see():
     print(chr(10) + "=== S9. 'What do you see?' with nothing on (4 Dec 12:58, 12:59, 19:05: the model made something up) ===")
-    from src.daemon import selfknow
+    from src.daemon.selfaware import selfknow
     check("'What do you see?' is the senses question", selfknow.asks("What do you see?") == "see", str(selfknow.asks("What do you see?")))
     f = {"paused": False, "camera": False, "screen": False}
     a = selfknow.answer("see", f)

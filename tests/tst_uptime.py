@@ -36,7 +36,7 @@ T0 = 1_800_000_000.0
 
 
 def make(path=None, log=(), now=T0):
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
     t = [now]
     c = CrashWatch(path=path, clock=lambda: t[0], reader=lambda: list(log), background=False)
     c.t = t
@@ -56,7 +56,7 @@ def u1_files():
     check("the earlier run is remembered", len(c2.runs) == 2 and c2.runs[0]["start"] == T0)
     off = make(None)
     check("no path: nothing is tracked", off.runs == [] and off.overlap(T0) is None)
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
     dis = CrashWatch(path=os.path.join(d, "x.json"), enabled=False, clock=lambda: T0, reader=lambda: [], background=False)
     check("disabled: nothing is tracked", dis.runs == [] and not os.path.exists(os.path.join(d, "x.json.runs")))
     old = os.path.join(d, "o.json")
@@ -129,7 +129,7 @@ def u3_overlap():
 def u4_cause():
     print("\n=== U4. 'Is ASH causing them?' ===")
     now = T0 + 20 * DAY
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
 
     def watch(events, runs):
         c = CrashWatch(clock=lambda: now, reader=lambda: list(events), background=False)
@@ -166,7 +166,7 @@ def u4_cause():
 def u5_ordinary():
     print("\n=== U5. The ordinary answer ===")
     now = T0 + 20 * DAY
-    from src.daemon.crashwatch import CrashWatch
+    from src.daemon.selfaware.crashwatch import CrashWatch
     ev = [{"t": now - 3 * HOUR, "code": 0xA}, {"t": now - 5 * DAY, "code": 0}, {"t": now - 12 * DAY, "code": 0}]
     c = CrashWatch(clock=lambda: now, reader=lambda: list(ev), background=False)
     c.runs = [{"start": T0, "beat": now}]

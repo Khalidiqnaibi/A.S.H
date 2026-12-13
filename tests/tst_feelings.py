@@ -18,7 +18,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.feelings import Feelings  # noqa: E402
+from src.daemon.companion.feelings import Feelings  # noqa: E402
 
 check = tw.check
 
@@ -156,8 +156,8 @@ def m7_by_meaning():
     print("\n=== M7. Feelings or status, by meaning ===")
     import semantic_fake as sf
     import tst_effects as te
-    from src.daemon.chooser import Chooser
-    from src.daemon.feelings import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.feelings import SEEDS
     d = tempfile.mkdtemp()
     rt = te.rig(feelings=True, feelings_path=os.path.join(d, "f.json"), loose_commands=True, chooser_embed=sf.embed, chooser_dir=os.path.join(d, "c"))
     for q in ("how are you feeling lately", "what is your mood state right now", "what is your emotional mood"):

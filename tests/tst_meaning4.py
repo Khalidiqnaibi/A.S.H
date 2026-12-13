@@ -16,7 +16,9 @@ import tst_realclassifier as trc  # noqa: E402
 import tst_control as tc  # noqa: E402
 import tst_inventory as ti  # noqa: E402
 import tst_desktop as tdk  # noqa: E402
-from src.daemon import control, machine, net, meaning  # noqa: E402
+from src.daemon.devices import control, machine
+from src.daemon.agenda import net
+from src.daemon.nlu import meaning  # noqa: E402
 
 check = tw.check
 

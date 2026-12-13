@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import featurerig  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import lessons, learnweb, maker, pipeline  # noqa: E402
+from src.daemon.learn import lessons, learnweb, maker
+from src.daemon.nlu import pipeline  # noqa: E402
 
 check = tw.check
 FPGA = ("An FPGA is a chip whose logic can be rewired after it is made. It is programmed with a hardware description language. For example, you can turn one into a small CPU. "

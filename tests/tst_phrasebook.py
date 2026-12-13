@@ -8,7 +8,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import phrasebook as pb  # noqa: E402
+from src.daemon.voice import phrasebook as pb  # noqa: E402
 
 check = tw.check
 

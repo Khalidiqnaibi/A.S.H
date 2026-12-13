@@ -102,7 +102,7 @@ from src.concepts import ConceptSystem
 #~ Immortal ~#
 ##############
 
-from src.daemon.identity import default_user as _default_user, NameMixin as _NameMixin  # noqa: E402
+from src.daemon.memory.identity import default_user as _default_user, NameMixin as _NameMixin  # noqa: E402
 
 
 USER = _default_user()

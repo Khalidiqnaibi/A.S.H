@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import control  # noqa: E402
+from src.daemon.devices import control  # noqa: E402
 
 check = tw.check
 
@@ -120,7 +120,7 @@ def c3_limits():
     check("switched off: a control line is said to be off, and nothing is pressed (it used to go to the model, which sounded as if it had acted)", "switched off" in (off.hear("press space") or "") and not oex.log)
     check("switched off: a line that is not a control line is left alone", off.hear("what is the capital of France") is None)
     # 3 Dec 11:25: "uparrow" / "up arrow" alone went to the model; "click up arrow" worked
-    from src.daemon import control as _c
+    from src.daemon.devices import control as _c
     for t, k in (("uparrow", ("up",)), ("up arrow", ("up",)), ("down arrow please", ("down",)), ("page down", ("pagedown",))):
         a = _c.parse(t, "")
         check(f"a key said alone is a press: {t!r}", a is not None and a.kind == "keys" and a.keys == k, str(getattr(a, "keys", None)))
@@ -147,7 +147,7 @@ def c4_runtime():
 def c5_compound():
     print("\n=== C5. Two commands in one sentence run as a pipe ===")
     import tst_desktop as td
-    from src.daemon import pipeline as pl
+    from src.daemon.nlu import pipeline as pl
     check("'switch to Opera and make it full screen' is a pipe of two actions", [st.name for st in pl.parse("Switch to Opera and make it full screen.")["parallel"][0]] == ["act", "act"])
     check("a single command is not a pipe", pl.parse("switch to opera") is None and pl.parse("make it full screen") is None)
     check("'open Discord and type in it' is not two commands (the 'in it' is not text to type)", pl.parse("open Discord and type in it") is None)

@@ -26,8 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.cheer import Celebrate, Cheer, parse_day  # noqa: E402
-from src.daemon.wondering import Environment  # noqa: E402
+from src.daemon.companion.cheer import Celebrate, Cheer, parse_day  # noqa: E402
+from src.daemon.memory.wondering import Environment  # noqa: E402
 
 check = tw.check
 NOW = time.mktime((2026, 3, 3, 10, 0, 0, 0, 0, -1))      # a Tuesday, March 3
@@ -174,7 +174,7 @@ def m4_runtime():
                                           "disabled": ["system_assessment", "joke", "mood_check"]}),
         response_sink=lambda t, m: out.append(t))
     rt.clock = lambda: clock[0]
-    from src.daemon.followups import FollowUp
+    from src.daemon.agenda.followups import FollowUp
     rt.followups.items["x"] = FollowUp(id="x", key="interview", what="your interview", noun="interview", start=NOW - 9 * DAY,
                                        clock=False, due=NOW - 9 * DAY, created=NOW - 10 * DAY, status="answered",
                                        closed_at=NOW - 8 * DAY, outcome="good")

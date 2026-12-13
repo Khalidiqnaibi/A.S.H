@@ -141,7 +141,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "tick_seconds": 1.0,
         "sleep_after_idle_s": 1500,
         # A command said loosely ("Ash, can you pause the music for me", "pasue the musci", "pause the music that's
-        # playing") still done by rule, in a millisecond, instead of going to the model (src/daemon/commands.py).
+        # playing") still done by rule, in a millisecond, instead of going to the model (src/daemon/nlu/commands.py).
         "loose_commands": True,
         # Say the unprompted things out loud, not just on screen. This was an
         # undocumented key defaulting to off, which meant the free-moment

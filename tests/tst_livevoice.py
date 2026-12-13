@@ -162,7 +162,7 @@ def l3b_hold():
     for t in ("what time is it", "open notepad.", "I'm going to", "Gemini"):
         check(f"{t!r} is over", not dangles(t) or t.endswith("to"))
     from src.senses.mic import fix_name
-    from src.daemon import inbox
+    from src.daemon.agenda import inbox
     for t, want in (("Ash, Ken, my e-mail.", "Ash, check my e-mail."), ("Ken my email", "check my email"), ("chuck my calendar", "check my calendar"),
                     ("Ken, my friend", "Ken, my friend"), ("Ken is my brother", "Ken is my brother"), ("ask Ken about my email", "ask Ken about my email")):
         check(f"{t!r} -> {want!r}", fix_name(t) == want, fix_name(t))

@@ -22,10 +22,10 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.fun import Fun  # noqa: E402
-from src.daemon.freemoment import Joke, _JOKES  # noqa: E402
-from src.daemon.jokebook import JokeBook  # noqa: E402
-from src.daemon.wondering import Environment  # noqa: E402
+from src.daemon.companion.fun import Fun  # noqa: E402
+from src.daemon.companion.freemoment import Joke, _JOKES  # noqa: E402
+from src.daemon.companion.jokebook import JokeBook  # noqa: E402
+from src.daemon.memory.wondering import Environment  # noqa: E402
 
 check = tw.check
 POOL = ["a", "b", "c", "d"]
@@ -117,8 +117,8 @@ def j5_by_meaning():
     print("\n=== J5. By meaning ===")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import semantic_fake as sf
-    from src.daemon.chooser import Chooser
-    from src.daemon.fun import SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.fun import SEEDS
     ch = Chooser("jokes", sf.embed, SEEDS, accept=0.6, margin=0.1)
     f = Fun(None)
     b = JokeBook(None)

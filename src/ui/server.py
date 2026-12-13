@@ -7,7 +7,7 @@ The console's web server. Loopback only, standard library only.
     GET  /vision         the camera page (static/vision.html): status, detections, the last look as boxes
     GET  /api/vision     its JSON: labels, confidences and boxes -- never a picture
     GET  /mind           the mind page (static/mind.html): the concept map, what it learned, what it keeps, what is wrong
-    GET  /api/mind       its JSON (src/daemon/mind.py)
+    GET  /api/mind       its JSON (src/daemon/memory/mind.py)
     GET  /events         server-sent events: history, then live records/poses
     GET  /api/state      theme, sticky cues, peripherals
     POST /api/say        {"text": ...}           -- the user typed to ASH

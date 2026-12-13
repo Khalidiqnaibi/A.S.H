@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.pcdoctor import Group, PCDoctor, Snapshot, nice, read  # noqa: E402
+from src.daemon.devices.pcdoctor import Group, PCDoctor, Snapshot, nice, read  # noqa: E402
 
 check = tw.check
 GB = 1024 ** 3
@@ -142,7 +142,7 @@ def p6_runtime():
 
 def p7_off_the_loop():
     print("\n=== P7. Reading the machine never blocks the loop ===")
-    from src.daemon.pcdoctor import CachedReader
+    from src.daemon.devices.pcdoctor import CachedReader
     T0 = 1_800_000_000.0
     clock = [T0]
     jobs = []

@@ -14,8 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import answerctx as cx  # noqa: E402
-from src.daemon import misslog as ml  # noqa: E402
+from src.daemon.nlu import answerctx as cx  # noqa: E402
+from src.daemon.learn import misslog as ml  # noqa: E402
 
 check = tw.check
 

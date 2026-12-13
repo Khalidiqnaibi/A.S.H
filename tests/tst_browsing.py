@@ -35,7 +35,7 @@ def hm(k, h, m=0):
 
 def world(fill=True):
     """A sensor with a ledger holding six days of a plausible life."""
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     now = hm(0, 15)                                    # 15:00 today
     led = Ledger(clock=lambda: now)
@@ -56,7 +56,7 @@ def ask(b, text, now):
 
 def t1_parse():
     print("\n=== T1. Is this about browsing? ===")
-    from src.daemon.browsing import parse
+    from src.daemon.devices.browsing import parse
     yes = {"what have I been browsing this week?": "summary", "where did my time go today": "summary",
            "how much time did I spend on youtube this week?": "time_on", "how long did I spend on github.com": "time_on",
            "how much time have I spent on social sites": "time_on", "what sites do I use the most?": "top",
@@ -81,7 +81,7 @@ def t1_parse():
 
 def t2_profile():
     print("\n=== T2. The profile ===")
-    from src.daemon.browsing import Browsing, dur
+    from src.daemon.devices.browsing import Browsing, dur
     s, led, now = world()
     b = Browsing(lambda: s, clock=lambda: now)
     check("durations read like a person", [dur(30), dur(60), dur(3600), dur(5400), dur(7260)] ==
@@ -133,7 +133,7 @@ def t2_profile():
 
 def t3_commands():
     print("\n=== T3. Commands ===")
-    from src.daemon.browsing import Browsing
+    from src.daemon.devices.browsing import Browsing
     s, led, now = world()
     b = Browsing(lambda: s, clock=lambda: now)
     s.submit({"focused": True, "tabs": [dict(id=1, url="https://acme-internal.dev/board", title="Quarterly numbers", active=True)]})

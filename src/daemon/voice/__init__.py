@@ -1,0 +1,1 @@
+"""Speaking, hearing and manner."""

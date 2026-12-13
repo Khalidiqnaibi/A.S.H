@@ -45,7 +45,7 @@ def rig():
 
 def r1_parse():
     print("\n=== R1. Parsing ===")
-    from src.daemon.remember import parse
+    from src.daemon.memory.remember import parse
     cases = [
         ("remember lieth is khalid's best friend", "Khalid", {"name": "Lieth", "role": "friend", "of": ""}),
         ("Remember that Lieth is my best friend", "Khalid", {"name": "Lieth", "role": "friend", "of": ""}),
@@ -168,7 +168,7 @@ def r6_identity():
 
 def r7_source():
     print("\n=== R7. Where did you get that ===")
-    from src.daemon.explain import asks_source, source_reply
+    from src.daemon.selfaware.explain import asks_source, source_reply
     for q in ("where did u get this info", "where did you get that", "how do you know that", "what's your source",
               "where is that from", "who told you that"):
         check(f"{q!r} is a source question", asks_source(q))
@@ -194,7 +194,7 @@ def r7_source():
 
 def r8_sanitiser():
     print("\n=== R8. Sanitiser ===")
-    from src.daemon.honest import sanitize
+    from src.daemon.voice.honest import sanitize
     known = "Khalid's friends: Lieth. contact: khalid.iqnaibi@email.com"
     out = sanitize("Your friend is [Khalid Afif Iqnaibi](mailto:khalid.iqnaibi@email.com) and Lieth.", known)
     check("a made-up address in a markdown link is gone, even when memory holds it", "@" not in out, out)
@@ -397,7 +397,7 @@ def r15_ask_about():
 
 
 def remembering_wants(t):
-    from src.daemon import remember
+    from src.daemon.memory import remember
     return remember.wants_identity(t)
 
 
@@ -423,7 +423,7 @@ def r16_correct():
 
 
 def remembering_parse(t):
-    from src.daemon import remember
+    from src.daemon.memory import remember
     return remember.parse_correction(t)
 
 
@@ -456,7 +456,8 @@ def r18_habits():
         rt.say("Remember that when I tell you to see how something works, I'm probably talking about watching our YouTube video about it.")
         check("kept, and said back", rt.out[-1] == "Got it -- when you say “see how something works”, I'll take it as watching our YouTube video about it.", rt.out[-1])
         check("the model was not asked", len(rt.ash.calls) == n, str(rt.ash.calls[n:]))
-        from src.daemon import remember as rem, selfmodel
+        from src.daemon.memory import remember as rem
+        from src.daemon.selfaware import selfmodel
         check("it is on the record", rem.habits(rt.wonder.kb) == [("see how something works", "watching our YouTube video about it")], str(rem.habits(rt.wonder.kb)))
         check("and in what the model is told about the person", "see how something works" in selfmodel.block(rt) and "follow them" in selfmodel.block(rt))
         rt.say("what rules have I taught you")

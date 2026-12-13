@@ -31,7 +31,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 from src.daemon import (  # noqa: E402
     AmbientConfig, AmbientRuntime, AttentionGate, Journal, PrivacyPolicy,
 )
-from src.daemon.attention import Disposition  # noqa: E402
+from src.daemon.companion.attention import Disposition  # noqa: E402
 from src.senses.base import (  # noqa: E402
     Capability, Modality, PeripheryRegistry, Sensor, SensorEvent, State,
 )
@@ -145,7 +145,7 @@ def main():
 
     # ---------------------------------------------------------------
     print("\n=== 0b. What is open in the app, not just which app ===")
-    from src.daemon.social import compose_check_in, where_phrase
+    from src.daemon.companion.social import compose_check_in, where_phrase
     from src.senses.screen import window_fields, window_subject
 
     # The title carries the only field that says what the work was, and it

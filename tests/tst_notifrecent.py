@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon import knowing, toasts  # noqa: E402
+from src.daemon.memory import knowing
+from src.daemon import toasts  # noqa: E402
 
 check = tw.check
 NOW = time.mktime((2026, 12, 5, 12, 40, 0, 0, 0, -1))

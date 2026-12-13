@@ -54,74 +54,72 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from src.senses import address
 from src.senses.base import Modality, SensorEvent, State
-from .attention import AttentionGate, Disposition
-from .journal import Journal
+from .companion.attention import AttentionGate, Disposition
+from .memory.journal import Journal
 from .privacy import PrivacyPolicy
 from .activity import ActivityConfig, ActivityMemory
-from .occasion import Occasion
-from .gamemode import GameMode, GameModeConfig
-from .taste import Taste, TasteConfig
-from .followups import FollowUpActivity, FollowUps, FollowUpsConfig
-from .freemoment import FreeMoments, ProviderActivity, default_moments, mood_of
-from .lookup import Lookup, LookupConfig
-from .routines import Routines, RoutinesConfig
-from .briefing import BriefingConfig, Briefings, asked_for_briefing
-from .watch import WatchConfig, Watcher
-from .desktop import Desktop, DesktopConfig, _norm as _desktop_norm
-from .research import Research, ResearchActivity, ResearchConfig
-from .explain import asked_why, asks_source, explain, source_reply
-from . import knowledge_base as _wm, remember as remembering
-from .calendar_ics import Calendar, CalendarConfig
-from .smarthome import SmartHome, SmartHomeConfig
-from .samsungnotes import SamsungNotes
-from .timetable import Timetable
-from .voiceid import VoiceID, VoiceIDConfig
-from . import voiceid as voiceid_mod
-from .reminders import Reminders
-from .play import Bored, DailyTrivia, IdleRiddle, Play, Story
-from .media import Media, MediaConfig
-from .control import Control, ControlConfig
-from .inventory import Inventory
-from .apps import Registry
-from . import digest as digest_mod
-from . import net as net_mod
-from . import watching as watching_mod
-from . import knowing as knowing_mod
-from .graphstore import GraphStore
-from .jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
-from .remarks import RemarkLog
-from .speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop, wants_shutup, collapse_repeats
-from .tasks import Tasks
-from . import honest, voicectl
-from . import filemake
-from . import quiet as quiet_mod
-from .scenes import Scenes
-from .arrival import Arrivals
-from . import clipboard as clipboard_mod
-from . import browsing as browsing_mod
-from . import looking as looking_mod
-from . import uxreport
-from . import modelpick
+from .agenda.occasion import Occasion
+from .devices.gamemode import GameMode, GameModeConfig
+from .memory.taste import Taste, TasteConfig
+from .agenda.followups import FollowUpActivity, FollowUps, FollowUpsConfig
+from .companion.freemoment import FreeMoments, ProviderActivity, default_moments, mood_of
+from .agenda.lookup import Lookup, LookupConfig
+from .agenda.routines import Routines, RoutinesConfig
+from .agenda.briefing import BriefingConfig, Briefings, asked_for_briefing
+from .agenda.watch import WatchConfig, Watcher
+from .devices.desktop import Desktop, DesktopConfig, _norm as _desktop_norm
+from .agenda.research import Research, ResearchActivity, ResearchConfig
+from .selfaware.explain import asked_why, asks_source, explain, source_reply
+from .memory import knowledge_base as _wm, remember as remembering
+from .agenda.calendar_ics import Calendar, CalendarConfig
+from .devices.smarthome import SmartHome, SmartHomeConfig
+from .agenda.samsungnotes import SamsungNotes
+from .agenda.timetable import Timetable
+from .voice.voiceid import VoiceID, VoiceIDConfig
+from .voice import voiceid as voiceid_mod
+from .agenda.reminders import Reminders
+from .companion.play import Bored, DailyTrivia, IdleRiddle, Play, Story
+from .devices.media import Media, MediaConfig
+from .devices.control import Control, ControlConfig
+from .devices.inventory import Inventory
+from .devices.apps import Registry
+from .companion import digest as digest_mod
+from .agenda import net as net_mod
+from .vision import watching as watching_mod
+from .memory import knowing as knowing_mod
+from .memory.graphstore import GraphStore
+from .agenda.jobs import Jobs, asks_status as jobs_status, asks_stop as jobs_stop
+from .companion.remarks import RemarkLog
+from .voice.speech import SpeechControl, wants_brief, wants_cancel, wants_short, wants_stop, wants_shutup, collapse_repeats
+from .agenda.tasks import Tasks
+from .voice import honest, voicectl
+from .devices import filemake
+from .voice import quiet as quiet_mod
+from .agenda.scenes import Scenes
+from .agenda.arrival import Arrivals
+from .devices import clipboard as clipboard_mod
+from .devices import browsing as browsing_mod
+from .vision import looking as looking_mod
+from .companion import uxreport
+from .selfaware import modelpick
 from . import repair as repair_mod
-from . import personas, rituals
-from . import routes
-from .repeat import RepeatGuard
-from .context import Context
-from .focus import Focus
-from .weather import Weather, WeatherConfig
-from .inbox import Inbox, InboxConfig
-from .weekly import Weekly
-from .crashwatch import CrashWatch
-from .facts import Facts, FactsConfig
-from .cheer import Celebrate, Cheer
-from .care import Care
-from .storybook import StoryBook
-from .forget import (UndoStack, entity_ids, forget_subject, restorer, snapshot, wants_forget,
-                     wants_undo)
+from .voice import personas, rituals
+from .runtime import routes
+from .voice.repeat import RepeatGuard
+from .nlu.context import Context
+from .agenda.focus import Focus
+from .agenda.weather import Weather, WeatherConfig
+from .agenda.inbox import Inbox, InboxConfig
+from .agenda.weekly import Weekly
+from .selfaware.crashwatch import CrashWatch
+from .agenda.facts import Facts, FactsConfig
+from .companion.cheer import Celebrate, Cheer
+from .companion.care import Care
+from .companion.storybook import StoryBook
+from .memory.forget import UndoStack, entity_ids, forget_subject, restorer, snapshot, wants_forget, wants_undo
 from src.brain.corrections import default as _corrections, read_correction
-from .wondering import Environment, Knowledge, Wonderer, WonderingConfig
-from .social import (FlowDetector, ReactionTracker, SocialLearner,
-                     compose_check_in, is_generic_checkin, where_phrase)
+from .memory.wondering import Environment, Knowledge, Wonderer, WonderingConfig
+from .companion.social import FlowDetector, ReactionTracker, SocialLearner, compose_check_in, is_generic_checkin, where_phrase
 
 
 # Said out loud, to someone who asked a real question, so: what is wrong and
@@ -129,25 +127,15 @@ from .social import (FlowDetector, ReactionTracker, SocialLearner,
 # the same outage is worse than the outage) and no jargon dressed up as one.
 
 
-from .rt_answers import AnswersMixin
-from .rt_device import DeviceMixin
-from .rt_learning import LearningMixin
-from .rt_lines import LinesMixin
-from .rt_memory import MemoryMixin
-from .rt_planning import PlanningMixin
-from .rt_speech import SpeechMixin
-from .rt_vision import VisionMixin
-from .rt_common import (NO_MODEL_TEXT,
-                        REPHRASED,
-                        _ADVICE,
-                        _Cues,
-                        _ON_THIS_PC,
-                        _STORAGE,
-                        _WAIT_FILLERS,
-                        _as_you,
-                        _similar,
-                        clip_reply,
-                        is_failure_text)
+from .runtime.rt_answers import AnswersMixin
+from .runtime.rt_device import DeviceMixin
+from .runtime.rt_learning import LearningMixin
+from .runtime.rt_lines import LinesMixin
+from .runtime.rt_memory import MemoryMixin
+from .runtime.rt_planning import PlanningMixin
+from .runtime.rt_speech import SpeechMixin
+from .runtime.rt_vision import VisionMixin
+from .runtime.rt_common import NO_MODEL_TEXT, REPHRASED, _ADVICE, _Cues, _ON_THIS_PC, _STORAGE, _WAIT_FILLERS, _as_you, _similar, clip_reply, is_failure_text
 
 logger = logging.getLogger("ash.daemon.ambient")
 
@@ -550,7 +538,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                                  periphery=self.periphery, release=self._release_models, restore=self._wake_models,
                                  unload_model=self._unload_model, held=lambda: self.privacy.paused,
                                  on_held=lambda n: self._privacy_held.append(n) if n not in self._privacy_held else None)
-        from .governor import Governor, GovernorConfig
+        from .devices.governor import Governor, GovernorConfig
         self.governor: Optional[Governor] = (Governor(self.game, GovernorConfig.from_dict(self.cfg.governor_cfg), clock=lambda: self.clock())
                                              if (self.cfg.governor and self.game is not None) else None)
         # What the now-playing sensor last reported as on (None: nothing), so "this song" means something.
@@ -569,18 +557,18 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                                      path=self.cfg.routines_path, wonder=self.wonder,
                                      clock=lambda: self.clock())
         from .coactivate import CoActivation
-        from .misslog import MissLog
+        from .learn.misslog import MissLog
         self.misslog = MissLog(self.cfg.misslog_path, clock=lambda: self.clock())                       # forecast, outcome, score: where ASH is weak; kinds and names only
         self.missdrive = None                                                                           # repeated misses become one question and a regression case (missdrive.py); only where the ledger is kept on disk
         if self.cfg.misslog_path:
-            from .missdrive import Drive
+            from .learn.missdrive import Drive
             self.missdrive = Drive(self.misslog, self.wonder, getattr(self.wonder, "kb", None), os.path.join(os.path.dirname(self.cfg.misslog_path), "drive.json"))
         self.coact = CoActivation(self.cfg.coact_path, clock=lambda: self.clock())          # E0-E2: things that happen together wire together; only tokens are kept
         # Free moments: what to do with a pause, chosen among several things.
         self.moments: Optional[FreeMoments] = None
         self._moment_inflight: Optional[str] = None
         self._errors_told = 0
-        from .jokebook import JokeBook
+        from .companion.jokebook import JokeBook
         self.jokebook = JokeBook(self.cfg.jokes_path, clock=lambda: self.clock())       # which jokes were told, across restarts
         if self.cfg.moments:
             mc = dict(self.cfg.moments_cfg or {})
@@ -632,15 +620,15 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             mic = self.periphery.sensors.get("microphone")
             if mic is not None and hasattr(mic, "voiceprint"):
                 mic.voiceprint = True
-        from .define import Define, DefineConfig
+        from .agenda.define import Define, DefineConfig
         self.define: Optional[Define] = Define(DefineConfig.from_dict({**(self.cfg.define_cfg or {}), "enabled": True})) if self.cfg.define else None
-        from .misheard import Misheard
+        from .voice.misheard import Misheard
         self.misheard = Misheard(self.cfg.misheard_path)
-        from .unrouted import Unrouted
+        from .nlu.unrouted import Unrouted
         self.unrouted = Unrouted(self.cfg.unrouted_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
-        from .corpus import Corpus
+        from .nlu.corpus import Corpus
         self.corpus = Corpus(self.cfg.corpus_path, clock=lambda: self.clock(), scrub=self.privacy.scrub)
-        from .phrasebook import PhraseBook
+        from .voice.phrasebook import PhraseBook
         self.phrasebook = PhraseBook(os.path.join(os.path.dirname(self.cfg.corpus_path), "phrasebook.json") if self.cfg.corpus_path else None)      # openings learned by tone (phrasebook.py)
         self._last_tone = None
         self.reminders: Optional[Reminders] = None
@@ -671,11 +659,11 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         if self.cfg.network_path:
             net_mod.configure(log_path=self.cfg.network_path, cache_path=self.cfg.network_cache_path)
         self.graph = GraphStore(self.cfg.graph_path)                          # who and what is connected to what, with where each link came from (graphstore.py)
-        from .logic import Logic
+        from .companion.logic import Logic
         self.logic = Logic(os.path.join(os.path.dirname(self.cfg.corpus_path), "logic.json") if self.cfg.corpus_path else None, graph=self.graph)      # facts and rules, forward chaining, truth tables (logic.py)
         self._logic_last = None
         self._think = None
-        from .fragments import Joiner
+        from .nlu.fragments import Joiner
         self._frag = Joiner(3.0)
         self._recommend_pending = None
         self.projects = None                     # the project space (projects.py), made on first use
@@ -697,7 +685,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         if self.cfg.email:
             self.inbox = Inbox(InboxConfig.from_dict(self.cfg.email_cfg), clock=lambda: self.clock())
             self.inbox.who = lambda name: self._relation_of(name)
-            from .drafts import Drafts
+            from .agenda.drafts import Drafts
             ecfg = dict(self.cfg.email_cfg or {})
             self.drafts = Drafts(self.inbox, account=lambda: {**dict(self.cfg.email_cfg or {}),
                                                               "host": self.inbox.cfg.host, "user": self.inbox.cfg.user,
@@ -706,7 +694,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                                  polish=self._polish_draft, signer=lambda: str(getattr(self.brain, "user", "") or ""),
                                  clock=lambda: self.clock())
             if self.drafts.send is None:
-                from .drafts import smtp_send
+                from .agenda.drafts import smtp_send
                 self.drafts.send = smtp_send
         self.calendar: Optional[Calendar] = None
         self._calendar_at = -1e18
@@ -765,7 +753,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                 self.briefings.add_provider(self.research.briefing_part)
         # Watches the user asked for; what they find is said even unasked.
         from .toasts import Toasts
-        from .recall import Limits
+        from .memory.recall import Limits
         self.toasts = Toasts(enabled=bool(getattr(self.cfg, "notifications", False)), clock=time.time, who=self._relation_of)
         try:
             from . import toasts as _toasts_mod
@@ -789,16 +777,16 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._phone_busy = False
         self.phone = None
         if self.cfg.phone:
-            from .phone import Phone, PhoneConfig
+            from .devices.phone import Phone, PhoneConfig
             self.phone = Phone(PhoneConfig.from_dict(self.cfg.phone_cfg), **(self.cfg.phone_io or {}))
         self.booth = None
         if self.cfg.photobooth:
-            from .photobooth import PhotoBooth
+            from .vision.photobooth import PhotoBooth
             self.booth = PhotoBooth(grab=self.cfg.photobooth_grab or self._booth_grab, folder=self.cfg.photobooth_dir,
                                     clock=lambda: self.clock())
         self.kids = None
         if self.cfg.kids:
-            from .kids import KidsMode
+            from .companion.kids import KidsMode
             kc = dict(self.cfg.kids_cfg or {})
             self.kids = KidsMode(passphrase=str(kc.get("passphrase", "") or ""),
                                  default_minutes=float(kc.get("minutes", 60) or 60), clock=lambda: self.clock())
@@ -806,10 +794,10 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._last_out_at = 0.0
         self._joke_at = -1e9
         if self.cfg.fun:
-            from .fun import Fun
+            from .companion.fun import Fun
             self.fun = Fun(self.cfg.fun_path, clock=lambda: self.clock())
             self.fun.book = self.jokebook
-            from .fun import SEEDS as _FUN_SEEDS
+            from .companion.fun import SEEDS as _FUN_SEEDS
             self.fun.chooser = self.chooser("jokes", _FUN_SEEDS, accept=0.6, margin=0.1)
         self._avail = None                      # can the user talk right now? (availability.py)
         self._free_since = None
@@ -817,11 +805,11 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._reading_at = -1e18
         self._welcome_due = None
         if self.cfg.dwell:
-            from .dwell import Dwell
+            from .vision.dwell import Dwell
             self.dwell = Dwell(self.cfg.dwell_path, clock=lambda: self.clock(), away_s=self.cfg.dwell_away_s,
                                reading_min_s=self.cfg.dwell_reading_s)
             if self.moments is not None:
-                from .dwell import ReadingNote
+                from .vision.dwell import ReadingNote
                 self.moments.register(ReadingNote(self.dwell))
         if self.moments is not None:
             # A moment that is merely "free" is worth less than one that has been free for a while.
@@ -831,7 +819,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._ask_res = None
         self._idle_now: Optional[float] = None
         if self.cfg.asks:
-            from .asks import Asks
+            from .companion.asks import Asks
             self.asks = Asks(self.cfg.asks_dir, clock=lambda: self.clock(),
                              episodic=getattr(self.ash, "episodic_memory", None),
                              user=str(getattr(self.brain, "user", "") or ""), scrub=self.privacy.scrub,
@@ -845,54 +833,54 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._feeling_shown = ("", 0.0)
         self._feelings_at = 0.0
         if self.cfg.feelings:
-            from .feelings import Feelings
+            from .companion.feelings import Feelings
             self.feelings = Feelings(self.cfg.feelings_path, clock=lambda: self.clock())
         self.guard = None
         if self.cfg.guard:
-            from .guard import Guard
+            from .vision.guard import Guard
             ph = self.phone
             self.guard = Guard(notify=(lambda text: ph.notify(text, alert=True)) if ph is not None else (lambda text: False),
                                can_alert=(ph.can_alert if ph is not None else (lambda: False)), clock=lambda: self.clock())
         self.filesearch = None
         if self.cfg.filesearch:
-            from .filesearch import FileSearch
+            from .devices.filesearch import FileSearch
             self.filesearch = FileSearch(folders=self.cfg.filesearch_folders, index_path=self.cfg.filesearch_path,
                                          embed=self.cfg.filesearch_embed)
         self.nudger = None
         self._nudger_last_step_at = 0.0
         if self.cfg.nudger:
-            from .nudger import Nudger
+            from .agenda.nudger import Nudger
             self.nudger = Nudger()
         self.pcdoctor = None
         if self.cfg.pcdoctor:
-            from .pcdoctor import PCDoctor
+            from .devices.pcdoctor import PCDoctor
             self.pcdoctor = PCDoctor(reader=self.cfg.pcdoctor_reader)
             if self.pcdoctor.cached is not None:
                 self.pcdoctor.cached.warm()                  # the first reading is taken now, off the loop
         self.notes = None
         if self.cfg.notes:
-            from .notes import Notes
+            from .memory.notes import Notes
             self.notes = Notes(self.cfg.notes_path)
         self._choosers = getattr(self, "_choosers", {})          # the learned deciders (chooser.py), made on first use
         if getattr(self, "play", None) is not None:
-            from .play import SEEDS as _PLAY_SEEDS
+            from .companion.play import SEEDS as _PLAY_SEEDS
             self.play.chooser = self.chooser("play", _PLAY_SEEDS, accept=0.62, margin=0.1)     # "whats todays trivia": by meaning
         self.arbiter = None
         if self.cfg.arbiter:
-            from .arbiter import Arbiter
-            from .arbiter import SOURCE_SEEDS, WHO_SEEDS
+            from .nlu.arbiter import Arbiter
+            from .nlu.arbiter import SOURCE_SEEDS, WHO_SEEDS
             self.arbiter = Arbiter(self.cfg.arbiter_path, clock=lambda: self.clock(),
                                    sources=self.chooser("arbiter_sources", SOURCE_SEEDS, accept=0.55, margin=0.1),
                                    who=self.chooser("arbiter_who", WHO_SEEDS, accept=0.6, margin=0.1))
         self.courtesy = None
         if self.cfg.courtesy:
-            from .courtesy import Courtesy, SEEDS as _COURTESY_SEEDS
+            from .voice.courtesy import Courtesy, SEEDS as _COURTESY_SEEDS
             # "thanks", "later", "good night": answered at once, no model. The rules first; the chooser (by meaning) for what they miss.
             self.courtesy = Courtesy(chooser=self.chooser("courtesy", _COURTESY_SEEDS, accept=0.6, margin=0.12))
         self._commands = None
         if self.cfg.loose_commands:
             try:
-                from .commands import Commands
+                from .nlu.commands import Commands
                 self._commands = Commands()
             except Exception:
                 logger.exception("Loose command matching unavailable; commands must be said as written")
@@ -902,7 +890,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._presence_job_at = 0.0
         self.presence_stuck = 0              # how many readings were abandoned for taking too long
         if self.cfg.vision:
-            from .looking import build as build_looking
+            from .vision.looking import build as build_looking
             self.looking = build_looking(self.cfg.vision_cfg, self.cfg.vision_io,
                                          lambda: getattr(getattr(self.periphery, "sensors", {}), "get", lambda *_: None)("camera"),
                                          lambda: bool(self.privacy.paused), lambda: self.clock(), self.cfg.vision_path,
@@ -910,10 +898,10 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                                          ollama_url=str(getattr(getattr(self.ash, "llm", None), "_ollama_url", "") or ""))
         self.scene_watch = None              # "you picked up a watch": from the camera sensor's frames only (visionwatch.py)
         if self.looking is not None:
-            from .visionwatch import SceneWatcher
+            from .vision.visionwatch import SceneWatcher
             self.scene_watch = SceneWatcher(self)
         if self.cfg.grammar:
-            from .grammar import Grammar
+            from .nlu.grammar import Grammar
             address.register_grammar(Grammar(self))
         self.clipboard = clipboard_mod.Clipboard(*self.cfg.clipboard_io) if (self.cfg.clipboard and self.cfg.clipboard_io) else (
             clipboard_mod.Clipboard() if self.cfg.clipboard else None)
@@ -929,7 +917,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             # one answer to "which app" for open / switch / close: installed apps (Store, Steam, Start menu), open windows and what was taught (apps.py)
             ex = self.desktop.ex
             self.registry = Registry(self.inventory, windows=lambda: ex.windows() if hasattr(ex, "windows") else [],
-                                     habits=lambda: __import__("src.daemon.remember", fromlist=["habits"]).habits(self.wonder.kb) if self.wonder is not None else [])
+                                     habits=lambda: __import__("src.daemon.memory.remember", fromlist=["habits"]).habits(self.wonder.kb) if self.wonder is not None else [])
             self.desktop.extra = self.registry.lookup
         self.stats["wonders_asked"] = 0
         self.stats["corrections"] = 0
@@ -937,7 +925,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         self._last_why: Optional[Dict[str, Any]] = None      # why ASH said its last thing ("why?")
         self._why_hist: Deque[Tuple[str, Optional[Dict[str, Any]]]] = deque(maxlen=10)
         self._mood_seen: Any = None                          # the brain sentiment reading last folded in
-        from .actledger import ActionLedger
+        from .devices.actledger import ActionLedger
         self.undo = ActionLedger(clock=lambda: self.clock())   # "undo that": what was last learned or set up -- and the one action ledger (actledger.py)
         self.undo.on_push = lambda kind: self.coact.note("act:" + kind)       # what ASH does is an event too
         if getattr(self, "media", None) is not None:
@@ -1101,8 +1089,8 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                     logger.debug("greeting strip failed", exc_info=True)
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow":
                 try:                                                     # every claim traced to what ASH holds (groundcheck.py): about the person, about the machine, against what it holds
-                    from . import groundcheck as _gc
-                    _given = str(self._known_text() if callable(self._known_text) else self._known_text or "") + " " + " ".join(c.says for c in __import__("src.daemon.capabilities", fromlist=["CAPS"]).CAPS)
+                    from .voice import groundcheck as _gc
+                    _given = str(self._known_text() if callable(self._known_text) else self._known_text or "") + " " + " ".join(c.says for c in __import__("src.daemon.selfaware.capabilities", fromlist=["CAPS"]).CAPS)
                     # ASH's own lines are not what it was handed: the brain puts this very reply in working memory ("ash: ...") before it reaches here, and
                     # 6 Dec (live run) every chat reply -- "You sound exhausted ...", "A stack is a data structure ..." -- was found to be a copy of itself.
                     _handed = "\n".join(ln for ln in _given.splitlines() if not ln.startswith("ash: "))
@@ -1124,7 +1112,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                 clean = self._ctx.trim(clean)                          # a frustrated or tired person gets two plain sentences (context.py)
             if meta.get("addressed") and str(meta.get("pathway", "")).lower() != "slow" and getattr(self, "_ctx", None) is not None:
                 try:                                                 # BMO: ASH's own mood shows in how a plain rule reply is said, never in what it says (personality.py)
-                    from . import personality as _pers
+                    from .voice import personality as _pers
                     if getattr(self, "_remarker", None) is None:          # the mood remarks; not _persona, which is the "be a pirate" voice (they collided)
                         self._remarker = _pers.Persona()
                     clean = self._remarker.flavor(clean, self._ctx.ash, self._ctx.user, self._ctx.room, str(meta.get("source", "answer")))
@@ -1198,7 +1186,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                 _wh = dict(self._last_why) if self._last_why else {}
                 if meta.get("addressed"):                     # the concepts of this line and of this answer, and how the line was read: held for the turn, said when asked why (conceptual.py)
                     try:
-                        from . import conceptual as _cn
+                        from .memory import conceptual as _cn
                         _u = _cn.Understanding(self)
                         _said = str(self._recent_user[-1]) if self._recent_user else ""
                         self._turn = _u.link(_said, str(text))
@@ -1704,7 +1692,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         try:                                                      # ASH just asked "is that right / keep them?": a short yes or keep is the answer even when the microphone thought it was the room (2 Dec 13:33: 'It is, yes.' 'Keep them.' x3 dropped)
             pl = getattr(self, "_learn_pending", None)
             if pl and self.clock() - pl[1] <= 90.0:
-                from . import yesno
+                from .nlu import yesno
                 t = str(getattr(ev, "text", "") or "")
                 if len(t.split()) <= 6 and (yesno.is_yes(t) or yesno.is_keep(t)):
                     return True
@@ -1729,7 +1717,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             self._choosers = {}
         c = self._choosers.get(name)
         if c is None and self.cfg.chooser_embed is not None:
-            from .chooser import Chooser
+            from .nlu.chooser import Chooser
             path = os.path.join(self.cfg.chooser_dir, f"{name}.json") if self.cfg.chooser_dir else None
             c = self._choosers[name] = Chooser(name, self.cfg.chooser_embed, seeds, path=path, accept=accept, margin=margin)
         return c
@@ -1757,12 +1745,12 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             address.conversation.note_user_turn(now)
 
         try:                                          # every input is typed first (percept.py): what kind of thing arrived, whether it is meant for ASH, what it expects back
-            from . import classified_input as _ci
+            from .nlu import classified_input as _ci
             self._classified_input = _ci.attach_evoked_concepts(_ci.classify_input(ev, True if self._user_source(ev) and self._meant_for_ash(ev) else None), self.brain)
         except Exception:
             self._classified_input = None
         try:                                          # ASH at this instant (moment.py): taken before any rule runs, so every part below reads the same facts
-            from .moment import Moment as _Moment
+            from .companion.moment import Moment as _Moment
             self.moment = _Moment.capture(self, ev, now)
         except Exception:
             logger.exception("moment capture failed")
@@ -1899,22 +1887,22 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
 
         # The rules, on the line as it was said. If none takes it and it was meant for ASH, the same rules again on
         # the line cleaned up, spelled right, or as the command it is closest to -- in well under a millisecond, and
-        # never by the model. See src/daemon/commands.py.
+        # never by the model. See src/daemon/nlu/commands.py.
         if self._did_you_mean_step(ev, now):
             return
         try:
-            from . import followup as _fu
+            from .nlu import followup as _fu
             _t0 = str(getattr(ev, "text", "") or "").strip()
             if _t0 and self._user_source(ev) and _fu.kind(_t0) is None and (getattr(ev, "meta", None) or {}).get("read_as") != "again":
                 self._phrase_step(_t0, now)
                 self._prev_line_before = getattr(self, "_prev_line", None)      # the line before this one, for "give me an example" (this line is the follow-up, not the topic)
                 self._prev_line = (_t0, now)               # what "what about now" and "what does that mean" refer to (with the last thing said)
                 try:                                        # M1/M2: read the line, and keep what the conversation is about
-                    from . import comprehend, topicstack
+                    from .nlu import comprehend, topicstack
                     if getattr(self, "_tstack", None) is None:
                         self._tstack = topicstack.Stack(clock=lambda: self.clock())
                     try:
-                        from .commands import english_words
+                        from .nlu.commands import english_words
                         _words = english_words()
                     except Exception:
                         _words = set()
@@ -1926,7 +1914,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                         _before = self._tstack.topics()
                         self._tstack.push(_rd.focus, _rd.act, (_rd.stance or {}).get("claim", ""))
                         try:
-                            from .turnstate import _PRONOUN_Q
+                            from .nlu.turnstate import _PRONOUN_Q
                             if _rd.act != "command" and not _PRONOUN_Q.match(_t0 or ""):
                                 self._wmem().put("topic", _rd.focus)      # what "it" and "that" point to next (situation.py)
                         except Exception:
@@ -1946,7 +1934,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                             self.coact.note(coactivate.say_token(_mc.group(1), _rd.about[0] if _rd.about else ""), now)   # E0: what was asked for is an event too
                     if self._meant_for_ash(ev) and not self.privacy.paused:
                         try:                                        # the person's line is the truth about the last answer; then the guesses for this one
-                            from . import ctlmore as _cm
+                            from .devices import ctlmore as _cm
                             _prev_line = self.misslog._prev_text
                             _settled = self.misslog.settle(_t0, _rd.act, now, kind=_cm.kind(_t0) or "")
                             if _settled is not None:
@@ -1955,12 +1943,12 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                             if self.missdrive is not None:
                                 self.missdrive.maybe_ask(now)
                                 if len(self.misslog.turns) % 10 == 0:
-                                    from . import missdrive as _md
+                                    from .learn import missdrive as _md
                                     _md.write_cases(self.misslog, os.path.join(os.path.dirname(self.cfg.misslog_path), "cases.json"))
                         except Exception:
                             logger.debug("miss log failed on a line", exc_info=True)
                     try:                                            # the frame: what the line asks ASH to do and what that needs, against what is available now (frame.py)
-                        from . import frame as _fr
+                        from .nlu import frame as _fr
                         _have = set(self.moment.self_.capabilities) if self.moment is not None else set()      # what the sensor registry says is active, minus what privacy took away
                         self._frame = _fr.build(getattr(self, "_classified_input", None), _rd.act, _t0, _have)
                     except Exception:
@@ -1968,28 +1956,28 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                     if self.moment is not None:
                         self.moment = self.moment.refresh_turn(self, ev, now)       # the reading and the frame belong to this line now
                     if _rd.act in ("hypothesis", "statement", "question") and _rd.focus and not self.privacy.paused and (self._meant_for_ash(ev) or now - float(getattr(self, "_last_out_at", 0.0) or 0.0) <= 90.0):
-                        from . import claims as _cl
+                        from .memory import claims as _cl
                         for _sent in _cl.sentences(_t0):                  # M4: what is said is kept as a claim about its subject, apart from the questions asked after it
                             if len(_sent.split()) >= 5 and (_rd.act != "question" or re.search(r"\b(?:i|i'm|i've|my|we|our)\b", _sent, re.I)):
                                 self._claims().add(_sent, topic=_rd.focus, kind="belief" if _rd.act == "hypothesis" else "fact",
                                                    strength=float((_rd.stance or {}).get("strength", 0.65)), polarity=int((_rd.stance or {}).get("polarity", 1)))
                                 try:
-                                    from . import mindlink
+                                    from .memory import mindlink
                                     mindlink.link_claim(self.graph, _rd.focus, _sent, list(self._learn_store().items))
                                 except Exception:
                                     pass
                     if _rd.act in ("hypothesis", "opinion") and _rd.gaps and self._meant_for_ash(ev) and not self.privacy.paused:
-                        from . import mindlink
+                        from .memory import mindlink
                         g = mindlink.offer_gaps(_rd.gaps, None, asked=getattr(self, "_gap_asked", ()))
                         if g:                                          # a belief is never looked up by itself: the subjects ASH holds nothing on are OFFERED (on the conversation card; 'yes' looks them up)
                             self._gap_offer = (g, now)
                             self._gap_asked = list(getattr(self, "_gap_asked", ()))[-9:] + [g]
                     if self._meant_for_ash(ev):                  # M3: what the model is told about this line (a belief, "what do you think?"); nothing for a plain question or a command
-                        from . import mindbrief, knowabout
+                        from .memory import mindbrief, knowabout
                         _parts = knowabout.gather(self, _rd.focus) if _rd.focus and _rd.act in ("hypothesis", "opinion", "question") else []
                         self.brain.briefing_note = mindbrief.build(_rd, self._topic_stack, self._tstack.claim(), _parts, _rd.gaps)
                         try:                                        # the context every answer reads (context.py): the person's mood, ASH's own, the room, the forecast, the needs -- and what follows by rule
-                            from . import answerctx as _ctxm
+                            from .nlu import answerctx as _ctxm
                             self._ctx = _ctxm.build(_t0, list(_rd.gaps or []), list(self._recent_user)[-9:-1], self.misslog, self.feelings, now, _rd.act, list(_rd.about or ([_rd.focus] if _rd.focus else [])))
                             _cn = self._ctx.note()
                             if _cn:
@@ -2026,7 +2014,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             pass
         self._plain_question(ev)                 # "can you tell me what time it is" is "what time is it": the rule for the plain question takes it
         try:                                                        # the front of the router: what the Reading lets ASH do before any handler (front.py)
-            from . import front as _front
+            from .nlu import front as _front
             if _front.Front(self).handle(ev, now):
                 return
         except Exception:
@@ -2052,7 +2040,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
         novelty = min(1.0, max(0.0, float(getattr(self, "_last_novelty", 0.5) or 0.5)))
         try:
             drives = self.brain.homeostasis.drives
-            from .moment import Moment as _Moment
+            from .companion.moment import Moment as _Moment
             decision = self.gate.decide(ev, drives, novelty=novelty, now=now,
                                         moment=self.moment if self.moment is not None else _Moment(not_available=(("capture", "failed"),)))
         except Exception:
@@ -2308,7 +2296,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                         if pc:
                             context = (context + "\n" + pc).strip()
                     if to_ash and getattr(self, "kids", None) is not None and self.kids.active:
-                        from .kids import CONTEXT as _KIDS
+                        from .companion.kids import CONTEXT as _KIDS
                         context = (context + "\n" + _KIDS).strip()
                     if to_ash and self.dwell is not None and not meta.get("guest"):
                         dc = self.dwell.context(self.clock())
@@ -2358,7 +2346,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
                 if to_ash and self._user_source(ev):
                     self._last_turn = {"took_s": time.time() - t_model, "pathway": pathway, "tool": self._last_tool_used,
                                        "timings": dict(getattr(getattr(response, "trace", None), "timings_ms", None) or {})}
-                    from .unrouted import reason_of
+                    from .nlu.unrouted import reason_of
                     if pathway in ("slow", "escalated"):
                         self._corpus_note(ev, "model", prompt)
                         self.unrouted.model_turn(prompt, reason_of(response), time.time() - t_model, bool(self._last_tool_used),

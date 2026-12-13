@@ -86,7 +86,7 @@ def journal_lines():
 
 def main():
     rt, took = rig()
-    ch = rt.chooser("intents", __import__("src.daemon.intents", fromlist=["seeds"]).seeds(), accept=0.6, margin=0.04)
+    ch = rt.chooser("intents", __import__("src.daemon.nlu.intents", fromlist=["seeds"]).seeds(), accept=0.6, margin=0.04)
     check("the real encoder is attached", ch is not None and ch.ready)
     print("\n=== I1. Held-out paraphrases of 'forget it' (not seeds) ===")
     hit = [t for t in FORGET_PARAPHRASES if ch.classify(t).label == "forget"]
@@ -157,7 +157,7 @@ def main():
     reply = out[-1] if out else ""
     check("a long subject that nothing learned matches: said honestly, no model", not used and "to forget" in reply and "linux pipes" in reply, f"model={used} took={took} {reply[:140]!r}")
     print("\n=== I4. What a lesson keeps must be about it (the real blurbs) ===")
-    from src.daemon import learnweb
+    from src.daemon.learn import learnweb
     emb = rt.cfg.chooser_embed
     for topic, text, want in [
         ("use linux pipes", LESSONS["use linux pipes ad an ai agent"][0], False),
@@ -174,7 +174,7 @@ def main():
     bad = learnweb.audit(st, emb)
     check("the audit names the advertisement and the album, and not your own file or folder", set(bad) == {"use linux pipes ad an ai agent", "how pipes work"}, str(bad))
     print("\n=== I5. A skill file's own steps answer a how-question ===")
-    from src.daemon import learnfolder
+    from src.daemon.learn import learnfolder
     md = ("---\nname: linux-pipes\ndescription: Algorithmic guide to building Linux pipelines.\n---\n# Linux Pipes\n\n## Preconditions\n1. Check each command exists.\n\n## Core algorithm: build a pipeline incrementally\n"
           "1. **State the goal** as: input -> transformations -> output shape.\n2. **Start with the source only.** Run `cat file | head`.\n3. **Add ONE stage at a time.** Inspect the output after each.\n"
           "4. **Finalize**: remove the debug head.\n")

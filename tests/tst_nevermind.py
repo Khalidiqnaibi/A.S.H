@@ -21,7 +21,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_freemoment as tf  # noqa: E402
 from src.memory.episodic.episodic_manager import EpisodicMemory  # noqa: E402
-from src.daemon.forget import UndoStack  # noqa: E402
+from src.daemon.memory.forget import UndoStack  # noqa: E402
 
 check = tw.check
 

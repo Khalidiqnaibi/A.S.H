@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import featurerig  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import thinking  # noqa: E402
+from src.daemon.companion import thinking  # noqa: E402
 
 check = tw.check
 SPEECH = ["I think the pushdown automaton needs a stack because the stack remembers the opening brackets.",

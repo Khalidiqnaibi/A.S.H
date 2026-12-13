@@ -55,7 +55,7 @@ def d3_note():
 
 def d4_context():
     print("\n=== D4. Window flicking is not context ===")
-    from src.daemon.journal import Journal
+    from src.daemon.memory.journal import Journal
     from src.senses.base import Modality, SensorEvent
     j = Journal(tempfile.mkdtemp())
     now = time.time()
@@ -88,7 +88,7 @@ def d5_episodes():
 
 def d6_context_sources():
     print("\n=== D6. The prompt's activity block skips what the user said ===")
-    from src.daemon.journal import Journal
+    from src.daemon.memory.journal import Journal
     from src.senses.base import Modality, SensorEvent
     j = Journal(tempfile.mkdtemp())
     now = time.time()
@@ -102,7 +102,7 @@ def d6_context_sources():
 
 def d7_sensor_noise():
     print("\n=== D7. Sensor readings are not context ===")
-    from src.daemon.journal import Journal
+    from src.daemon.memory.journal import Journal
     from src.senses.base import Modality, SensorEvent
     j = Journal(tempfile.mkdtemp())
     now = time.time()

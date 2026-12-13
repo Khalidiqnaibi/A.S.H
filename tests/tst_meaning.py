@@ -10,8 +10,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon import meaning  # noqa: E402
-from src.daemon.chooser import Chooser  # noqa: E402
+from src.daemon.nlu import meaning  # noqa: E402
+from src.daemon.nlu.chooser import Chooser  # noqa: E402
 
 check = tw.check
 
@@ -91,7 +91,7 @@ def main():
     print("\n=== M3. In the runtime: run by the feature's own rule, not the model ===")
     import types
     import tst_modellast as tm
-    from src.daemon import devicehelp as dh
+    from src.daemon.devices import devicehelp as dh
 
     def rig():
         rt = tm.rig()

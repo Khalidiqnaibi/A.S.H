@@ -35,7 +35,7 @@ MID = (280, 200, 80, 80)
 
 def v1_phrasings():
     print("\n=== V1. The ways people ask ===")
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     cases = {
         "look at me": "me", "Look at me!": "me", "Ash, look at me please": "me", "can you see me": "me", "can you see me?": "me",
         "could you see me now": "me", "do you see me": "me", "am I in the frame": "me", "am i visible": "me",
@@ -453,7 +453,7 @@ def v5_reacting():
 
 def v6_defaults():
     print("\n=== V6. Defaults and wiring ===")
-    from src.daemon.looking import LookingConfig, build
+    from src.daemon.vision.looking import LookingConfig, build
     from src.daemon.service import DEFAULT_CONFIG, load_config
     v = DEFAULT_CONFIG["vision"]
     check("vision is ON by default (asked looks)", v["enabled"] is True)
@@ -483,7 +483,7 @@ def v6_defaults():
     bare = te.rig()
     check("a bare runtime has no scene watcher", bare.scene_watch is None)
     check("a vision runtime has one", rt_with().scene_watch is not None)
-    from src.daemon.commands import CATALOG
+    from src.daemon.nlu.commands import CATALOG
     phrases = {p for p, k in CATALOG}
     check("the catalog knows the camera phrasings (so a typo is repaired by the loose matcher)", {"look at me", "can you see me", "what do you see on the camera", "what's in my hand",
           "show me what you see", "take a picture with the camera", "what am I holding"} <= phrases)
@@ -491,7 +491,7 @@ def v6_defaults():
 
 def v7_follow_ups():
     print("\n=== V7. 'Try again', 'how about now?', 'what's this?' ===")
-    from src.daemon.looking import parse
+    from src.daemon.vision.looking import parse
     for q in ("What am I holding Ash?", "what am I holding, ash",
               "look at me, ash"):
         check(f"{q!r} is the camera", parse(q) is not None, str(parse(q)))

@@ -73,8 +73,8 @@ def i5_by_meaning():
     print("\n=== I5. Worded unlike the patterns ===")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import semantic_fake as sf
-    from src.daemon.chooser import Chooser
-    from src.daemon.freemoment import INVITE_SEEDS
+    from src.daemon.nlu.chooser import Chooser
+    from src.daemon.companion.freemoment import INVITE_SEEDS
     ch = Chooser("invite", sf.embed, INVITE_SEEDS, accept=0.62, margin=0.1)
     for said in ("now is a good time ask away", "free right now what did you want to ask me"):
         check(f"{said!r} is an invitation by meaning", ch.classify(said).label == "invite", str(ch.classify(said).scores))

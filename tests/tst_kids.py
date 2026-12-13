@@ -17,7 +17,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.kids import CONTEXT, KidsMode, REFUSE, SAFE  # noqa: E402
+from src.daemon.companion.kids import CONTEXT, KidsMode, REFUSE, SAFE  # noqa: E402
 
 check = tw.check
 
@@ -78,7 +78,7 @@ def k3_words():
     check("words inside other words are fine (shell, chocolate, toward)", k.filter("A snail's shell, chocolate, toward home.").startswith("A snail"))
     check("off: nothing filtered", kids().filter("The war ended.") == "The war ended.")
     check("the model is told who it is talking to", "child" in CONTEXT and "simple" in CONTEXT)
-    from src.daemon.fun import JOKES, SONGS
+    from src.daemon.companion.fun import JOKES, SONGS
     check("every joke and song is kid-safe as written", all(k.filter(j) == j for j in JOKES) and all(k.filter(s) == s for s in SONGS))
 
 
@@ -112,7 +112,7 @@ def k5_runtime():
     rt.say("Ash, any new email?")
     check("email refused by rule, before the email feature", rt.out[-1] == REFUSE and len(rt.ash.calls) == n, rt.out[-1])
     rt.say("Ash, tell me a joke")
-    from src.daemon.fun import JOKES
+    from src.daemon.companion.fun import JOKES
     check("jokes still work", rt.out[-1] in JOKES, rt.out[-1])
     rt.say("Ash, why do cats purr")
     check("the model is told it is talking with a child", "KIDS MODE" in seen.get("context", ""), seen.get("context", "")[:80])

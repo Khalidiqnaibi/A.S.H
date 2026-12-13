@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
-from src.daemon.anticipate import Anticipator, AnticipationContext, Habits  # noqa: E402
+from src.daemon.agenda.anticipate import Anticipator, AnticipationContext, Habits  # noqa: E402
 
 check = tw.check
 T = datetime(2026, 12, 1, 14, 0, 0).timestamp()
@@ -81,7 +81,7 @@ def main():
     sent = []
     rt.submit = lambda ev: sent.append(ev)
     rt.cfg.nudger = True
-    from src.daemon.care import Care
+    from src.daemon.companion.care import Care
     rt.care = Care(clock=lambda: rt.clock())
     rt.care.since = rt.clock() - 200 * 60
     jarvis.anticipate_step(rt, rt.clock())

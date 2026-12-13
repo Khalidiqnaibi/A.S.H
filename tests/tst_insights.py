@@ -31,7 +31,7 @@ hm, midnight = tb.hm, tb.midnight
 
 def t1_occasion():
     print("\n=== T1. A tab says what the user is doing ===")
-    from src.daemon.occasion import Occasion, page_activity
+    from src.daemon.agenda.occasion import Occasion, page_activity
     t = [1000.0]
     o = Occasion(clock=lambda: t[0])
     check("categories that are an activity", [page_activity(c) for c in ("code", "learning", "work", "docs", "reading", "games")]
@@ -58,7 +58,7 @@ def t1_occasion():
     check("leaving the browser ends 'leisure'", o.context() == "", o.context())
 
     # the taste link end to end: a listen during a coding tab is "while coding"
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     from tst_taste import kb_with
     t2 = [5000.0]
     o2 = Occasion(clock=lambda: t2[0])
@@ -78,7 +78,7 @@ def t1_occasion():
 
 def t2_learner():
     print("\n=== T2. The learner learns per activity ===")
-    from src.daemon.social import SocialLearner, context_key
+    from src.daemon.companion.social import SocialLearner, context_key
     check("the context gains the activity", context_key(0.6, 1_800_000_000.0, "coding").endswith("/coding"))
     check("...only a known one", context_key(0.6, 1_800_000_000.0, "banana").count("/") == 1
           and context_key(0.6, 1_800_000_000.0).count("/") == 1)
@@ -108,8 +108,8 @@ def t2_learner():
 
 def t3_report():
     print("\n=== T3. What it has learned, said back ===")
-    from src.daemon import uxreport
-    from src.daemon.social import SocialLearner
+    from src.daemon.companion import uxreport
+    from src.daemon.companion.social import SocialLearner
     q = {"how are your nudges landing?": "report", "what have you learned about when to talk to me?": "report",
          "when should you stay quiet?": "report", "forget how I react": "reset", "reset what you learned about my reactions": "reset"}
     check("the ways people ask", all(uxreport.parse(k) == v for k, v in q.items()), str({k: uxreport.parse(k) for k in q}))
@@ -149,7 +149,7 @@ def t3_report():
 
 
 def two_weeks():
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     now = hm(0, 15)
     led = Ledger(clock=lambda: now)
@@ -172,7 +172,7 @@ def two_weeks():
 
 def t4_suggest():
     print("\n=== T4. Suggestions and habits ===")
-    from src.daemon.browsing import Browsing, parse
+    from src.daemon.devices.browsing import Browsing, parse
     s, led, now = two_weeks()
     b = Browsing(lambda: s, clock=lambda: now)
     r = b.hear("any suggestions about my browsing?", now)
@@ -182,7 +182,7 @@ def t4_suggest():
     check("...and when focus falls", "clusters between 10:00 and 12:00" in r, r)
     check("it observes; it does not scold", not any(w in r.lower() for w in ("you should", "you must", "stop ", "waste", "addict", "unhealthy")), r)
 
-    from src.daemon.ledger import Ledger
+    from src.daemon.memory.ledger import Ledger
     from src.senses.browsertabs import BrowserTabSensor
     now2 = hm(0, 15)
     led2 = Ledger(clock=lambda: now2)
@@ -214,14 +214,14 @@ def t4_suggest():
 
 def t5_panel():
     print("\n=== T5. What I'm learning ===")
-    from src.daemon import learning
+    from src.daemon.learn import learning
     from src.ui import hooks
     rt = te.rig()
     check("nothing learned: nothing to show", learning.snapshot(rt, 1.0) == {})
     s, led, now = two_weeks()
     rt.periphery.sensors["browser_tabs"] = s
     rt.t[0] = now
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     rt.brain.user = "Khalid"
     from tst_taste import kb_with
     rt.taste = Taste(kb_with(), user="Khalid", cfg=TasteConfig(), clock=lambda: now)
@@ -252,7 +252,7 @@ def t6_no_llm():
     print("\n=== T6. No LLM ===")
     banned = {"requests", "openai", "ollama", "langchain", "langchain_core", "transformers", "torch", "urllib3", "httpx",
               "aiohttp", "anthropic", "tools"}
-    for rel in ("src/daemon/uxreport.py", "src/daemon/learning.py", "src/daemon/browsing.py", "src/daemon/occasion.py"):
+    for rel in ("src/daemon/companion/uxreport.py", "src/daemon/learn/learning.py", "src/daemon/devices/browsing.py", "src/daemon/agenda/occasion.py"):
         tree = ast.parse(open(os.path.join(HERE, rel), encoding="utf-8").read())
         mods = set()
         for n in ast.walk(tree):

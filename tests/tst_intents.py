@@ -49,7 +49,7 @@ REAL_TOUCHES = []          # anything that reaches a real executor lands here; m
 def _trap_real_executors():
     """Make the real media and desktop executors incapable of acting, and record any attempt: a measurement once
     launched Excel, Calculator and Chrome on the machine it ran on."""
-    from src.daemon import desktop, media
+    from src.daemon.devices import desktop, media
     media.MediaExecutor.key = lambda self, name: REAL_TOUCHES.append(("media key", name)) or False
     media.MediaExecutor.chime = lambda self, kind: REAL_TOUCHES.append(("chime", kind)) or False
     desktop.Executor.open = lambda self, target: REAL_TOUCHES.append(("open", target)) or False
@@ -305,7 +305,7 @@ def d_safety():
 
 def e_numbers():
     print("\n=== E. Spoken numbers ===")
-    from src.daemon import numwords
+    from src.daemon.nlu import numwords
     check("number words become digits", numwords.digits("quiet for forty five minutes until three") == "quiet for 45 minutes until 3"
           and numwords.digits("twenty-five and ten") == "25 and 10")
     check("...and nothing else is touched", numwords.digits("an hour and a half, one of those") == "an hour and a half, 1 of those"

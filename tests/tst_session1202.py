@@ -15,7 +15,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
 import tst_effects as te  # noqa: E402
-from src.daemon import front  # noqa: E402
+from src.daemon.nlu import front  # noqa: E402
 
 check = tw.check
 FEELING = re.compile(r"I understand|you(?:'re| are) (?:feeling )?frustrated|let'?s (?:start fresh|try a different)|sorry you feel|something more positive", re.I)
@@ -41,7 +41,7 @@ def s1_front_units():
     check("an app replaces the app", front.correction("when I open drawio remind me about the deadline", "no I meant chrome", _k) == "when I open chrome remind me about the deadline")
     check("a time replaces the time", front.correction("remind me to call mom at 5pm", "no, I meant 6pm", _k) == "remind me to call mom at 6pm")
     check("a misheard word still goes by sound", front.correction("what is the CBU usage", "I meant CPU", _k) == "what is the CPU usage")
-    from src.daemon import explain
+    from src.daemon.selfaware import explain
     check("the written-vs-said complaint, in the four wordings of 13:36-13:38", all(explain.asks_mismatch(t) for t in ("You keep saying stuff that is not on the screen and you write something that is completely different than you say. Why is that?",
           "What are, why are you saying something that you didn't write on the screen?", "why do you say something different than what you write", "you write something different from what you say")) and not explain.asks_mismatch("what did you say"))
     check("4 Dec: 'other than what you are writing' and 'not written on your screen' are the same complaint",

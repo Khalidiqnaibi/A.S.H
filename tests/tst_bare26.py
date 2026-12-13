@@ -9,7 +9,7 @@ os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
 from src.daemon.ambient import AmbientRuntime  # noqa: E402
-from src.daemon.courtesy import Courtesy  # noqa: E402
+from src.daemon.voice.courtesy import Courtesy  # noqa: E402
 
 check = tw.check
 

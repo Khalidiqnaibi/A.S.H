@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.samsungnotes import NotesDB, SamsungNotes  # noqa: E402
+from src.daemon.agenda.samsungnotes import NotesDB, SamsungNotes  # noqa: E402
 
 check = tw.check
 NOW = 1_800_000_000.0
@@ -321,7 +321,7 @@ def s5_dictation():
 def s6_runtime():
     print("\n=== S6. On the runtime ===")
     import tst_effects as te
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
     from src.senses.base import Modality, SensorEvent
     on = te.rig(samsung=True, samsung_cfg={"write": False})
     check("switched on by config, the runtime builds it (writing off as set)", on.samsung is not None and on.samsung.write is False)

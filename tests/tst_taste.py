@@ -36,18 +36,18 @@ NOW = 1_800_000_000.0
 
 
 def kb_with(entities=None, path=None):
-    from src.daemon.wondering import Knowledge
+    from src.daemon.memory.wondering import Knowledge
     return Knowledge(path, entity_manager=entities, clock=lambda: NOW)
 
 
 def taste(kb=None, user="Khalid", **cfg):
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     return Taste(kb or kb_with(), user=user, cfg=TasteConfig.from_dict(cfg), clock=lambda: NOW)
 
 
 def t1_reading():
     print("\n=== T1. Reading a sentence ===")
-    from src.daemon.taste import read
+    from src.daemon.memory.taste import read
 
     def one(text):
         got = read(text)
@@ -106,7 +106,7 @@ def t1_reading():
 
 def t2_keeping():
     print("\n=== T2. Keeping it ===")
-    from src.daemon.taste import Taste
+    from src.daemon.memory.taste import Taste
 
     kb = kb_with()
     t = taste(kb)
@@ -239,7 +239,7 @@ def t4_using():
 
 def t5_undo_forget():
     print("\n=== T5. Undo and forget ===")
-    from src.daemon.forget import forget_subject, restorer, snapshot
+    from src.daemon.memory.forget import forget_subject, restorer, snapshot
     from src.memory.entity.entity_manager import EntityManager
 
     d = tempfile.mkdtemp()
@@ -285,7 +285,7 @@ def t6_runtime():
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "knowledge.json"),
                 wonder_path=os.path.join(d, "wonders.json"))
     rt.brain.user = "Khalid"
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     rt.taste = Taste(rt.wonder.kb, user="Khalid", cfg=TasteConfig(), clock=lambda: rt.t[0])
     seen = []
     orig = rt.ash.think
@@ -339,7 +339,7 @@ def t6_runtime():
 
 def t6b_said_to_ash():
     print("\n=== T6b. Said to ASH by name ===")
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     d = tempfile.mkdtemp()
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
     rt.brain.user = "Khalid"
@@ -355,7 +355,7 @@ def t6b_said_to_ash():
 
 def t7_manual_and_control():
     print("\n=== T7. The manual and the control command ===")
-    from src.daemon import manual
+    from src.daemon.selfaware import manual
     from src.daemon.service import DEFAULT_CONFIG
     ids = {e[0]: e[2] for e in manual.ENTRIES}
     check("the manual has likes and dislikes, with the phrases that work",
@@ -369,7 +369,7 @@ def t7_manual_and_control():
     d = tempfile.mkdtemp()
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "k.json"), wonder_path=os.path.join(d, "w.json"))
     rt.brain.user = "Khalid"
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     rt.taste = Taste(rt.wonder.kb, user="Khalid", cfg=TasteConfig(), clock=lambda: rt.t[0])
     rt.taste.observe("I love Interstellar. Ali likes jazz.")
     cs = ControlServer.__new__(ControlServer)
@@ -392,7 +392,7 @@ def t8_this_song():
     rt = te.rig(wonder=True, taste=True, knowledge_path=os.path.join(d, "knowledge.json"),
                 wonder_path=os.path.join(d, "wonders.json"))
     rt.brain.user = "Khalid"
-    from src.daemon.taste import Taste, TasteConfig
+    from src.daemon.memory.taste import Taste, TasteConfig
     rt.taste = Taste(rt.wonder.kb, user="Khalid", cfg=TasteConfig(), clock=lambda: rt.t[0])
     from src.senses.base import Modality, SensorEvent
 

@@ -9,7 +9,7 @@ os.environ.setdefault("ASH_MEMORY_DIR", tempfile.mkdtemp())
 import tst_control as tc  # noqa: E402
 import tst_meaning4 as m4  # noqa: E402
 import tst_wondering as tw  # noqa: E402
-from src.daemon import control, monitors, musicctl  # noqa: E402
+from src.daemon.devices import control, monitors, musicctl  # noqa: E402
 
 check = tw.check
 

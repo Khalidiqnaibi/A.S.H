@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 
 import tst_wondering as tw  # noqa: E402
-from src.daemon.context import Context  # noqa: E402
+from src.daemon.nlu.context import Context  # noqa: E402
 
 check = tw.check
 T0 = tw.T0
@@ -120,7 +120,7 @@ def c3b_lookup_26nov():
     c.heard("Nevermind.")
     c.heard("That's funny.")
     check("reactions and fillers are not subjects", c.resolve("look that up") is None, str(c.resolve("look that up")))
-    from src.daemon import websearch
+    from src.daemon.agenda import websearch
     for t in ("Look up the previous stuff.", "search for that stuff", "look up what I just asked"):
         check(f"{t!r} is left to context, not searched literally", websearch.parse(t) is None, str(websearch.parse(t)))
     check("a real look-up still is one", websearch.parse("look up the previous prime minister of Jordan") is not None)

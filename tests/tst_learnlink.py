@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ASH_BRAIN_STATE", tempfile.mkdtemp())
 import tst_wondering as tw  # noqa: E402
 import tst_modellast as tm  # noqa: E402
-from src.daemon import learnlink, learnweb  # noqa: E402
+from src.daemon.learn import learnlink, learnweb  # noqa: E402
 
 check = tw.check
 
@@ -73,7 +73,7 @@ def main():
         time.sleep(0.1)
     time.sleep(0.3)
     check("a page that will not load is said plainly (not 'nothing to learn')", not used and any("couldn't read anything" in x for x in heard), f"{said} {heard}")
-    from src.daemon import learnlink as _ll
+    from src.daemon.learn import learnlink as _ll
     class _St:
         items = {}
         def save(self): pass
@@ -104,7 +104,7 @@ def main():
     _St2.items = saved
     check("V0b: the whole transcript goes to the document store, minute by minute, named without the site", docs and docs[0][0] == "Pipes" and [m for m, _t in docs[0][2]] == [1, 2, 3, 4, 5]
           and "grep filters lines" in docs[0][2][3][1], str(docs and docs[0]))
-    from src.daemon import videofetch as _vf, videojob as _vj
+    from src.daemon.learn import videofetch as _vf, videojob as _vj
     _saved = (_vf.available, _vf.read_video)
     _vf.available = lambda: {"download": True, "transcribe": True, "frames": True}
     _seen = {}
