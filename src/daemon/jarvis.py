@@ -49,7 +49,7 @@ def _notif_recent(rt, text: str, now: float) -> Optional[str]:
 
 def _doc_ask(rt, text: str, now: float) -> Optional[str]:
     """'What does the book say about making a wheel': the passage of what was read that answers it, with the title and the page (docask.py, passages.py); None when nothing was read (the line goes on)."""
-    from . import docask
+    from .learn import docask
     say, more = docask.answer(rt._passages(), text)
     if say is None:
         return None
@@ -60,7 +60,8 @@ def _doc_ask(rt, text: str, now: float) -> Optional[str]:
 
 def _video_said(rt, text: str, now: float) -> Optional[str]:
     """'What did he just say': the captions of the last half minute before where the player is (its time display on screen), or before the time said ('at 12:30') -- online, a YouTube page with captions, said where it came from (youtube.py)."""
-    from . import youtube, net as net_mod
+    from .learn import youtube
+    from .agenda import net as net_mod
     url = rt._front_url()
     if not url or not youtube.is_video(url):
         return None                                   # not a YouTube page in front: the line goes on (it may be about ASH's own words)
@@ -91,7 +92,7 @@ def _video_said(rt, text: str, now: float) -> Optional[str]:
 
 def _lecture_start(rt, text: str, now: float) -> str:
     """Lecture notes ON, said plainly, and only on the person's word (lecture.py)."""
-    from . import lecture
+    from .learn import lecture
     if rt.privacy.paused:
         return "I'm paused for privacy, so I'm not listening."
     if getattr(rt, "notes", None) is None:
@@ -126,7 +127,7 @@ def _lecture_stop(rt, text: str, now: float) -> str:
 
 def _code_answer(label):
     def f(rt, text, now):
-        from . import codegraph
+        from .selfaware import codegraph
         taught = {}
         try:
             st = rt._learn_store()
@@ -161,7 +162,7 @@ def _needs(rt, text: str, now: float) -> Optional[str]:
     ml = getattr(rt, "misslog", None)
     if ml is None:
         return None
-    from . import missdrive
+    from .learn import missdrive
     kb = getattr(getattr(rt, "wonder", None), "kb", None)
     known = (lambda t: bool(kb.term_known(t) or kb.person_known(t))) if kb is not None else None
     return missdrive.describe_needs(ml, known)
@@ -169,7 +170,7 @@ def _needs(rt, text: str, now: float) -> Optional[str]:
 
 def _week_report(rt, text: str, now: float) -> str:
     import time as _time
-    from . import digest
+    from .companion import digest
     return digest.report_card(rt.cfg.repair_path, rt.cfg.unrouted_path, _time.time(), 168.0)
 
 
@@ -212,13 +213,13 @@ def occasions(rt):
 
 
 def _birthdays_soon(rt, text: str, now: float) -> str:
-    from . import occasions as oc
+    from .agenda import occasions as oc
     return oc.say_upcoming(occasions(rt).upcoming(now, 30))
 
 
 def _gift_idea(rt, text: str, now: float) -> Optional[str]:
     """'What should I get Omar for his birthday': what Omar is known to like (taste.py) and how long is left; no invented product (occasions.py)."""
-    from . import occasions as oc
+    from .agenda import occasions as oc
     if not re.search(r"\b(?:gift|present|birthday|like|enjoy|want)\b", text, re.I):
         return None                    # "what should I buy my mother" is not a gift question unless it says so
     who = oc.person_in(text)
@@ -240,7 +241,8 @@ def _gift_idea(rt, text: str, now: float) -> Optional[str]:
 def _decide(rt, text: str, now: float) -> Optional[str]:
     """'Should I learn Rust or Go': what is held on each option side by side, with your constraints checked; None (the line goes on) when nothing is held and nothing applies (decide.py)."""
     import os
-    from . import decide, maker
+    from .agenda import decide
+    from .learn import maker
     opts = decide.parse_options(text)
     if not opts:
         return None
@@ -267,7 +269,8 @@ def _decide(rt, text: str, now: float) -> Optional[str]:
 
 def _ask_other(rt, text: str, now: float) -> str:
     """'Ask that to Gemini': say exactly what will be opened and passed on, and do it only on a yes (askother.py)."""
-    from . import askother, clipboard
+    from .agenda import askother
+    from .devices import clipboard
     if not askother.is_ask(text):
         return None                    # a command that names an app ('switch to Claude then shut down') is not a request to send a question there
     key = askother.assistant(text)
@@ -297,7 +300,8 @@ def _ask_other(rt, text: str, now: float) -> str:
 
 def _debrief(rt, text: str, now: float) -> str:
     """Wrap up: what was learned and told today, the quiz, the reviews due, and tomorrow (debrief.py)."""
-    from . import debrief, study
+    from .agenda import debrief
+    from .learn import study
     st = rt._learn_store()
     try:
         due = study.due(st, now)
@@ -504,7 +508,7 @@ def goals(rt):
 
 
 def _research(rt, text: str, now: float) -> Optional[str]:
-    from . import delegate, net as net_mod
+    from .agenda import delegate, net as net_mod
     p = delegate.parse_goal(text)
     if p is None:
         return None
@@ -531,7 +535,7 @@ def _research(rt, text: str, now: float) -> Optional[str]:
 
 
 def _webwatch(rt, text: str, now: float) -> str:
-    from . import delegate
+    from .agenda import delegate
     ww = getattr(rt, "_webwatch", None)
     if ww is None:
         ww = rt._webwatch = delegate.WebWatchers(clock=lambda: rt.clock())
@@ -552,7 +556,7 @@ def _webwatch(rt, text: str, now: float) -> str:
 def deliver_step(rt, now: float, quiet: bool) -> None:
     """Finished research goals whose time has come, and web watchers that are due: one line each, through the gate, once."""
     from src.senses.base import Modality, SensorEvent
-    from . import net as net_mod
+    from .agenda import net as net_mod
     if quiet:
         return
 
