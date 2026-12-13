@@ -89,11 +89,8 @@ def _docs() -> Dict[str, str]:
 
 
 def _handlers() -> List[str]:
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = open(os.path.join(here, "ambient.py"), encoding="utf8").read()
-    i = src.index("def _rules(self, ev, now")
-    j = src.index("\n    def ", i + 10)
-    return list(dict.fromkeys(re.findall(r"self\.(_\w+)\(", src[i:j])))
+    from .routes import handler_names
+    return handler_names()
 
 
 def _quoted(doc: str) -> List[str]:

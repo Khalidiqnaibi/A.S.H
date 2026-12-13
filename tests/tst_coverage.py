@@ -112,10 +112,8 @@ BASELINE = {
 
 
 def handlers():
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "ambient.py"), encoding="utf8").read()
-    i = src.index("def _rules_chain(self, ev, now")
-    j = src.index("\n    def ", i + 10)
-    return list(dict.fromkeys(re.findall(r"self\.(_\w+)\(", src[i:j])))
+    from daemon.routes import handler_names
+    return handler_names()
 
 
 def main():

@@ -20,6 +20,7 @@ def main():
     check("a name is still a name", toasts.first_line("<toast><text>Omar</text><text>hi</text></toast>") == "Omar")
     print("\n=== F2. The face's small yes ===")
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "ambient.py"), encoding="utf-8").read()
+    src += "".join(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", n), encoding="utf-8").read() for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon")) if n.startswith("rt_"))
     check("no call plays an animation the face does not have", '_play("nod"' not in src)
     from src.face import bridge
     check("'acknowledge' is one the bridge plays", '"acknowledge"' in open(bridge.__file__, encoding="utf-8").read())

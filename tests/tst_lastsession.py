@@ -435,6 +435,7 @@ def l6_voice():
     import re
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", "ambient.py"),
                encoding="utf-8").read()
+    src += "".join(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon", n), encoding="utf-8").read() for n in os.listdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "daemon")) if n.startswith("rt_"))
     check("no prompt tells the model 'the user did not ask you anything' any more", "the user did not ask you" not in src)
     from src.daemon.ambient import AmbientRuntime, NO_MODEL_TEXT
     cues = AmbientRuntime._CUES

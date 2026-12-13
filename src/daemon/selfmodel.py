@@ -198,7 +198,7 @@ def running_line(started_at: Optional[float]) -> str:
         return "I can't read my own version from here (no git checkout next to me)."
     s = f"I'm on commit {sha} ({when}): {subj[:90]}."
     try:
-        newest = max(os.path.getmtime(os.path.join(root, "src", "daemon", f)) for f in ("ambient.py", "codegraph.py", "meaning.py") if os.path.exists(os.path.join(root, "src", "daemon", f)))
+        newest = max(os.path.getmtime(os.path.join(root, "src", "daemon", f)) for f in ("ambient.py", "codegraph.py", "meaning.py", "routes.py", *(n for n in os.listdir(os.path.join(root, "src", "daemon")) if n.startswith("rt_"))) if os.path.exists(os.path.join(root, "src", "daemon", f)))
         if started_at and newest > float(started_at) + 5:
             s += f" The code on disk changed {int((time.time() - newest) // 60)} minutes ago, after I started, so what I'm running is older than what is here: restart me to load it."
     except Exception:
