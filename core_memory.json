@@ -511,5 +511,14 @@
     "hard": false,
     "created_at": 1795871897.312027,
     "updated_at": 1795871897.312027
+  },
+  "core_remember_this_is_how_you_open": {
+    "rule_id": "core_remember_this_is_how_you_open",
+    "category": "standard",
+    "text": "remember this is how you open your clipboard: win + v",
+    "priority": 5,
+    "hard": false,
+    "created_at": 1796816985.162241,
+    "updated_at": 1796816985.162241
   }
 }

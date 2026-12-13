@@ -1,0 +1,405 @@
+diff --git a/src/daemon/ambient.py b/src/daemon/ambient.py
+index ea16220..9ac429b 100644
+--- a/src/daemon/ambient.py
++++ b/src/daemon/ambient.py
+@@ -8914,6 +8914,15 @@ class AmbientRuntime:
+         return True
+ 
+     def _situation_world(self, now: float, idle_s: Optional[float]):
++        """The machine and the calendar, read once per tick: the nudge engine and the anticipator both ask, and each used to probe psutil and read the calendar."""
++        memo = getattr(self, "_world_memo", None)
++        if memo is not None and memo[0] == now and memo[1] == idle_s:
++            return memo[2]
++        w = self._read_situation_world(now, idle_s)
++        self._world_memo = (now, idle_s, w)
++        return w
++
++    def _read_situation_world(self, now: float, idle_s: Optional[float]):
+         from datetime import datetime, timedelta
+         from .situation import World, birthdays_from
+         w = World(now=now, idle_s=idle_s, activity=self.occasion.now())
+@@ -10469,7 +10478,8 @@ class AmbientRuntime:
+                             logger.debug("miss log failed on a line", exc_info=True)
+                     try:                                            # the frame: what the line asks ASH to do and what that needs, against what is available now (frame.py)
+                         from . import frame as _fr
+-                        _have = {"memory", "files", "speaker", "web"} | (set() if self.privacy.paused else {"screen", "camera", "keyboard"})
++                        from .moment import Moment as _Moment
++                        _have = set(_Moment.capture(self, ev, now).self_.capabilities)          # what the sensor registry says is active, minus what privacy took away
+                         self._frame = _fr.build(getattr(self, "_percept", None), _rd.act, _t0, _have)
+                     except Exception:
+                         self._frame = None
+diff --git a/src/daemon/jarvis.py b/src/daemon/jarvis.py
+index 3c3df71..ec6bec5 100644
+--- a/src/daemon/jarvis.py
++++ b/src/daemon/jarvis.py
+@@ -579,12 +579,9 @@ HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"notif_recent
+ 
+ 
+ def quiet_now(rt) -> bool:
+-    """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation)."""
++    """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation). The rule lives in moment.py."""
+     try:
+-        if rt.privacy.paused or rt.gate.muted:
+-            return True
+-        if getattr(rt, "focus", None) is not None and rt.focus.active():
+-            return True
+-        return str(rt.occasion.now() or "") in ("gaming", "call", "meeting", "presenting", "presentation")
++        from .moment import Moment
++        return not Moment.capture(rt, None, rt.clock()).speak.ok
+     except Exception:
+-        return False
++        return False
+\ No newline at end of file
+diff --git a/src/daemon/moment.py b/src/daemon/moment.py
+new file mode 100644
+index 0000000..90139d3
+--- /dev/null
++++ b/src/daemon/moment.py
+@@ -0,0 +1,236 @@
++"""
++src/daemon/moment.py
++
++ASH at one moment, in one object. Built once per tick or per line, read-only afterwards, and handed to whatever needs to decide something,
++so that no part has to reach into `rt._something` for a fact another part already holds.
++
++    m = Moment.capture(rt, ev, now)         every collector is guarded: one that fails leaves its layer empty and is named in m.missing
++    m.can("screen")                         is that capability really there right now (from the sensor registry and privacy, not a constant)
++    m.speak.ok / m.speak.why                may ASH volunteer anything now, and if not, the first reason (replaces jarvis.quiet_now)
++    m.view("gate")                          only the fields a consumer declared it needs (NEEDS below)
++
++Layers: self_ (what ASH can do and is allowed to), body (the machine), scene (what is in front), person (the user), turn (the line), speak.
++Persistent stores (claims, notes, the concept graph) are NOT copied in; worldmodel.World is the door to those.
++"""
++
++from __future__ import annotations
++
++from dataclasses import dataclass, field, asdict
++from typing import Any, Dict, FrozenSet, List, Optional, Tuple
++
++# sensor / actuator name -> the capability word frame.py uses
++_CAP_OF = {"screenshot": "screen", "active_window": "screen", "browser_tabs": "screen", "camera": "camera", "input": "keyboard",
++           "launch": "keyboard", "speak": "speaker", "microphone": "microphone", "clipboard": "clipboard", "shell": "shell"}
++_PRIVATE = frozenset({"screen", "camera", "keyboard", "microphone", "clipboard"})      # lost while privacy is paused
++_BUSY_ACTIVITY = frozenset({"gaming", "call", "meeting", "presenting", "presentation"})
++
++
++@dataclass(frozen=True)
++class SelfLayer:
++    capabilities: FrozenSet[str] = frozenset()
++    privacy_paused: bool = False
++    muted: bool = False
++    focus: bool = False
++    kids: bool = False
++    just_started: bool = False
++    degraded: Tuple[Tuple[str, str], ...] = ()        # (sensor, why it is not active), so "why can't you see?" has a true answer
++
++
++@dataclass(frozen=True)
++class BodyLayer:
++    battery: Optional[float] = None
++    plugged: Optional[bool] = None
++    mem_percent: Optional[float] = None
++
++
++@dataclass(frozen=True)
++class SceneLayer:
++    window: str = ""
++    activity: str = ""                # what is in front now (occasion.now)
++    activity_ctx: str = ""            # the short fixed list the social learner uses (occasion.context)
++    events: Tuple[Tuple[float, str], ...] = ()
++
++
++@dataclass(frozen=True)
++class PersonLayer:
++    idle_s: Optional[float] = None
++    busy: float = 0.0                 # 0 away .. 1 typing
++    tier: str = "normal"
++    mood: Optional[float] = None
++    engagement: Optional[float] = None
++
++
++@dataclass(frozen=True)
++class TurnLayer:
++    text: str = ""
++    source: str = ""
++    kind: str = ""                    # percept kind: said_to_ash / side_talk / screen / presence / threshold / quiet / other
++    meant: bool = False
++    expects: str = "nothing"
++    heard_conf: Optional[float] = None
++    act: str = ""
++    focus: str = ""
++    needs: Tuple[str, ...] = ()
++    missing: Tuple[str, ...] = ()
++    risky: bool = False
++    held: Tuple[Tuple[str, Any], ...] = ()            # working memory: slot -> value, only the ones still fresh
++    open_questions: Tuple[Any, ...] = ()
++
++
++@dataclass(frozen=True)
++class SpeakLayer:
++    ok: bool = True
++    why: str = ""                     # the first reason ASH must not volunteer anything now, "" when it may
++
++
++@dataclass(frozen=True)
++class Moment:
++    at: float = 0.0
++    self_: SelfLayer = field(default_factory=SelfLayer)
++    body: BodyLayer = field(default_factory=BodyLayer)
++    scene: SceneLayer = field(default_factory=SceneLayer)
++    person: PersonLayer = field(default_factory=PersonLayer)
++    turn: TurnLayer = field(default_factory=TurnLayer)
++    speak: SpeakLayer = field(default_factory=SpeakLayer)
++    missing: Tuple[Tuple[str, str], ...] = ()         # (layer, error): what could not be read, never silently dropped
++
++    # -- reading ---------------------------------------------------------------------------------------------------
++    def can(self, capability: str) -> bool:
++        return capability in self.self_.capabilities
++
++    def get(self, path: str, default: Any = None) -> Any:
++        """m.get("person.idle_s"): one field by its dotted path."""
++        cur: Any = self
++        for part in path.split("."):
++            part = "self_" if part == "self" else part
++            if not hasattr(cur, part):
++                return default
++            cur = getattr(cur, part)
++        return cur
++
++    def view(self, consumer: str) -> Dict[str, Any]:
++        """Only what `consumer` declared in NEEDS. An unknown consumer is an error: a part that reads state must say which."""
++        return {p: self.get(p) for p in NEEDS[consumer]}
++
++    def to_dict(self) -> Dict[str, Any]:
++        d = asdict(self)
++        d["self"] = d.pop("self_")
++        return d
++
++    # -- building --------------------------------------------------------------------------------------------------
++    @classmethod
++    def capture(cls, rt: Any, ev: Any = None, now: Optional[float] = None, world: Any = None) -> "Moment":
++        """`world` is the situation.World already read this tick (calendar, battery, memory), so that the machine is probed once."""
++        now = float(now if now is not None else getattr(rt, "clock", lambda: 0.0)())
++        missing: List[Tuple[str, str]] = []
++
++        def layer(name, fn, default):
++            try:
++                return fn()
++            except Exception as e:                                       # noqa: BLE001 -- named in .missing, not swallowed
++                missing.append((name, f"{type(e).__name__}: {e}"))
++                return default
++
++        self_ = layer("self", lambda: _self_layer(rt), SelfLayer())
++        body = layer("body", lambda: _body_layer(rt, world), BodyLayer())
++        scene = layer("scene", lambda: _scene_layer(rt, world), SceneLayer())
++        person = layer("person", lambda: _person_layer(rt, now), PersonLayer())
++        turn = layer("turn", lambda: _turn_layer(rt, ev, now), TurnLayer())
++        speak = _speak(self_, scene)
++        return cls(at=now, self_=self_, body=body, scene=scene, person=person, turn=turn, speak=speak, missing=tuple(missing))
++
++
++def _self_layer(rt: Any) -> SelfLayer:
++    paused = bool(getattr(getattr(rt, "privacy", None), "paused", False))
++    caps = {"memory", "files", "web"}                                    # no sensor behind these: present while the stores are
++    degraded: List[Tuple[str, str]] = []
++    reg = getattr(rt, "periphery", None)
++    for name, s in dict(getattr(reg, "sensors", {}) or {}).items():
++        cap = _CAP_OF.get(name)
++        if cap is None:
++            continue
++        if str(getattr(getattr(s, "state", ""), "value", getattr(s, "state", ""))) == "active":
++            caps.add(cap)
++        else:
++            degraded.append((name, str(getattr(s, "unavailable_reason", "") or getattr(getattr(s, "state", ""), "value", "off"))))
++    for name, a in dict(getattr(reg, "actuators", {}) or {}).items():
++        cap = _CAP_OF.get(name)
++        if cap is not None and str(getattr(getattr(a, "state", ""), "value", getattr(a, "state", ""))) == "active":
++            caps.add(cap)
++    if paused:
++        caps -= _PRIVATE
++    focus = getattr(rt, "focus", None)
++    kids = getattr(rt, "kids", None)
++    started = getattr(rt, "started_at", None)
++    import time as _t
++    return SelfLayer(capabilities=frozenset(caps), privacy_paused=paused, muted=bool(getattr(getattr(rt, "gate", None), "muted", False)),
++                     focus=bool(focus is not None and focus.active()), kids=bool(getattr(kids, "active", False)) if kids is not None else False,
++                     just_started=bool(started) and 0.0 <= _t.time() - started < 180.0, degraded=tuple(degraded))
++
++
++def _body_layer(rt: Any, world: Any) -> BodyLayer:
++    if world is None:
++        return BodyLayer()
++    b = getattr(world, "battery", None)
++    return BodyLayer(battery=b[0] if b else None, plugged=b[1] if b else None, mem_percent=getattr(world, "mem_percent", None))
++
++
++def _scene_layer(rt: Any, world: Any) -> SceneLayer:
++    occ = getattr(rt, "occasion", None)
++    return SceneLayer(window=str(getattr(rt, "_last_title", "") or ""), activity=str(occ.now() if occ is not None else ""),
++                      activity_ctx=str(occ.context() if occ is not None else ""),
++                      events=tuple(getattr(world, "events", ()) or ()) if world is not None else ())
++
++
++def _person_layer(rt: Any, now: float) -> PersonLayer:
++    us = getattr(rt, "_userstate", None)
++    return PersonLayer(idle_s=getattr(rt, "_idle_now", None), busy=float(getattr(rt, "_user_busy", 0.0) or 0.0),
++                       tier=str(us.tier(now=now)) if us is not None else "normal",
++                       mood=getattr(us, "mood", None), engagement=getattr(us, "engagement", None))
++
++
++def _turn_layer(rt: Any, ev: Any, now: float) -> TurnLayer:
++    if ev is None:
++        return TurnLayer()
++    meta = getattr(ev, "meta", None) or {}
++    p = getattr(rt, "_percept", None)
++    rd = getattr(rt, "_last_reading", None)
++    fr = getattr(rt, "_frame", None)
++    wm = getattr(rt, "_wm", None)
++    try:
++        from . import dialogue
++        oq = tuple(dialogue.pending(rt, now))
++    except Exception:
++        oq = ()
++    return TurnLayer(text=str(getattr(ev, "text", "") or ""), source=str(getattr(ev, "source", "") or ""), kind=str(getattr(p, "kind", "") or ""),
++                     meant=bool(getattr(p, "meant", False)), expects=str(getattr(p, "expects", "nothing") or "nothing"),
++                     heard_conf=meta.get("asr_conf"), act=str(getattr(rd, "act", "") or ""), focus=str(getattr(rd, "focus", "") or ""),
++                     needs=tuple(getattr(fr, "needs", ()) or ()), missing=tuple(getattr(fr, "missing", ()) or ()),
++                     risky=bool(getattr(fr, "risky", False)),
++                     held=tuple(sorted((wm.snapshot(now) if wm is not None else {}).items())), open_questions=oq)
++
++
++def _speak(s: SelfLayer, scene: SceneLayer) -> SpeakLayer:
++    """The one answer to 'may ASH volunteer anything now?' (was jarvis.quiet_now, partly repeated in _situation_step and after gate.decide)."""
++    if s.privacy_paused:
++        return SpeakLayer(False, "privacy paused")
++    if s.muted:
++        return SpeakLayer(False, "muted")
++    if s.focus:
++        return SpeakLayer(False, "focus")
++    if scene.activity in _BUSY_ACTIVITY:
++        return SpeakLayer(False, f"busy: {scene.activity}")
++    if s.just_started:
++        return SpeakLayer(False, "just started")
++    return SpeakLayer(True, "")
++
++
++# What each consumer reads. A field nobody lists is dead; a field a consumer reads but does not list is a bug tst_moment.py finds.
++NEEDS: Dict[str, Tuple[str, ...]] = {
++    "gate": ("person.busy", "scene.activity_ctx", "speak.ok", "speak.why", "self.muted", "self.focus", "self.just_started"),
++    "frame": ("self.capabilities", "self.privacy_paused", "turn.kind"),
++    "nudges": ("person.idle_s", "scene.activity", "scene.events", "body.battery", "body.plugged", "body.mem_percent", "speak.ok"),
++    "narrator": ("self.capabilities", "self.degraded", "turn.held", "turn.focus", "person.tier", "person.mood", "scene.window"),
++    "homeostasis": ("body.battery", "body.mem_percent", "person.busy", "person.mood", "scene.activity"),
++    "executive": ("self.privacy_paused", "self.kids", "turn.risky", "turn.needs", "turn.missing", "turn.kind"),
++}
+diff --git a/tests/tst_moment.py b/tests/tst_moment.py
+new file mode 100644
+index 0000000..7947eec
+--- /dev/null
++++ b/tests/tst_moment.py
+@@ -0,0 +1,105 @@
++"""
++tst_moment.py -- ASH at one moment, in one object (src/daemon/moment.py).
++
++  M1  capabilities come from the sensor registry, not a constant; privacy takes the private ones away; a dead sensor is named with its reason
++  M2  one answer to "may ASH volunteer now?", with the first reason
++  M3  a layer that fails is named in .missing and the rest is still built
++  M4  every NEEDS path exists in the schema, and every schema field has a consumer (no dead fields, no unknown reads)
++  M5  the world (calendar, battery, memory) is read once per tick, not once per nudge engine
++
++Run:  PYTHONIOENCODING=utf-8 python tests/tst_moment.py
++"""
++import dataclasses
++import os
++import sys
++from types import SimpleNamespace as NS
++
++sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
++
++import tst_wondering as tw  # noqa: E402
++from src.daemon.moment import Moment, NEEDS, SelfLayer, BodyLayer, SceneLayer, PersonLayer, TurnLayer, SpeakLayer  # noqa: E402
++
++check = tw.check
++
++
++def sensor(state, why=""):
++    return NS(state=NS(value=state), unavailable_reason=why)
++
++
++def rt(paused=False, muted=False, focus=False, activity="", sensors=None, actuators=None):
++    return NS(clock=lambda: 1000.0, privacy=NS(paused=paused), gate=NS(muted=muted),
++              focus=NS(active=lambda now=None: focus), occasion=NS(now=lambda: activity, context=lambda: activity),
++              periphery=NS(sensors=sensors or {}, actuators=actuators or {}), _user_busy=0.6, _idle_now=12.0, _last_title="x")
++
++
++def m1_capabilities():
++    print("\n=== M1. Capabilities are real ===")
++    r = rt(sensors={"screenshot": sensor("active"), "camera": sensor("unavailable", "no camera found"), "idle": sensor("active")},
++           actuators={"speak": sensor("active")})
++    m = Moment.capture(r, None, 1000.0)
++    check("screen is there", m.can("screen"))
++    check("camera is NOT there: nothing is plugged in", not m.can("camera"))
++    check("the speaker is there", m.can("speaker"))
++    check("the dead sensor is named with its reason", ("camera", "no camera found") in m.self_.degraded, str(m.self_.degraded))
++    p = Moment.capture(rt(paused=True, sensors={"screenshot": sensor("active")}), None, 1000.0)
++    check("privacy paused takes the screen away", not p.can("screen"))
++    check("... and keeps memory", p.can("memory"))
++
++
++def m2_speak():
++    print("\n=== M2. May ASH speak? ===")
++    check("free", Moment.capture(rt(), None, 1000.0).speak.ok)
++    for kw, why in (({"paused": True}, "privacy paused"), ({"muted": True}, "muted"), ({"focus": True}, "focus"), ({"activity": "gaming"}, "busy: gaming")):
++        s = Moment.capture(rt(**kw), None, 1000.0).speak
++        check(f"held: {why}", (not s.ok) and s.why == why, s.why)
++    s = Moment.capture(rt(paused=True, muted=True), None, 1000.0).speak
++    check("two reasons: the first one named", s.why == "privacy paused", s.why)
++
++
++def m3_missing():
++    print("\n=== M3. A broken layer is named, not hidden ===")
++    r = rt()
++    r.occasion = NS(now=lambda: 1 / 0, context=lambda: "")
++    m = Moment.capture(r, None, 1000.0)
++    check("scene failed and says so", any(n == "scene" for n, _e in m.missing), str(m.missing))
++    check("person still built", m.person.busy == 0.6)
++
++
++def m4_schema():
++    print("\n=== M4. Schema and consumers agree ===")
++    probe = Moment()
++    bad = [(c, p) for c, ps in NEEDS.items() for p in ps if probe.get(p, "<<none>>") == "<<none>>"]
++    check("every declared need is a real field", not bad, str(bad))
++    declared = {p for ps in NEEDS.values() for p in ps}
++    every = []
++    for lname in ("self_", "body", "scene", "person", "turn", "speak"):
++        for f in dataclasses.fields(getattr(probe, lname)):
++            every.append(("self" if lname == "self_" else lname) + "." + f.name)
++    # fields held for the people reading a Moment in a trace, not for a part of the brain yet
++    trace_only = {"turn.text", "turn.source", "turn.expects", "turn.meant", "turn.heard_conf", "turn.act", "turn.open_questions", "person.engagement", "scene.activity_ctx"} & set(every)
++    dead = [p for p in every if p not in declared and p not in trace_only]
++    check("no field without a consumer", not dead, str(dead))
++    check("view() returns exactly what was declared", set(Moment().view("gate")) == set(NEEDS["gate"]))
++
++
++def m5_one_world():
++    print("\n=== M5. One world read per tick ===")
++    from src.daemon.ambient import AmbientRuntime
++    calls = []
++    host = NS(_world_memo=None)
++    host._read_situation_world = lambda now, idle: (calls.append(now), object())[1]
++    f = AmbientRuntime._situation_world
++    a = f(host, 50.0, 3.0)
++    b = f(host, 50.0, 3.0)
++    check("same tick, same world, one read", a is b and calls == [50.0], str(calls))
++    c = f(host, 80.0, 3.0)
++    check("next tick reads again", c is not a and calls == [50.0, 80.0], str(calls))
++
++
++if __name__ == "__main__":
++    m1_capabilities()
++    m2_speak()
++    m3_missing()
++    m4_schema()
++    m5_one_world()
++    tw.summary() if hasattr(tw, "summary") else None

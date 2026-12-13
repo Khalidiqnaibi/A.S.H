@@ -205,7 +205,7 @@ def occasions(rt):
     o = getattr(rt, "_occasions_obj", None)
     if o is None:
         import os
-        from .occasions import Occasions
+        from .agenda.occasions import Occasions
         base = getattr(rt.cfg, "life_dir", None)
         o = rt._occasions_obj = Occasions(os.path.join(base, "occasions.json") if base else None, clock=lambda: rt.clock())
     return o
@@ -323,7 +323,7 @@ def recsys(rt):
     r = getattr(rt, "_recsys", None)
     if r is None:
         import os
-        from .recsys import Recommender
+        from .agenda.recsys import Recommender
         base = getattr(rt.cfg, "life_dir", None)
         r = rt._recsys = Recommender(clock=lambda: rt.clock(), path=os.path.join(base, "recsys.json") if base else None)
     return r
@@ -331,7 +331,7 @@ def recsys(rt):
 
 def rec_ctx(rt, now: float):
     from datetime import datetime
-    from .recsys import Ctx
+    from .agenda.recsys import Ctx
     try:
         sitting = rt.care.at_it(now) / 60.0 if rt.care is not None else 0.0
     except Exception:
@@ -360,7 +360,7 @@ def _do_candidate(rt, c) -> str:
 
 
 def _offer(rt, kinds, now: float, empty: str) -> str:
-    from .recsys import gather
+    from .agenda.recsys import gather
     r = recsys(rt)
     ctx = rec_ctx(rt, now)
     got = r.pick(gather(rt, ctx), ctx, 2, kinds)
@@ -409,7 +409,7 @@ def _rec_less(rt, text: str, now: float) -> str:
 
 # ---- anticipation (anticipate.py): items 6-10 -----------------------------------------------------------------------------------------------
 def anticipation_context(rt, now: float, idle_s: Optional[float] = None):
-    from .anticipate import AnticipationContext
+    from .agenda.anticipate import AnticipationContext
     nudge_context = rt._nudge_context(now, idle_s)
     context = AnticipationContext(now=now, idle_s=float(idle_s or 0.0), activity=str(nudge_context.activity or ""))
     context.events = [(s, t, 0.0) for s, t in nudge_context.events]
@@ -461,7 +461,7 @@ def anticipation_context(rt, now: float, idle_s: Optional[float] = None):
 
 def anticipate_step(rt, now: float, idle_s: Optional[float] = None) -> None:
     """Every half minute or so: at most one prepared offer, through the attention gate, once, with its reason; none when quiet (a game, a call, private mode...)."""
-    from .anticipate import Anticipator, Habits
+    from .agenda.anticipate import Anticipator, Habits
     from src.senses.base import Modality, SensorEvent
     a = getattr(rt, "_anticipator", None)
     if a is None:
@@ -497,7 +497,7 @@ def goals(rt):
     g = getattr(rt, "_goals", None)
     if g is None:
         import os
-        from .delegate import Goals
+        from .agenda.delegate import Goals
         base = getattr(rt.cfg, "life_dir", None)
         g = rt._goals = Goals(os.path.join(base, "goals.json") if base else None, clock=lambda: rt.clock())
     return g
@@ -581,7 +581,7 @@ HANDLERS: Dict[str, Callable[[Any, str, float], Optional[str]]] = {"notif_recent
 def quiet_now(rt) -> bool:
     """True when a proactive line must not be offered: private or paused, muted, focus, and busy moments (a game, a call, a presentation). The rule lives in moment.py."""
     try:
-        from .moment import Moment
+        from .companion.moment import Moment
         return not Moment.capture(rt, None, rt.clock()).speak.ok
     except Exception:
         return False
