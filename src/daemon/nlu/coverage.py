@@ -6,7 +6,7 @@ Every `_xxx_request` / step handler in ambient._rules is listed here as one of:
   regex             -- reached by wording rules only: the work queue. tests/tst_coverage.py fails when this list GROWS or a handler is missing, so converting one shrinks the number and adding one by regex alone is caught.
 """
 COVERAGE = {
-    "_ustate_heard": "conversational", "_which_part_request": "conversational", "_role_statement": "conversational", "_remember_about_request": "conversational", "_wmem": "conversational", "_how_sure_request": "conversational", "_where_was_i_request": "conversational", "_brain_scan_request": "conversational",
+    "_ustate_heard": "conversational", "_which_part_request": "conversational", "_role_statement": "conversational", "_remember_about_request": "conversational", "_how_sure_request": "conversational", "_where_was_i_request": "conversational", "_brain_scan_request": "conversational",
     # reached by meaning (encoder + example sentences)
     "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish", "_constraints_request": "meaning:my_rules", "_lexicon_request": "meaning:lexicon_list", "_thinking_request": "meaning:think_start", "_maker_request": "meaning:maker_builds", "_videonotes_request": "meaning:video_notes", "_recommend_request": "meaning:recommend_video", "_projects_request": "meaning:project_list", "_memdesk_request": "meaning:memory_ask", "_manualdesk_request": "meaning:manual_find", "_planning_request": "meaning:plan_breakdown",
     "_listfolder_request": "meaning:listfolder", "_selfknow_request": "meaning:model", "_capability_request": "meaning:teach_how", "_selfmodel_request": "meaning:know_all",
@@ -21,8 +21,8 @@ COVERAGE = {
     "_insult_request": "a bare insult is feedback about the last answer, recognised by the line being nothing but the insult: there is no feature to reach",
     "_backchannel_request": "conversational", "_ask_followthrough": "conversational", "_correction_step": "conversational", "_dangling_request": "conversational",
     "_redo_request": "conversational", "_followup_request": "conversational", "_dryrun_request": "conversational", "_misheard_request": "conversational",
-    "_correct_request": "conversational", "_context_step": "conversational", "_play_step": "conversational", "_wonder_hear": "conversational", "_wonder_say": "conversational",
-    "_guest_action": "conversational", "_user_source": "conversational", "_statement_request": "conversational",
+    "_correct_request": "conversational", "_context_step": "conversational", "_play_step": "conversational", "_wonder_hear": "conversational",
+    "_guest_action": "conversational", "_statement_request": "conversational",
     "_courtesy_request": "conversational", "_cheer_request": "conversational", "_honest_request": "conversational", "_dispute_request": "conversational",
     "_provenance_request": "conversational", "_user_mood_request": "conversational", "_feelings_request": "conversational", "_asks_request": "conversational",
     "_free_moment_request": "conversational", "_kids_request": "conversational", "_learn_alias": "conversational",
@@ -35,7 +35,6 @@ JUSTIFY = {
     "_brain_scan_request": "'brain scan' reads ASH's own state (dial, modulators, working memory, episodes); it is introspection, not a feature",
     "_how_sure_request": "'how sure are you' is about the last answer's route and grounding, not a feature",
     "_where_was_i_request": "'where was I' is about the person's own last episodes before a break, not a feature",
-    "_wmem": "working memory is read to resolve 'it' and 'that' in any line; it is the context of a line, not a feature reached by words",
     "_remember_about_request": "'what do you remember about X' asks across every store by the subject named; the subject is open text, not a feature",
     "_ustate_heard": "every line goes into the person's record once; 'talk more' / 'talk less' set the dial by fixed words, like the brevity switch",
     "_which_part_request": "'which part of you answered that?' is about the last turn's route, not a feature",
@@ -52,9 +51,7 @@ JUSTIFY = {
     "_context_step": "'open it' / 'who was that' resolve pronouns against the last app or person",
     "_play_step": "the answer to a game in progress is read against the game",
     "_wonder_hear": "the answer to a question ASH asked from curiosity is read against that question",
-    "_wonder_say": "speaking helper for the wondering pass, not a request",
     "_guest_action": "a guest's voice is handled by who is speaking, not by what is said",
-    "_user_source": "a source check, not a request",
     "_statement_request": "a plain statement about what the user is doing is acknowledged by its shape (a first-person statement), not a feature",
     "_courtesy_request": "thanks, goodbye and good night are social acts with no feature behind them",
     "_cheer_request": "praise and encouragement are about tone, not a feature",

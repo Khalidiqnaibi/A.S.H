@@ -456,17 +456,11 @@ class LinesMixin:
         return True
 
     def _resolve_step(self, ev, now: float) -> bool:
+        """What is left of the old inline block: \"it\" and \"that\" are resolved against working memory and the line rewritten. (The six handlers that were in it
+        before this are routes of their own now: routes.py.)"""
         guest = bool((getattr(ev, "meta", None) or {}).get("guest"))
         loose = bool((getattr(ev, "meta", None) or {}).get("read_as"))
         if not guest and not loose and self._user_source(ev):
-            if self._ustate_heard(ev, now):
-                return True
-            if self._which_part_request(ev, now):
-                return True
-            if self._remember_about_request(ev, now):
-                return True
-            if self._how_sure_request(ev, now) or self._where_was_i_request(ev, now) or self._brain_scan_request(ev, now):
-                return True
             try:
                 from ..nlu.turnstate import resolve
                 _r = resolve(str(getattr(ev, "text", "") or ""), self._wmem(), now)

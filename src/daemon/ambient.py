@@ -280,6 +280,7 @@ class AmbientConfig:
     route_classify: bool = True
     route_accept: float = 0.6     # a route must score at least this to be picked
     route_band: float = 0.05      # other routes this close to the best one count too: "multiple"
+    route_log_path: Optional[str] = None   # where every classified line is written (routes.jsonl): what each route scored, what was picked, who took it
     arbiter: bool = False         # questions that can be answered from several places are decided, not hard-wired (arbiter.py)
     arbiter_path: Optional[str] = None
     courtesy: bool = False        # "thanks", "later", "good night" answered by rule, no model (courtesy.py)

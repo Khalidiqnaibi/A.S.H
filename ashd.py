@@ -375,6 +375,7 @@ def main() -> int:
                 loose_commands=bool(rcfg.get("loose_commands", True)),
                 notes=bool(cfg.get("notes", {}).get("enabled", True)),
                 courtesy=bool(cfg.get("courtesy", {}).get("enabled", True)),
+                route_log_path=os.path.join(os.getcwd(), "state", "routes.jsonl"),
                 arbiter=bool(cfg.get("arbiter", {}).get("enabled", True)),
                 arbiter_path=os.path.join(os.getcwd(), "state", "arbiter.json"),
                 notes_path=os.path.join(os.getcwd(), "state", "notes.json"),

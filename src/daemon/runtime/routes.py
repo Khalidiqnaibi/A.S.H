@@ -13,14 +13,26 @@ With a sentence encoder, the routes that have SEEDS can be picked by meaning (cl
   none      priority order, as without an encoder.
 A picked route that declines costs nothing: the rest follow in priority order, and no route is asked twice.
 Everything up to PINNED_UNTIL (kids mode, pending replies, privacy and mic commands) always goes first.
+
+Every line the classifier looked at is written to DecisionLog (state/routes.jsonl): what each seeded route scored, what was picked, and which route in fact
+took the line. `python -m src.daemon.runtime.routes_report state/routes.jsonl` turns that into precision and recall at each threshold, so route_accept and
+route_band are set from lines, not guessed.
+
+What a rule catches teaches the classifier, as _honest_request teaches its chooser: a seeded route that takes a line, by whatever path, keeps the line as an
+example of itself; a line the classifier sent to a route that declined, and that another route then took, is kept as an ordinary line (NONE).
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
+import threading
+import time
+from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from ..nlu.chooser import NONE
 
@@ -41,6 +53,7 @@ def CORRECTIONS_ON(rt, ev, guest, loose): return rt.cfg.corrections
 def NOT_LOOSE_OR_MEANING(rt, ev, guest, loose): return not loose or _meta(ev).get("read_as") == "meaning"
 def FROM_MIC(rt, ev, guest, loose): return str(getattr(ev, "source", "") or "").lower() == "microphone"
 def TRAILS_OFF(rt, ev, guest, loose): return str(getattr(ev, "text", "") or "").strip().endswith(("...", "\u2026"))
+def USER_SOURCE(rt, ev, guest, loose): return rt._user_source(ev)
 
 
 @dataclass(frozen=True)
@@ -60,7 +73,13 @@ class Route:
 
 ROUTES: Tuple[Route, ...] = (
     Route("_kids_request"),
-    Route("_resolve_step"),
+    Route("_ustate_heard", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_which_part_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_remember_about_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_how_sure_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_where_was_i_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_brain_scan_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_resolve_step"),                                  # then the line is rewritten against working memory (what is left of the old inline block)
     Route("_dictation_step"),
     Route("_method_request"),
     Route("_language_request"),
@@ -263,12 +282,16 @@ def decide(scores: Dict[str, float], accept: float, band: float) -> List[str]:
     return [k for s, k in fit if fit[0][0] - s <= band]
 
 
-def classify(rt, text: str) -> List[str]:
+def _scores(rt, text: str) -> Optional[Dict[str, float]]:
+    """What the routes chooser scores the line for every seeded route (and for NONE, the ordinary-line floor); None when there is no chooser."""
     from ..nlu.meaning import NONE as ORDINARY
     ch = rt.chooser("routes", {**SEEDS, NONE: list(ORDINARY)}, accept=rt.cfg.route_accept, margin=0.0)
-    if ch is None:
-        return []
-    return decide(ch.classify(text).scores, rt.cfg.route_accept, rt.cfg.route_band)
+    return None if ch is None else dict(ch.classify(text).scores)
+
+
+def classify(rt, text: str) -> List[str]:
+    scores = _scores(rt, text)
+    return decide(scores, rt.cfg.route_accept, rt.cfg.route_band) if scores is not None else []
 
 
 def split(rt, text: str) -> List[str]:
@@ -281,35 +304,101 @@ def split(rt, text: str) -> List[str]:
     return parts if len(names) == len(parts) == len(set(names)) else []
 
 
+class DecisionLog:
+    """What the classifier decided for each line, and what happened: kept in memory (the last `recent`) and appended to `path` as one json line each."""
+
+    def __init__(self, path: Optional[str] = None, recent: int = 300):
+        self.path = path
+        self.recent: Deque[Dict[str, Any]] = deque(maxlen=recent)
+        self._lock = threading.Lock()
+
+    def add(self, entry: Dict[str, Any]) -> None:
+        self.recent.append(entry)
+        if not self.path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            with self._lock, open(self.path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+
+def _decision_log(rt) -> DecisionLog:
+    log = rt.__dict__.get("_route_log")
+    if log is None:
+        log = rt.__dict__["_route_log"] = DecisionLog(getattr(rt.cfg, "route_log_path", None))
+    return log
+
+
+def _teach(rt, text: str, taker: str, declined: List[str], guest: bool, loose: bool) -> None:
+    """What a rule caught teaches the classifier. A seeded route that took the line keeps it as its own; a line sent to a route that declined, and then taken by
+    another, is an ordinary line to the classifier. A line read loosely (cleaned, spelled right, matched to the nearest command) or said by a guest is not kept."""
+    if not taker or not text or guest or loose:
+        return
+    label = taker if taker in SEEDS else (NONE if declined else None)
+    if label is None:
+        return
+    try:
+        from ..nlu.meaning import NONE as ORDINARY
+        ch = rt.chooser("routes", {**SEEDS, NONE: list(ORDINARY)}, accept=rt.cfg.route_accept, margin=0.0)
+        if ch is not None:
+            ch.learn(text, label)
+    except Exception:
+        logger.debug("route teach failed", exc_info=True)
+
+
+def _finish(rt, text: str, scores: Optional[Dict[str, float]], picked: List[str], declined: List[str], taker: str, via: str, guest: bool, loose: bool) -> None:
+    """Write down what happened to a line the classifier looked at, and let it learn from the outcome."""
+    try:
+        top = sorted(((k, v) for k, v in (scores or {}).items() if k != NONE), key=lambda kv: -kv[1])[:4]
+        _decision_log(rt).add({"ts": round(time.time(), 1), "text": text, "via": via, "picked": picked, "declined": declined, "taker": taker,
+                               "scores": {**{k: round(float(v), 3) for k, v in top}, "none": round(float((scores or {}).get(NONE, 0.0)), 3)}})
+    except Exception:
+        logger.debug("route log failed", exc_info=True)
+    _teach(rt, text, taker, declined, guest, loose)
+
+
 def dispatch(rt, ev, now: float) -> bool:
     guest, loose = bool(_meta(ev).get("guest")), bool(_meta(ev).get("read_as"))
     for r in ROUTES[:_HEAD]:
         if r.offer(rt, ev, now, guest, loose):
             return True
-    tried = set()
+    tried: set = set()
+    declined: List[str] = []
     text = str(getattr(ev, "text", "") or "").strip()
-    if rt.cfg.route_classify and rt.cfg.chooser_embed is not None and text and rt._user_source(ev):
-        picked: List[str] = []
+    classifying = bool(rt.cfg.route_classify and rt.cfg.chooser_embed is not None and text and rt._user_source(ev))
+    scores: Optional[Dict[str, float]] = None
+    picked: List[str] = []
+    if classifying:
         try:
             if not guest and not _meta(ev).get("compound") and rt._meant_for_ash(ev):
                 parts = split(rt, text)
                 if parts and rt._run_parts(ev, now, parts):
+                    _finish(rt, text, None, [], [], "(parts)", "split", guest, loose)
                     return True
-            picked = classify(rt, text)
+            scores = _scores(rt, text)
+            picked = decide(scores, rt.cfg.route_accept, rt.cfg.route_band) if scores is not None else []
         except Exception:
             logger.exception("Route classification failed; using priority order")
         for name in picked:
             tried.add(name)
             if _BY_NAME[name].offer(rt, ev, now, guest, loose):
+                _finish(rt, text, scores, picked, declined, name, "picked", guest, loose)
                 return True
-    return any(r.name not in tried and r.offer(rt, ev, now, guest, loose) for r in ROUTES[_HEAD:])
+            declined.append(name)
+    taker = next((r.name for r in ROUTES[_HEAD:] if r.name not in tried and r.offer(rt, ev, now, guest, loose)), "")
+    if classifying:
+        _finish(rt, text, scores, picked, declined, taker, "priority", guest, loose)
+    return bool(taker)
 
 
-# Wrappers around what used to be inline code in the chain: not features of their own.
-_WRAPPERS = frozenset({"_resolve_step", "_dictation_step", "_wonder_reply_step", "_care_step", "_moment_reply_step", "_guest_action_step"})
+# Wrappers around what used to be inline code in the chain. A wrapper that is not a feature of its own is left out of handler_names(); one that hides a real feature
+# stands for it there (the manual and the coverage check list features, not wrappers).
+_WRAPPERS = frozenset({"_resolve_step", "_care_step", "_moment_reply_step"})
+_FEATURE_OF_WRAPPER = {"_dictation_step": "_control_request", "_wonder_reply_step": "_wonder_hear", "_guest_action_step": "_guest_action"}
 
 
 def handler_names() -> List[str]:
     """The feature handlers in priority order (for the manual, the coverage check and the code description)."""
-    return list(dict.fromkeys("_control_request" if r.name == "_dictation_step" else r.name
-                              for r in ROUTES if r.name not in _WRAPPERS or r.name == "_dictation_step"))
+    return list(dict.fromkeys(_FEATURE_OF_WRAPPER.get(r.name, r.name) for r in ROUTES if r.name not in _WRAPPERS))
