@@ -1,0 +1,11 @@
+# Check GitHub notifications
+1. Go to github.com
+2. Wait until the screen shows "Pull requests"
+3. If the screen shows "Sign in":
+       Say "Please sign in to GitHub first."
+       Stop
+   Otherwise:
+       Click Notifications
+       Wait 2 seconds
+       Read the screen
+       Say it

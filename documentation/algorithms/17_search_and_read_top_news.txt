@@ -1,0 +1,6 @@
+# Read top news about {subject}
+1. Search bing for {subject} news
+2. Wait 2 seconds
+3. Click the first result
+4. Wait 3 seconds
+5. Run Read the page to the end

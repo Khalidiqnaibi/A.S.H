@@ -14,3 +14,4 @@
 {"t": 1797321228.6, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "msedge", "actual": "msedge", "hit": true, "why": "~switch_app"}
 {"t": 1797333172.9, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "code", "actual": "code", "hit": true, "why": "~switch_app"}
 {"t": 1797335016.7, "family": "day", "env": "day:tuesday", "action": "next_hour", "expected": "13h explorer", "actual": "13h coding", "hit": false, "why": "~next_hour, next_hour"}
+{"t": 1797361124.5, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "msedge", "hit": false, "why": "~switch_app"}

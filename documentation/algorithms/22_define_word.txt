@@ -1,0 +1,9 @@
+# Define {word}
+1. Search google for define {word}
+2. Wait 2 seconds
+3. If the screen shows "Did you mean":
+       Say "Check spelling for {word}."
+       Stop
+   Otherwise:
+       Read the screen
+       Say it

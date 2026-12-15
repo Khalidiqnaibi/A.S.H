@@ -1,0 +1,14 @@
+# Find {repo} on GitHub
+1. Go to github.com
+2. Wait until the screen shows "Search"
+3. Click Search
+4. Type {repo} and press Enter
+5. Wait until the screen shows "Repositories"
+6. If the screen shows "We couldn't find any":
+       Say "No repositories found for {repo}."
+       Stop
+   Otherwise:
+       Click the first result
+       Wait 2 seconds
+       Read the title
+       Say it

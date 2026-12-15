@@ -1,0 +1,12 @@
+# Take a screenshot and save it as {filename}
+1. Press Windows + Shift + S
+2. Wait 2 seconds
+3. Click Fullscreen Snip
+4. Wait 2 seconds
+5. Open mspaint
+6. Wait 2 seconds
+7. Press Ctrl + V
+8. Press Ctrl + S
+9. Wait 1 second
+10. Type {filename} and press Enter
+11. Say "Saved screenshot as {filename}."

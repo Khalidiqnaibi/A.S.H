@@ -1,0 +1,11 @@
+# Find {word} on this page
+1. Press Ctrl + F
+2. Wait 1 second
+3. Type {word} and press Enter
+4. Wait 1 second
+5. If the screen shows "0/0":
+       Say "{word} was not found on this page."
+       Stop
+   Otherwise:
+       Read the screen
+       Say "Found {word} on the page."

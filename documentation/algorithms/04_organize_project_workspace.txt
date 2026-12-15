@@ -1,0 +1,9 @@
+# Set up workspace for {project}
+1. Run Make a new folder called {project}
+2. Wait 1 second
+3. Press Enter
+4. Wait 1 second
+5. Run Make a new folder called src
+6. Run Make a new folder called docs
+7. Run Make a new folder called tests
+8. Say "Workspace for {project} is ready."

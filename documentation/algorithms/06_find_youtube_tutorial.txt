@@ -1,0 +1,11 @@
+# Find a tutorial on {skill}
+1. Search youtube for {skill} tutorial
+2. Wait until the screen shows "views"
+3. If the screen shows "No results found":
+       Say "Could not find tutorials for {skill}."
+       Stop
+   Otherwise:
+       Click the first result
+       Wait 3 seconds
+       Read the title
+       Say it

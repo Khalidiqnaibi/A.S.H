@@ -1,0 +1,6 @@
+# Translate {phrase} to {language}
+1. Search google for translate {phrase} to {language}
+2. Wait 2 seconds
+3. Read the screen
+4. Copy it
+5. Say "Copied the {language} translation."

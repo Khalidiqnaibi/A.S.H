@@ -1,0 +1,5 @@
+# Open calculator
+1. Open calc
+2. Wait 2 seconds
+3. Press Escape
+4. Say "Calculator is ready."

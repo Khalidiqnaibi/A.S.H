@@ -1,0 +1,8 @@
+# Start focus session on {task}
+1. Open notepad
+2. Wait 2 seconds
+3. Type Current Focus: {task} and press Enter
+4. Press Windows + D
+5. Wait 1 second
+6. Open notepad
+7. Say "Desktop cleared. Focus on {task}."

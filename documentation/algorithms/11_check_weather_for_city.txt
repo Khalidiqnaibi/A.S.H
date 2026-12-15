@@ -1,0 +1,5 @@
+# Check weather in {city}
+1. Search google for weather in {city}
+2. Wait until the screen shows "{city}"
+3. Read the screen
+4. Say it

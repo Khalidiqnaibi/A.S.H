@@ -1,0 +1,5 @@
+# Open Windows settings
+1. Press Windows + I
+2. Wait 2 seconds
+3. Read the screen
+4. Say "Windows Settings is open."

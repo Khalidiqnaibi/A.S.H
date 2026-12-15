@@ -1,0 +1,9 @@
+# Grab page source snippet
+1. Press Ctrl + U
+2. Wait 2 seconds
+3. Press Ctrl + A
+4. Press Ctrl + C
+5. Open notepad
+6. Wait 2 seconds
+7. Press Ctrl + V
+8. Say "Copied page source into Notepad."

@@ -1,0 +1,11 @@
+# Archive full article on {url}
+1. Press Ctrl + L
+2. Wait 1 second
+3. Type {url} and press Enter
+4. Wait 3 seconds
+5. Repeat 10 times:
+       Read the screen
+       Keep it as a note
+       Press Page Down
+       Wait 1 second
+6. Say "Finished archiving {url} to notes."

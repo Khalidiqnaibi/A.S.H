@@ -1,0 +1,5 @@
+# Bookmark this page as {label}
+1. Press Ctrl + D
+2. Wait 1 second
+3. Type {label} and press Enter
+4. Say "Bookmarked page as {label}."

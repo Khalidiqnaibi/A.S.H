@@ -1,0 +1,5 @@
+# Copy current browser link
+1. Press Ctrl + L
+2. Wait 1 second
+3. Press Ctrl + C
+4. Say "Copied the current link to clipboard."

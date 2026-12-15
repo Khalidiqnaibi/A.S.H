@@ -1,0 +1,6 @@
+# Play {genre} music on YouTube
+1. Search youtube for {genre} mix
+2. Wait until the screen shows "views"
+3. Click the first result
+4. Wait 2 seconds
+5. Say "Playing {genre} music on YouTube."

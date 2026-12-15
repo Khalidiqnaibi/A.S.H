@@ -1,0 +1,5 @@
+# Zoom in
+1. Repeat 3 times:
+       Press Ctrl + Plus
+       Wait 1 second
+2. Say "Zoomed in."

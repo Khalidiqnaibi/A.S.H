@@ -1,0 +1,6 @@
+# Duplicate current tab
+1. Run Copy current browser link
+2. Press Ctrl + T
+3. Wait 1 second
+4. Press Ctrl + V and press Enter
+5. Say "Duplicated the current tab."

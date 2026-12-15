@@ -1,0 +1,11 @@
+# Look up {topic} on Reddit
+1. Go to reddit.com
+2. Wait until the screen shows "Search"
+3. Click Search
+4. Type {topic} and press Enter
+5. Wait 3 seconds
+6. Unless the screen shows "No results":
+       Click the first result
+       Wait 2 seconds
+       Read the title
+       Say it

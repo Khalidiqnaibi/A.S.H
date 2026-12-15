@@ -1,0 +1,10 @@
+# Scan comments on current page
+1. Repeat until the screen shows "Comments":
+       Press Page Down
+       Wait 1 second
+2. Repeat 5 times:
+       Press Page Down
+       Read the screen
+       Keep it as a note
+       Wait 1 second
+3. Say "Saved 5 pages of comments to notes."

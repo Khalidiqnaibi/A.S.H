@@ -1,0 +1,7 @@
+# Summarize {topic} from Wikipedia
+1. Run Research {topic} on Wikipedia
+2. Wait 1 second
+3. Open notepad
+4. Wait 2 seconds
+5. Press Ctrl + V
+6. Say "Pasted the Wikipedia notes for {topic} into Notepad."

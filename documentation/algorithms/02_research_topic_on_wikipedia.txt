@@ -1,0 +1,10 @@
+# Research {topic} on Wikipedia
+1. Search wikipedia for {topic}
+2. Wait until the screen shows "{topic}"
+3. If the screen shows "does not exist":
+       Say "No Wikipedia article found for {topic}."
+       Stop
+   Otherwise:
+       Read the screen
+       Keep it as a note
+       Say "Saved Wikipedia summary for {topic} as a note."

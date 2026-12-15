@@ -1,0 +1,8 @@
+# Write a quick note about {subject}
+1. Open notepad
+2. Wait 2 seconds
+3. Press Ctrl + N
+4. Type {subject} and press Enter
+5. Press Enter
+6. Read the screen
+7. Say "Notepad is ready for {subject}."

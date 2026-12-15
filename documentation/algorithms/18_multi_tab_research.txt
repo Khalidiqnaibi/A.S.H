@@ -1,0 +1,11 @@
+# Research {topic} across search engines
+1. Search google for {topic}
+2. Wait 2 seconds
+3. Press Ctrl + T
+4. Wait 1 second
+5. Search wikipedia for {topic}
+6. Wait 2 seconds
+7. Press Ctrl + T
+8. Wait 1 second
+9. Search youtube for {topic}
+10. Say "Opened Google, Wikipedia, and YouTube tabs for {topic}."
