@@ -3,3 +3,14 @@
 {"t": 1797169193.3, "family": "day", "env": "day:sunday", "action": "next_hour", "expected": "15h msedge", "actual": "15h stremio-shell-ng", "hit": false, "why": "~next_hour, next_hour"}
 {"t": 1797169269.5, "family": "day", "env": "day:sunday", "action": "next_hour", "expected": "15h stremio-shell-ng", "actual": "15h msedge", "hit": false, "why": "~next_hour"}
 {"t": 1797169772.5, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "code", "actual": "code", "hit": true, "why": "~switch_app"}
+{"t": 1797189668.9, "family": "day", "env": "day:sunday", "action": "next_hour", "expected": "21h code", "actual": "21h code", "hit": true, "why": "~next_hour"}
+{"t": 1797194965.7, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "code", "actual": "code", "hit": true, "why": "~switch_app"}
+{"t": 1797195481.4, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "msedge", "actual": "msedge", "hit": true, "why": "~switch_app"}
+{"t": 1797195481.4, "family": "day", "env": "day:sunday", "action": "next_hour", "expected": "22h msedge", "actual": "22h msedge", "hit": true, "why": "~next_hour"}
+{"t": 1797265968.0, "family": "day", "env": "day:monday", "action": "next_hour", "expected": "18h windowsterminal", "actual": "18h explorer", "hit": false, "why": "~next_hour"}
+{"t": 1797265971.0, "family": "day", "env": "day:monday", "action": "next_hour", "expected": "18h msedge", "actual": "18h msedge", "hit": true, "why": "~next_hour"}
+{"t": 1797281979.9, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "explorer", "hit": true, "why": "~switch_app"}
+{"t": 1797282288.7, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "opera", "actual": "opera", "hit": true, "why": "~switch_app"}
+{"t": 1797321228.6, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "msedge", "actual": "msedge", "hit": true, "why": "~switch_app"}
+{"t": 1797333172.9, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "code", "actual": "code", "hit": true, "why": "~switch_app"}
+{"t": 1797335016.7, "family": "day", "env": "day:tuesday", "action": "next_hour", "expected": "13h explorer", "actual": "13h coding", "hit": false, "why": "~next_hour, next_hour"}

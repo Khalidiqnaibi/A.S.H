@@ -506,19 +506,72 @@ class DeviceMixin:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
 
+    _TABS_LIST = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:what|which)\s+tabs\s+(?:do\s+i\s+have|are)(?:\s+(?:open|there))?\s*[.!?]*\s*$"
+                            r"|^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:list|show(?:\s+me)?|read)\s+(?:out\s+)?(?:my\s+|the\s+)?(?:open\s+)?tabs\s*[.!?]*\s*$", re.I)
+    _SITES = {"youtube": "youtube.com", "google": "google.com", "gmail": "mail.google.com", "github": "github.com", "reddit": "reddit.com",
+              "twitter": "x.com", "x": "x.com", "facebook": "facebook.com", "wikipedia": "wikipedia.org", "linkedin": "linkedin.com",
+              "netflix": "netflix.com", "gemini": "gemini.google.com", "chatgpt": "chatgpt.com", "claude": "claude.ai", "stackoverflow": "stackoverflow.com"}
+
+    @staticmethod
+    def _tabs_reporting(bt) -> bool:
+        """The extension has sent at least one report (a dead extension and an empty browser look alike otherwise)."""
+        return bool(getattr(bt, "_last_report", 0) or getattr(bt, "open_tabs", None))
+
+    @staticmethod
+    def _no_tabs_say(bt) -> str:
+        if bt is None:
+            return "I'm not watching your browser's tabs: turn on sensors.browser_tabs in daemon.json and load the ash-tabs extension."
+        return ("I can't see your browser's tabs: the ASH tabs extension hasn't reported to me. Reload it in the browser's extensions page "
+                "(it reads its port and token when it loads) and I'll see them within half a minute.")
+
+    def _say_tabs(self, ev, text: str, bt) -> bool:
+        if bt is None or not self._tabs_reporting(bt):
+            say = self._no_tabs_say(bt)
+        else:
+            tabs = list(getattr(bt, "open_tabs", []) or [])
+            n = int(getattr(bt, "tabs_n", 0) or len(tabs))
+            names = [str(t.get("title") or t.get("site") or "").strip() for t in tabs]
+            names = [x[:50] for x in names if x][:8]
+            say = f"You have {n} tab{'s' if n != 1 else ''} open." + (" " + "; ".join(names) + ("; and more." if len(tabs) > len(names) else ".") if names else "")
+            if n > len(tabs):
+                say += " I leave out private and sensitive ones."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
+    def _open_in_new_tab(self, ev, text: str, site: str) -> bool:
+        import webbrowser
+        key = re.sub(r"[^a-z0-9.]", "", site.lower())
+        host = key if "." in key else self._SITES.get(key)
+        url = ("https://" + host) if host else "https://www.google.com/search?q=" + re.sub(r"\s+", "+", site.strip())
+        try:
+            ok = webbrowser.open_new_tab(url)
+        except Exception:
+            logger.debug("could not open a new tab", exc_info=True)
+            ok = False
+        say = (f"Opening {site} in a new tab." if host else f"I don't know that site, so I'm searching for {site} in a new tab.") if ok else f"I couldn't open {site} in a new tab."
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        self._last_why = {"kind": "asked", "query": text[:80]}
+        return True
+
     def _tab_request(self, ev, now: float) -> bool:
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         text = str(getattr(ev, "text", "") or "")
+        bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
+        if self._TABS_LIST.match(text):
+            return self._say_tabs(ev, text, bt)
         m = self._TAB.match(text)
         if not m:
             return False
         words = (m.group("w") or m.group("w2") or "").strip()
+        nt = re.match(r"^(?P<site>.+?)\s+in\s+(?:a\s+|an\s+|the\s+)?(?:new|another|fresh|blank|separate)$", words, re.I)
+        if nt:                                    # "open youtube in a new tab": open it, not a tab to switch to
+            return self._open_in_new_tab(ev, text, nt.group("site").strip())
         if re.fullmatch(r"(?:a\s+)?(?:new|another|other|next|previous|last|private|incognito|fresh|blank|empty|extra|one\s+more|one\s+other)", words, re.I):
             return False                          # "open a new tab", "switch to the next tab": not a tab by name
-        bt = self.periphery.sensors.get("browser_tabs") if getattr(self, "periphery", None) is not None else None
-        if bt is None or not hasattr(bt, "find_tab"):
-            say = "I can't see your browser's tabs -- the ASH tabs extension isn't connected. Say “how do I connect the extension” and I'll give you the steps."
+        if bt is None or not hasattr(bt, "find_tab") or not self._tabs_reporting(bt):
+            say = self._no_tabs_say(bt)
         else:
             tab = bt.find_tab(words)
             if tab is None:
