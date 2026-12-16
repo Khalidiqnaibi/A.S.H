@@ -1697,3 +1697,35 @@ class MemoryMixin:
             us = self._userstate = UserState(clock=lambda: self.clock())
             self._mind_state_load()
         return us
+
+    def _discovery(self):
+        """What ASH has worked out from its reading and from what it was told, apart from what it was told (discovery.py)."""
+        d = self.__dict__.get("_discovery_obj")
+        if d is None:
+            from ..memory.discovery import Discovery
+            d = self.__dict__["_discovery_obj"] = Discovery(self.graph, clock=lambda: self.clock())
+        return d
+
+    def _growth_step(self, now: float, idle_s) -> None:
+        """While the person is away: notice what goes together, merge what is one thing, derive what follows (discovery.py), and tune which rule hears a line first (route_tuner.py)."""
+        if idle_s is None or idle_s < 120.0:
+            return
+        import threading
+        if not self.__dict__.get("_growing") and now - self.__dict__.get("_grown_at", 0.0) >= 900.0:
+            self.__dict__["_grown_at"] = now
+            self.__dict__["_growing"] = True
+
+            def work():
+                try:
+                    out = self._discovery().sweep(self.clock())
+                    if out:
+                        logger.info("Discovery: %s", out)
+                except Exception:
+                    logger.exception("Discovery sweep failed")
+                finally:
+                    self.__dict__["_growing"] = False
+
+            threading.Thread(target=work, name="discovery", daemon=True).start()
+        from . import route_tuner
+        route_tuner.maybe_tune(self, time.time())
+

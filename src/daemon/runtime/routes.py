@@ -275,23 +275,30 @@ _BY_NAME = {r.name: r for r in ROUTES}
 _HEAD = 1 + next(i for i, r in enumerate(ROUTES) if r.name == PINNED_UNTIL)
 
 
-def decide(scores: Dict[str, float], accept: float, band: float) -> List[str]:
-    """The routes that fit, best first: none, one, or several within `band` of the best."""
+def decide(scores: Dict[str, float], accept: float, band: float, per_route: Optional[Dict[str, float]] = None) -> List[str]:
+    """The routes that fit, best first: none, one, or several within `band` of the best. `per_route` holds a stricter or looser bar for a route than `accept` (route_tuner.py)."""
     floor = scores.get(NONE, 0.0)
-    fit = sorted(((s, k) for k, s in scores.items() if k != NONE and s >= accept and s > floor), reverse=True)
+    bar = per_route or {}
+    fit = sorted(((s, k) for k, s in scores.items() if k != NONE and s >= bar.get(k, accept) and s > floor), reverse=True)
     return [k for s, k in fit if fit[0][0] - s <= band]
 
 
 def _scores(rt, text: str) -> Optional[Dict[str, float]]:
     """What the routes chooser scores the line for every seeded route (and for NONE, the ordinary-line floor); None when there is no chooser."""
-    from ..nlu.meaning import NONE as ORDINARY
-    ch = rt.chooser("routes", {**SEEDS, NONE: list(ORDINARY)}, accept=rt.cfg.route_accept, margin=0.0)
-    return None if ch is None else dict(ch.classify(text).scores)
+    from . import route_tuner as tuner
+    ch = rt.chooser("routes", tuner.effective_seeds(rt), accept=rt.cfg.route_accept, margin=0.0)
+    if ch is None:
+        return None
+    scores = dict(ch.classify(text).scores)
+    for gone in tuner.disabled(rt):                 # a route the tuner stopped picking by meaning (its rule still runs, in priority order)
+        scores.pop(gone, None)
+    return scores
 
 
 def classify(rt, text: str) -> List[str]:
+    from . import route_tuner as tuner
     scores = _scores(rt, text)
-    return decide(scores, rt.cfg.route_accept, rt.cfg.route_band) if scores is not None else []
+    return decide(scores, rt.cfg.route_accept, rt.cfg.route_band, tuner.accept_map(rt)) if scores is not None else []
 
 
 def split(rt, text: str) -> List[str]:
@@ -336,12 +343,13 @@ def _teach(rt, text: str, taker: str, declined: List[str], guest: bool, loose: b
     another, is an ordinary line to the classifier. A line read loosely (cleaned, spelled right, matched to the nearest command) or said by a guest is not kept."""
     if not taker or not text or guest or loose:
         return
-    label = taker if taker in SEEDS else (NONE if declined else None)
-    if label is None:
-        return
     try:
-        from ..nlu.meaning import NONE as ORDINARY
-        ch = rt.chooser("routes", {**SEEDS, NONE: list(ORDINARY)}, accept=rt.cfg.route_accept, margin=0.0)
+        from . import route_tuner as tuner
+        seeds = tuner.effective_seeds(rt)
+        label = taker if (taker in seeds and taker != NONE) else (NONE if declined else None)
+        if label is None:
+            return
+        ch = rt.chooser("routes", seeds, accept=rt.cfg.route_accept, margin=0.0)
         if ch is not None:
             ch.learn(text, label)
     except Exception:
@@ -357,10 +365,16 @@ def _finish(rt, text: str, scores: Optional[Dict[str, float]], picked: List[str]
     except Exception:
         logger.debug("route log failed", exc_info=True)
     _teach(rt, text, taker, declined, guest, loose)
+    rt.__dict__["_route_last"] = (taker, text, time.time())      # what a "no, that's wrong" right after it is about (route_tuner.note_followup)
 
 
 def dispatch(rt, ev, now: float) -> bool:
     guest, loose = bool(_meta(ev).get("guest")), bool(_meta(ev).get("read_as"))
+    try:
+        from . import route_tuner as tuner
+        tuner.note_followup(rt, str(getattr(ev, "text", "") or "").strip(), time.time())
+    except Exception:
+        logger.debug("follow-up check failed", exc_info=True)
     for r in ROUTES[:_HEAD]:
         if r.offer(rt, ev, now, guest, loose):
             return True
@@ -378,7 +392,8 @@ def dispatch(rt, ev, now: float) -> bool:
                     _finish(rt, text, None, [], [], "(parts)", "split", guest, loose)
                     return True
             scores = _scores(rt, text)
-            picked = decide(scores, rt.cfg.route_accept, rt.cfg.route_band) if scores is not None else []
+            from . import route_tuner as tuner
+            picked = decide(scores, rt.cfg.route_accept, rt.cfg.route_band, tuner.accept_map(rt)) if scores is not None else []
         except Exception:
             logger.exception("Route classification failed; using priority order")
         for name in picked:

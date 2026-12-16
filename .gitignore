@@ -53,3 +53,4 @@ extension/ash-tabs/config.json
 /core_memory.json.bak*
 /entities.json*
 /episodic_memory.jsonl*
+*.patch

@@ -1172,13 +1172,60 @@ class PlanningMixin:
 
     _GRAPH_Q = re.compile(r"^\W*how\s+is\s+(?P<a>.+?)\s+connected\s+to\s+(?P<b>.+?)\W*$", re.I)
 
+    _GOES_Q = re.compile(r"^\W*(?:what|which)\s+(?:else\s+)?(?:goes|go|pairs?|works?)\s+(?:well\s+)?with\s+(?P<x>.+?)\W*$", re.I)
+    _WHY_Q = re.compile(r"^\W*(?:why|how)\s+(?:do|does|would)\s+you\s+(?:think|say|believe|know)\s+(?:that\s+)?(?P<a>.+?)\s+(?:goes|go|pairs?|works?)\s+(?:well\s+)?with\s+(?P<b>.+?)\W*$", re.I)
+    _DOES_Q = re.compile(r"^\W*(?:does|do|would)\s+(?P<a>.+?)\s+(?:go|pair|work)\s+(?:well\s+)?with\s+(?P<b>.+?)\W*$", re.I)
+    _LEADS_Q = re.compile(r"^\W*what\s+(?:does|do|would)\s+(?P<x>.+?)\s+(?:lead\s+to|imply|cause)\W*$", re.I)
+    _UNSURE_Q = re.compile(r"^\W*(?:what\s+are\s+you\s+(?:unsure|not\s+sure)\s+about|do\s+you\s+have\s+(?:any\s+)?questions\s+for\s+me|what\s+do\s+you\s+want\s+to\s+(?:check|confirm))\W*$", re.I)
+    _TELL_Q = re.compile(r"^\W*(?:yes|no)?[,\s]*(?P<a>[\w' -]+?)\s+(?P<neg>doesn'?t|does\s+not|don'?t|do\s+not)?\s*(?:goes|go|pairs?)\s+(?:well\s+)?with\s+(?P<b>[\w' -]+?)\W*$", re.I)
+
+    def _discovery_say(self, text: str) -> str:
+        """Answers from what ASH noticed and worked out (discovery.py): what goes with X, why it thinks so, what follows from X, what it is unsure of; and a yes or no to that. '' when the line is none of these
+        or the things are not in the graph (it then goes on, to the model, as before)."""
+        d = self._discovery()
+        m = self._GOES_Q.match(text)
+        if m:
+            return d.say_goes_with(m.group("x").strip())
+        m = self._WHY_Q.match(text)
+        if m:
+            a, b = m.group("a").strip(), m.group("b").strip()
+            return d.explain(a, b) or d.explain(b, a)
+        m = self._DOES_Q.match(text)
+        if m:
+            a, b = m.group("a").strip(), m.group("b").strip()
+            if d._find(a) is None or d._find(b) is None:
+                return ""
+            return d.explain(a, b) or d.explain(b, a) or f"I haven't seen {a} and {b} together, and nobody told me they go."
+        m = self._LEADS_Q.match(text)
+        if m:
+            return d.say_leads_to(m.group("x").strip())
+        if self._UNSURE_Q.match(text):
+            q = d.ask_next()
+            return (q["text"] + " Say yes or no, like “yes, " + q["a"] + " goes with " + q["b"] + "”.") if q else "Nothing I'm unsure about right now."
+        m = self._TELL_Q.match(text)
+        if m and not re.match(r"^\W*(?:does|do|what|which|why|how|is|are|can|would)\b", text, re.I):
+            a, b, neg = m.group("a").strip(), m.group("b").strip(), bool(m.group("neg"))
+            if d._find(a) is not None and d._find(b) is not None and (d.reject(a, b) if neg else d.confirm(a, b)):
+                return f"Got it: {a} {'does not go' if neg else 'goes'} with {b}."
+        return ""
+
     def _graph_request(self, ev, now: float) -> bool:
         """"How is Omar connected to the chip project?" (and 'how do I know Omar'): the shortest chain between two things in what ASH knows, each link said as it was told (graphstore.py)."""
         if not self._user_source(ev) or self._is_guest(ev) or not self._meant_for_ash(ev):
             return False
-        m = self._GRAPH_Q.match(str(getattr(ev, "text", "") or "").strip())
+        text = str(getattr(ev, "text", "") or "").strip()
+        m = self._GRAPH_Q.match(text)
         if not m:
-            return False
+            try:
+                say = self._discovery_say(text)
+            except Exception:
+                logger.exception("Discovery answer failed")
+                return False
+            if not say:
+                return False
+            self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+            self._last_why = {"kind": "memory"}
+            return True
         user = str(getattr(self.brain, "user", "") or "me")
         a, b = (user if x.lower() in ("me", "i", "myself") else x for x in (m.group("a").strip(), m.group("b").strip()))
         try:

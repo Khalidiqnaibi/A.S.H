@@ -29,7 +29,7 @@ import time
 from collections import deque
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-SYMMETRIC = {"knows", "friend_of", "sibling_of", "cousin_of", "related_to", "compared_with", "contradicts", "colleague_of", "similar_to"}
+SYMMETRIC = {"knows", "friend_of", "sibling_of", "cousin_of", "related_to", "compared_with", "contradicts", "colleague_of", "similar_to", "goes_with", "same_as"}
 
 
 def norm(label: str) -> str:

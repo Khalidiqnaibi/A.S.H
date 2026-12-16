@@ -601,8 +601,16 @@ class LearningMixin:
             base = getattr(self.cfg, "life_dir", None)
             p = self._passages_obj = PassageStore(os.path.join(base, "passages.db") if base else None, clock=lambda: self.clock())
             _lk = self._tem_link()
-            if _lk is not None:
-                p.on_document = lambda title, texts, _l=_lk: _l.sequence("document", title, texts)
+
+            def _on_document(title, texts, _l=_lk):
+                if _l is not None:
+                    _l.sequence("document", title, texts)
+                try:
+                    self._discovery().ingest(title, texts)           # lists in it (recipes ...) become what ASH can notice goes together (discovery.py)
+                except Exception:
+                    logger.debug("discovery ingest failed", exc_info=True)
+
+            p.on_document = _on_document
         return p
 
     def _claims(self):

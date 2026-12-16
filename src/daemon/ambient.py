@@ -1546,6 +1546,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             if self.dwell is not None and idle_s is not None:
                 self._step("dwell", self._dwell_step, now, idle_s)
             self._step("triggers", self._trigger_step, now)
+            self._step("growth", self._growth_step, now, idle_s)
             if self.activity is not None:
                 try:
                     self.activity.tick(now, idle_s)
