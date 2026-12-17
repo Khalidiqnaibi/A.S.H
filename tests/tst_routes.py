@@ -24,7 +24,7 @@ def runtime(scores_for, takes=()):
     rt.cfg = types.SimpleNamespace(corrections=False, route_classify=True, route_accept=0.6, route_band=0.05, chooser_embed=object())
     rt.chooser = lambda *a, **k: types.SimpleNamespace(classify=lambda t: types.SimpleNamespace(scores=scores_for(t)))
     rt._user_source = rt._meant_for_ash = lambda ev: True
-    rt._run_parts = lambda ev, now, p: parts.append(p) or True
+    rt._run_route_pipe = lambda ev, now, p: parts.append(p) or True
     return rt, log, parts
 
 

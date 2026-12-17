@@ -75,7 +75,7 @@ def runtime(takes=(), scores_for=None, real_chooser=False, log_path=None):
         rt.chooser = fake
     rt._user_source = lambda ev: str(ev.source).lower() in ("console", "microphone", "mic")
     rt._meant_for_ash = lambda ev: True
-    rt._run_parts = lambda ev, now, parts: True
+    rt._run_route_pipe = lambda ev, now, parts: True
     return rt, offered, taught
 
 
@@ -183,7 +183,7 @@ def test_the_log():
         routes.split = real_split
     check("a line split into parts is logged as split", rt.__dict__["_route_log"].recent[-1]["via"] == "split" and rt.__dict__["_route_log"].recent[-1]["taker"] == "(parts)")
     rt, offered, _ = runtime(takes={"_weather_request"}, scores_for=weather_scores)
-    rt._run_parts = lambda ev, now, parts: (_ for _ in ()).throw(RuntimeError("boom"))
+    rt._run_route_pipe = lambda ev, now, parts: (_ for _ in ()).throw(RuntimeError("boom"))
     check("a failure while classifying leaves the priority order standing", routes.dispatch(rt, line("what's the weather and what's the news"), 1.0) is True)
 
 

@@ -16,6 +16,10 @@ joined is said so by stage, before anything runs.
     background     "... in the background": started at once, spoken when done, listed by "what are you doing?", stopped by "stop that"
     confirmed once the plan is read back before the FIRST stage that changes something (a note, a copy, a remembered term); read-only pipes just run
 
+    route          one of ASH's read-only routes (weather, calendar, email, timetable, PC doctor, weekly review) is a stage, found by meaning when the wording is not a pattern ("any new mail")
+    each           "find the lease files, read each of them, summarize each, tell me": a stage run once per item (up to EACH_MAX files); a stage that wants one text gets the items joined
+    one engine     a line asking for several different read-only things runs as one pipe of route stages (rt_learning._run_route_pipe): one answer, stoppable, savable ("call that ..."), schedulable
+
 Every real thing a stage reaches is behind `Ctx`, so tests use a fake one and nothing is opened, searched, copied or written.
 """
 
@@ -29,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 # ---------------------------------------------------------------------------------------------------------------------------- stages
 TEXT, FILES, PAGE, NONE = "text", "files", "page", "none"
+LIST = "list"                              # several texts (the files found, read one by one): what "each" stages take and give; joined into one text for any stage that wants text
 
 
 @dataclass
@@ -39,6 +44,8 @@ class Stage:
     effect: bool = False                 # changes something: a note, a copy, a term
     arg: str = ""                        # the stage's own argument ("pygame sprites", "pets")
     say: str = ""                        # how it is read back
+    each: bool = False                   # runs once per item of a LIST (or per file found): "summarize each of them"
+    route: str = ""                      # for a "route" stage: the read-only route (routes.SPLITTABLE) that answers it
 
 
 # (name, takes, gives, effect, regex with a named group `a` for its argument)
@@ -63,6 +70,7 @@ _DEFS: List[Tuple[str, str, str, bool, str]] = [
     ("say", TEXT, NONE, False, r"(?:tell|say|read)\s+(?:it|that|them)(?:\s+(?:out|to\s+me|back))?|tell\s+me|let\s+me\s+know|(?:and\s+)?show\s+me\s+(?:it|that)"),
 ]
 _RX = [(n, t, g, e, re.compile(r"^\s*(?:(?:and|then|and\s+then|next|finally|also)\s+)*(?:" + p + r")\s*[.,;!?]*\s*$", re.I)) for n, t, g, e, p in _DEFS]
+_BY_DEF = {n: (t, g, e) for n, t, g, e, _p in _DEFS}
 _SPLIT = re.compile(r"\s*(?:\|+|;|,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+then\s+|\s+then\s+|\s+and\s+)\s*", re.I)
 _PARALLEL = re.compile(r"\s*(?:,\s*)?(?:meanwhile|at\s+the\s+same\s+time(?:\s+as\s+that)?|while\s+you(?:'re|\s+are)\s+at\s+it|and\s+also\s+in\s+parallel|in\s+parallel(?:\s+with)?)\s*,?\s*", re.I)
 _BACKGROUND = re.compile(r"\s*(?:,\s*)?(?:in\s+the\s+background|in\s+background|and\s+tell\s+me\s+when\s+(?:it's|it\s+is|you're|you\s+are)\s+(?:done|finished|ready))\s*[.!?]*\s*$", re.I)
@@ -155,8 +163,56 @@ def is_reminder(clause: str) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------------------------------------------------------- one stage per item, and stages found by meaning
+EACH_MAX = 8
+EACH_TYPES = {"read_file": (FILES, LIST), "summarize": (LIST, LIST), "about": (LIST, LIST), "note": (LIST, NONE), "say": (LIST, NONE)}     # name -> (takes, gives) when run once per item
+_EACH_SUFFIX = re.compile(r"^(?P<head>.+?)\s+(?:each|every\s+one|one\s+by\s+one|each\s+of\s+(?:them|these|those))\s*[.,;!?]*\s*$", re.I)
+_EACH_ONLY = re.compile(r"^\W*(?:(?:and|then)\s+)*for\s+(?:each|every)(?:\s+(?:of\s+(?:them|these|those)|one|file|result|document))?\W*$", re.I)
+_BARE = [(re.compile(r"^\W*(?:(?:and|then)\s+)*(?:read|open|load)\W*$", re.I), "read_file"), (re.compile(r"^\W*(?:(?:and|then)\s+)*(?:note|save|keep)\W*$", re.I), "note"),
+         (re.compile(r"^\W*(?:(?:and|then)\s+)*(?:tell\s+me|say)\W*$", re.I), "say")]
+
+
+def as_each(st: Stage) -> Optional[Stage]:
+    """The same stage run once per item, or None when it makes no sense one by one."""
+    t = EACH_TYPES.get(st.name)
+    if t is None:
+        return None
+    return Stage(st.name, t[0], t[1], st.effect, st.arg, st.say + " for each one", each=True)
+
+
+def route_stage(route: str, clause: str) -> Stage:
+    """One of ASH's read-only routes (routes.SPLITTABLE) as a stage: it takes nothing and gives the words it would say."""
+    return Stage("route", NONE, TEXT, False, clause, clause, route=route)
+
+
+# Example phrasings for the stages that need no argument, so "boil it down" is the summarize stage without being worded like its pattern (the sentence encoder, via MEANING_HOOK).
+STAGE_SEEDS: Dict[str, List[str]] = {
+    "summarize": ["boil it down", "give me the short version", "tl;dr that", "shorten it", "just the gist", "make that shorter"],
+    "note": ["write that down", "keep that for later", "jot it down", "save that for me", "put that in my notes"],
+    "copy": ["put that on my clipboard", "copy that for me", "i want that on my clipboard"],
+    "say": ["let me hear it", "read that out to me", "say it out loud"],
+    "read_screen": ["read what's on my screen", "what does the page say", "grab the text on the screen"],
+    "read_clipboard": ["read my clipboard", "what's on my clipboard", "use what i copied"],
+}
+MEANING_HOOK: Optional[Callable[[str], Optional[Tuple[str, str]]]] = None      # set by the runtime: ("stage", name) or ("route", name) when the encoder is sure what one clause means, else None
+
+
 def match_stage(clause: str) -> Optional[Stage]:
     c = (clause or "").strip()
+    m = _EACH_SUFFIX.match(c)
+    if m:                                                     # "summarize each of them", "read each", "note each"
+        head = m.group("head")
+        inner = match_stage(head)
+        if inner is None:
+            for rx, nm in _BARE:
+                if rx.match(head):
+                    d = _BY_DEF[nm]
+                    inner = Stage(nm, d[0], d[1], d[2], "", _say(nm, ""))
+                    break
+        if inner is not None:
+            e = as_each(inner)
+            if e is not None:
+                return e
     for name, takes, gives, effect, rx in _RX:
         m = rx.match(c)
         if m:
@@ -176,6 +232,14 @@ def match_stage(clause: str) -> Optional[Stage]:
     asked = ASK_HOOK(c) if ASK_HOOK is not None else None
     if asked:
         return Stage("ask", NONE, TEXT, False, asked, f"ask myself: {_LEAD.sub('', c).strip(' .,!?')}")
+    meant = MEANING_HOOK(c) if MEANING_HOOK is not None else None
+    if meant:
+        kind, name = meant
+        if kind == "route":
+            return route_stage(name, _LEAD.sub("", c).strip(" .,!?"))
+        d = _BY_DEF.get(name)
+        if d is not None:
+            return Stage(name, d[0], d[1], d[2], "", _say(name, ""))
     return None
 
 
@@ -242,11 +306,20 @@ def parse(text: str) -> Optional[Dict[str, Any]]:
     for g in groups:
         pieces = [p for p in _SPLIT.split(g) if p and p.strip()]
         stages: List[Stage] = []
+        each_next = False
         for p in pieces:
+            if _EACH_ONLY.match(p):                      # "for each of them, summarize it": the next stage runs once per item
+                each_next = True
+                continue
             st = match_stage(p)
+            if st is not None and each_next:
+                st = as_each(st)
+                if st is None:
+                    return None
+            each_next = False
             if st is not None:
                 stages.append(st)
-            elif stages and stages[-1].arg and stages[-1].name not in ("act", "calc", "ask"):
+            elif stages and stages[-1].arg and stages[-1].name not in ("act", "calc", "ask", "route"):
                 # a fragment that is not a stage: part of the previous argument ("pygame and sprites" split at "and")
                 stages[-1].arg = (stages[-1].arg + " " + p).strip()
                 stages[-1].say = _say(stages[-1].name, stages[-1].arg)
@@ -273,6 +346,10 @@ def check_types(stages: List[Stage]) -> Optional[str]:
                 pass
             elif have == PAGE and st.takes == TEXT:
                 pass
+            elif have == LIST and st.takes == TEXT:
+                pass                                          # the items are joined
+            elif have == FILES and st.takes == LIST:
+                pass                                          # each file is read
             elif have == NONE:
                 return f"stage {i} ({st.say}) has nothing to work on: the stage before it gives nothing."
             else:
@@ -342,6 +419,7 @@ class Ctx:
     def clipboard(self) -> str: ...                 # the clipboard's text (nothing that looks like a password)
     def ask(self, text: str) -> str: ...            # one of ASH's own read-only answers (its model, its hardware, its memory, what it can do), as the words it would say
     def act(self, text: str) -> str: ...          # one command for the computer, by the same rules as when said alone; may raise Pause (it asked first)
+    def route(self, name: str, text: str) -> str: ...   # one read-only route (routes.SPLITTABLE: weather, calendar, email, timetable, PC doctor, weekly review), as the words it would say
 
 
 class Pause(Exception):
@@ -359,6 +437,37 @@ class Run:
     started: float = field(default_factory=time.time)
     cancel: threading.Event = field(default_factory=threading.Event)
     value: Any = None
+
+
+def _each(ctx: "Ctx", st: Stage, val: Any, kind: str):
+    """A stage run once per item (the files found, or what an earlier 'each' stage gave): (value, kind, what to say), or the reason it could not be done as a string."""
+    if kind == FILES:
+        paths = list(val or [])[:EACH_MAX]
+        if not paths:
+            return "no file was found"
+        items = [t for t in ((ctx.read_file(p) or "").strip() for p in paths) if t]
+        if not items:
+            return "I couldn't read any of them"
+        if st.name == "read_file":
+            return items, LIST, ""
+    elif kind == LIST:
+        items = [str(x) for x in (val or []) if str(x).strip()]
+    else:
+        return "there is nothing to go through one by one"
+    if not items:
+        return "there is nothing to go through one by one"
+    n = st.name
+    if n == "summarize":
+        return [summarize(t) for t in items], LIST, ""
+    if n == "about":
+        got = [g for g in (about(t, st.arg) for t in items) if g]
+        return (got, LIST, "") if got else f"nothing in any of them about {st.arg}"
+    if n == "note":
+        kept = sum(1 for t in items if ctx.note(t[:600]))
+        return (None, NONE, f"Kept {kept} note{'s' if kept != 1 else ''}.") if kept else "no note was kept"
+    if n == "say":
+        return None, NONE, " | ".join(t[:160] for t in items)[:600]
+    return f"I can't do {st.say} one by one"
 
 
 def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) -> str:
@@ -387,6 +496,16 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                 val, kind = ctx.read_page() or "", TEXT
                 if not val:
                     return _fail(run, i, st, "I couldn't read the page")
+            if st.takes == TEXT and kind == LIST:
+                val, kind = "\n\n".join(str(x) for x in (val or [])), TEXT
+            if st.each:
+                got = _each(ctx, st, val, kind)
+                if isinstance(got, str):
+                    return _fail(run, i, st, got)
+                val, kind, said = got
+                if said:
+                    last_say = said
+                continue
             n = st.name
             if n == "find_files":
                 val, kind = ctx.find_files(st.arg), FILES
@@ -466,6 +585,12 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                     return _fail(run, i, st, "I had no answer for that")
                 val, kind = got, TEXT
                 asked.append(got)
+            elif n == "route":
+                got = ctx.route(st.route, st.arg)
+                if not got:
+                    return " ".join(asked + [_fail(run, i, st, "I had no answer for that")])      # what the earlier stages found is still said
+                val, kind = got, TEXT
+                asked.append(got)
             elif n == "act":
                 said = ctx.act(st.arg)
                 if not said:
@@ -478,9 +603,11 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
             return " ".join(acts + [str(q)])
         except Exception as e:                                # a stage that raises ends the pipe, named
             return _fail(run, i, st, f"{type(e).__name__}")
+    if isinstance(val, list):
+        val = " | ".join(str(x)[:140] for x in val)[:600]
     run.state = "done"
     run.value = val
-    if len(asked) > 1 and run.stages[-1].name == "ask":
+    if len(asked) > 1 and run.stages[-1].name in ("ask", "route"):
         return " ".join(asked)[:600]                   # several questions to itself, nothing consuming them: every answer
     if acts and not last_say and not (isinstance(val, str) and val):
         return " ".join(acts)

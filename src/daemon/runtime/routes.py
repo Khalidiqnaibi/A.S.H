@@ -388,7 +388,7 @@ def dispatch(rt, ev, now: float) -> bool:
         try:
             if not guest and not _meta(ev).get("compound") and rt._meant_for_ash(ev):
                 parts = split(rt, text)
-                if parts and rt._run_parts(ev, now, parts):
+                if parts and rt._run_route_pipe(ev, now, parts):
                     _finish(rt, text, None, [], [], "(parts)", "split", guest, loose)
                     return True
             scores = _scores(rt, text)

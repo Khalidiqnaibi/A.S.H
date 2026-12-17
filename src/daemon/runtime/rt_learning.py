@@ -1580,6 +1580,20 @@ class LearningMixin:
                 finally:
                     me._capture = None
 
+            def route(self, name, text):
+                """One read-only route (routes.SPLITTABLE), run as when asked alone with its words kept instead of spoken."""
+                from . import routes as _routes
+                if name not in _routes.SPLITTABLE:
+                    return ""
+                from src.senses.base import Modality, SensorEvent
+                sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
+                me._capture = []
+                try:
+                    getattr(me, name)(sub, me.clock())
+                    return " ".join(x for x in (me._capture or []) if x)
+                finally:
+                    me._capture = None
+
             def act(self, text):
                 """One command for the computer, through the same rules as when it is said alone (desktop, control, media) -- without the plan's automatic
                 'yes': a command that asks first (Delete, close a window) stops the pipe with its question."""
@@ -1627,13 +1641,47 @@ class LearningMixin:
             logger.debug("pipe askable failed", exc_info=True)
         return None
 
+    def _pipe_hooks(self) -> None:
+        from ..nlu import pipeline
+        pipeline.ASK_HOOK = self._pipe_askable
+        pipeline.MEANING_HOOK = self._pipe_meaning
+
+    def _pipe_meaning(self, clause: str):
+        """("stage", name) or ("route", name) when the sentence encoder is sure what one clause of a pipe means and nothing else fits -- the stages that need no argument (summarize, note,
+        copy, say, read the screen or the clipboard) and the read-only routes (routes.SPLITTABLE) -- else None. The same bar as picking a route by meaning."""
+        c = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|and|then|please)\s+)*(?:(?:can|could)\s+you\s+)?(?:please\s+)?", "", (clause or "").strip()).strip(" .,!?")
+        if not c or len(c.split()) > 12 or getattr(self.cfg, "chooser_embed", None) is None:
+            return None
+        try:
+            from ..nlu import pipeline
+            from ..nlu.chooser import NONE
+            from ..nlu.meaning import NONE as ORDINARY
+            from . import routes, route_tuner
+            seeds = {f"stage:{k}": list(v) for k, v in pipeline.STAGE_SEEDS.items()}
+            base = route_tuner.effective_seeds(self)
+            for k in routes.SPLITTABLE:
+                if base.get(k):
+                    seeds[f"route:{k}"] = list(base[k])
+            seeds[NONE] = list(ORDINARY)
+            ch = self.chooser("pipe_stages", seeds, accept=self.cfg.route_accept, margin=0.0)
+            if ch is None:
+                return None
+            fit = routes.decide(dict(ch.classify(c).scores), self.cfg.route_accept, self.cfg.route_band)
+            if len(fit) != 1:
+                return None
+            kind, _, name = fit[0].partition(":")
+            return (kind, name) if kind in ("stage", "route") and name else None
+        except Exception:
+            logger.debug("pipe meaning failed", exc_info=True)
+            return None
+
     def _pipeline_request(self, ev, now: float) -> bool:
         """Things ASH can do, chained like a Unix pipe (pipeline.py): "find the lease, summarize it, and tell me what it says about pets"; "...in the background"; "what are you doing?"; "stop that".
         The plan is read back once, before the first stage that changes something; read-only pipes just run."""
         if not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         from ..nlu import pipeline, yesno
-        pipeline.ASK_HOOK = self._pipe_askable                  # ASH's own read-only answers are stages too
+        self._pipe_hooks()                                      # ASH's own read-only answers, and the clauses the encoder is sure of, are stages too
         text = str(getattr(ev, "text", "") or "").strip()
         runs = getattr(self, "_pipes", None)
         if runs is None:
@@ -1751,6 +1799,7 @@ class LearningMixin:
             def go(key=key, text=text):
                 from ..nlu import pipeline
                 try:
+                    self._pipe_hooks()
                     p = pipeline.parse(text)
                     if p is None or pipeline.needs_yes(p["parallel"]):
                         return
@@ -1796,6 +1845,30 @@ class LearningMixin:
         with ThreadPoolExecutor(max_workers=min(5, len(made))) as pool:
             outs = list(pool.map(work, made))
         return say(" ".join(outs))
+
+    def _run_route_pipe(self, ev, now: float, parts) -> bool:
+        """A line that asks for several different read-only things ("what's the weather and do I have new email") is one pipe of route stages: one spoken answer, listed by "what are you doing?",
+        stopped by "stop that", and saved by "call that <name>" (and so scheduled). A part no route owns sends the line back to _run_parts, as before; so does a first part that nothing answers."""
+        from ..nlu import pipeline
+        from . import routes
+        stages = []
+        for p in parts:
+            names = routes.classify(self, p)
+            if len(names) != 1 or names[0] not in routes.SPLITTABLE:
+                return self._run_parts(ev, now, parts)
+            stages.append(pipeline.route_stage(names[0], p))
+        self._pipe_hooks()
+        if getattr(self, "_pipes", None) is None:
+            self._pipes = pipeline.Runs()
+        text = str(getattr(ev, "text", "") or "").strip()
+        r = self._pipes.new(text, stages)
+        out = pipeline.run_stages(self._pipeline_ctx(), r)
+        if r.state == "failed" and r.at == 0:
+            return False                                     # the first part is nothing a route owns: the line goes on as it was said
+        self._last_pipe_text = text
+        self.stats["pipelines"] = self.stats.get("pipelines", 0) + 1
+        self._wonder_say(ev, type("R", (), {"say": out, "outcome": "desktop"})())
+        return True
 
     def _repeat_learn(self, ev, handled: bool, now: float):
         """A short line no rule took, then within half a minute the same line with one word changed that a rule DID take: the changed word is a mishearing, kept
