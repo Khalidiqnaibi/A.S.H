@@ -1239,6 +1239,11 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
 
     def start(self):
         self._hint_the_microphone()
+        try:
+            from .runtime import route_tuner
+            route_tuner.overlay(self)                       # loads the overlay and logs one line saying the tuner is there, and with what
+        except Exception:
+            logger.exception("Route tuner could not be loaded")
         if self.wonder is not None:
             self.wonder.memory_scan = self._user_sentences
         # Clear the stop flag *before* the already-alive check, not only in

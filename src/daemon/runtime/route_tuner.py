@@ -9,6 +9,7 @@ What it may change lives in an overlay file next to the log (state/routes_overla
     none_add    [lines]                    ordinary lines that must not be read as a route (what people corrected)
     accept      {route: threshold}         a stricter or looser bar for one route than route_accept
     disabled    [routes]                   a route nobody has reached by meaning for weeks stops being picked by meaning (its rule still runs, in priority order)
+    veto        {route: [lines]}           lines like these were corrected for this route: it is not offered them (any route that is not HARD_PINNED, picked by meaning or not)
     unrouted    [{lines, n}]               lines that fell to the model again and again, grouped: what ASH could be taught next (no behaviour changes)
 
 Nothing here touches a handler. The pinned routes (everything up to routes.PINNED_UNTIL: kids mode, pending replies, privacy and microphone commands) are never edited.
@@ -46,10 +47,14 @@ CAP_PER_WEEK = 3
 CANARY_DAYS = 7
 CANARY_MIN = 8
 TUNE_EVERY_S = 6 * 3600.0
-MIN_LINES = 200
-PROMOTE_MIN = 8
+MIN_LINES = 60                 # logged lines before new routes, looser bars or retirements are considered (corrections can act on fewer)
+PROMOTE_MIN = 4                # lines one route took, on at least two days, before it may become pickable by meaning
+TUNE_EVERY_ROWS = 50           # a round of tuning after this many new decisions (and once, early, after a start)
+CORRECTION_S = 90.0            # a "no" this soon after a route's answer is about it
+VETO_SIM = 0.85                # how close a line must be to a vetoed one to be kept from the route
 MIN_ACC, MAX_ACC = 0.5, 0.85
 REPLAY_ROWS = 1500
+_NEG2 = re.compile(r"^\s*(?:that\s+(?:was|is)\s+(?:wrong|not\s+(?:right|it|what\s+i\s+wanted))|(?:wrong|not\s+the\s+right)\s+(?:one|thing|answer)|(?:stop|don'?t)\s+(?:doing\s+)?that|why\s+did\s+you\s+(?:do|say|open|switch|press)\b)", re.I)
 
 _NEG = re.compile(r"^\s*(?:no+|nope|nah|wrong|that'?s\s+(?:not\s+(?:right|what\s+i\s+(?:asked|meant|said))|wrong|incorrect)|not\s+that|"
                   r"i\s+(?:didn'?t|did\s+not)\s+(?:ask|mean|say)\s+that|undo(?:\s+that)?|cancel\s+that)\b", re.I)
@@ -65,7 +70,7 @@ class Overlay:
 
     @staticmethod
     def _blank() -> Dict[str, Any]:
-        return {"version": 1, "seeds_add": {}, "none_add": [], "accept": {}, "disabled": [], "changes": [], "unrouted": []}
+        return {"version": 1, "seeds_add": {}, "none_add": [], "accept": {}, "disabled": [], "veto": {}, "changes": [], "unrouted": [], "last_run": {}}
 
     def load(self) -> None:
         data = self._blank()
@@ -108,6 +113,7 @@ def overlay(rt) -> Overlay:
     if ov is None:
         ov = rt.__dict__["_route_overlay"] = Overlay(_path(rt))
         _sync(rt, ov)
+        announce(rt, ov)
     elif ov.stale():
         ov.load()
         _sync(rt, ov)
@@ -180,7 +186,7 @@ def note_followup(rt, text: str, now: float) -> None:
     if not last or not text:
         return
     taker, prev, ts = last
-    if taker and now - ts <= 30.0 and _NEG.match(text):
+    if taker and now - ts <= CORRECTION_S and (_NEG.match(text) or _NEG2.match(text)):
         from . import routes as R
         R._decision_log(rt).add({"ts": round(now, 1), "event": "corrected", "route": taker, "text": prev, "said": text[:60]})
         rt.__dict__["_route_last"] = None
@@ -216,7 +222,17 @@ def analyse(rows: Sequence[Dict[str, Any]]):
             s["corrected"] += 1
             s["cor_lines"].append(str(r.get("text", "")))
             continue
-        if "text" not in r or r.get("via") == "split":
+        if r.get("via") == "split":
+            for part in r.get("parts") or []:         # a line with several requests: each clause counts for the route that took it
+                name, pt = str(part.get("route") or ""), str(part.get("text") or "")
+                if name and pt:
+                    s = per[name]
+                    s["taken"] += 1
+                    s["picked"] += 1
+                    s["days"].add(day)
+                    s["lines"].append(pt)
+            continue
+        if "text" not in r:
             continue
         total += 1
         days_all.add(day)
@@ -335,19 +351,24 @@ def propose(rt, ov: Overlay, per, total: int, days_all: set) -> List[Dict[str, A
     from ..nlu.chooser import NONE
     out: List[Dict[str, Any]] = []
     classifiable = set(effective_seeds(rt, ov)) - {NONE}
-    pinned = {r.name for r in R.ROUTES[:R._HEAD]}
+    pinned = set(R.HARD_PINNED)
+    bulk = total >= MIN_LINES                                # new routes, looser bars and retirements want a log of some size; a correction needs only itself
     span = (max(days_all) - min(days_all) + 1) if days_all else 0
+    vetoes = ov.data.get("veto") or {}
     for route, s in per.items():
         if route not in R._BY_NAME or route in pinned:
             continue
+        fresh = [l for l in dict.fromkeys(s["cor_lines"]) if l and l not in vetoes.get(route, [])][-8:]
+        if s["corrected"] >= 3 and len(fresh) >= 2 and len(vetoes.get(route, [])) < 40:
+            out.append({"kind": "veto", "route": route, "lines": fresh})
         if route not in classifiable:
-            if route not in set(ov.data.get("disabled", [])) and len(s["lines"]) >= PROMOTE_MIN and len(s["days"]) >= 3:
+            if bulk and route not in set(ov.data.get("disabled", [])) and len(s["lines"]) >= PROMOTE_MIN and len(s["days"]) >= 2 and s["corrected"] * 4 <= len(s["lines"]):
                 out.append({"kind": "promote", "route": route, "lines": s["lines"]})
             continue
         acc = float(ov.data["accept"].get(route, rt.cfg.route_accept))
-        if s["corrected"] >= 3 and s["taken"] >= 8 and s["corrected"] / max(1, s["taken"]) >= 0.25:
+        if s["corrected"] >= 3 and s["taken"] >= 4 and s["corrected"] / max(1, s["taken"]) >= 0.25:
             out.append({"kind": "tighten", "route": route, "to": round(min(MAX_ACC, acc + 0.05), 2), "none": list(dict.fromkeys(s["cor_lines"]))[-5:]})
-        elif s["taken"] - s["picked"] >= 8 and len(s["days"]) >= 3 and s["corrected"] == 0 and acc > MIN_ACC:
+        elif bulk and s["taken"] - s["picked"] >= 6 and len(s["days"]) >= 2 and s["corrected"] == 0 and acc > MIN_ACC:
             out.append({"kind": "loosen", "route": route, "to": round(max(MIN_ACC, acc - 0.03), 2)})
     if total >= 300 and span >= 14:
         for route in sorted(classifiable & set(R._BY_NAME)):
@@ -369,6 +390,8 @@ def _mutate(data: Dict[str, Any], ch: Dict[str, Any]) -> Dict[str, Any]:
             d["none_add"] = list(d["none_add"]) + [l for l in ch.get("none", []) if l not in d["none_add"]]
     elif k == "retire":
         d["disabled"] = list(d["disabled"]) + ([r] if r not in d["disabled"] else [])
+    elif k == "veto":
+        d["veto"] = {**d["veto"], r: list(d["veto"].get(r, [])) + [l for l in ch["lines"] if l not in d["veto"].get(r, [])]}
     return d
 
 
@@ -387,6 +410,9 @@ def _revert(data: Dict[str, Any], ch: Dict[str, Any]) -> Dict[str, Any]:
             d["none_add"] = [l for l in d["none_add"] if l not in ch.get("none", [])]
     elif k == "retire":
         d["disabled"] = [x for x in d["disabled"] if x != r]
+    elif k == "veto":
+        left = [l for l in d["veto"].get(r, []) if l not in ch["lines"]]
+        d["veto"] = {**{a: b for a, b in d["veto"].items() if a != r}, **({r: left} if left else {})}
     return d
 
 
@@ -423,20 +449,31 @@ def _canaries(rt, ov: Overlay, rows: Sequence[Dict[str, Any]], now: float) -> in
 
 
 def run(rt, now: Optional[float] = None) -> Dict[str, int]:
-    """One round: judge the changes that are on trial, then look for new ones. Writes the overlay; the live chooser is taught as changes are applied."""
+    """One round: judge the changes that are on trial, then look for new ones. Writes the overlay -- always, with what the round found and why it changed nothing when it did not -- and the live
+    chooser is taught as changes are applied."""
     from ..nlu.chooser import NONE
     now = time.time() if now is None else now
     path = getattr(rt.cfg, "route_log_path", None)
     res = {"reverted": 0, "applied": 0, "waiting": 0}
-    if not path or getattr(rt.cfg, "chooser_embed", None) is None:
-        return res
     ov = overlay(rt)
-    rows = load_rows(path)
-    per, fell, total, days_all = analyse(rows)
-    res["reverted"] = _canaries(rt, ov, rows, now)
-    cache: Dict[str, np.ndarray] = {}
-    if total >= MIN_LINES:
-        ov.data["unrouted"] = _clusters(rt, fell, cache) or ov.data.get("unrouted", [])
+    why: List[str] = []
+    rows: List[Dict[str, Any]] = []
+    total = 0
+    if not path:
+        why.append("route_log_path is not set, so no decisions are logged and there is nothing to learn from")
+    elif getattr(rt.cfg, "chooser_embed", None) is None:
+        why.append("no sentence encoder is loaded (chooser_embed): lines are neither classified nor compared")
+    else:
+        rows = load_rows(path)
+        per, fell, total, days_all = analyse(rows)
+        res["reverted"] = _canaries(rt, ov, rows, now)
+        cache: Dict[str, np.ndarray] = {}
+        if total >= MIN_LINES:
+            ov.data["unrouted"] = _clusters(rt, fell, cache) or ov.data.get("unrouted", [])
+        else:
+            why.append(f"{total} of the {MIN_LINES} logged lines needed before new routes, looser bars or retirements (corrections can already act)")
+        if not sum(s["corrected"] for s in per.values()):
+            why.append("no corrections logged (a 'no' or 'that's wrong' within 90 s of a route's answer)")
         week = [c for c in ov.data["changes"] if c["at"] >= now - 7 * 86400 and c.get("status") in ("canary", "kept")]
         recent = {(c["kind"], c["route"]) for c in ov.data["changes"] if now - c["at"] < (30 if c.get("status") in ("declined", "reverted") else 14) * 86400}
         replay_rows, seen = [], set()
@@ -446,24 +483,36 @@ def run(rt, now: Optional[float] = None) -> Dict[str, int]:
                 seen.add(t)
                 replay_rows.append({"text": t, "_t": str(r.get("taker") or "")})
         replay_rows = replay_rows[-REPLAY_ROWS:]
-        for p in propose(rt, ov, per, total, days_all):
-            if len(week) >= CAP_PER_WEEK or (p["kind"], p["route"]) in recent:
+        props = propose(rt, ov, per, total, days_all)
+        if not props:
+            why.append("nothing met the evidence needed for a change")
+        for p in props:
+            if (p["kind"], p["route"]) in recent:
                 continue
-            s = per.get(p["route"], {"taken": 0, "corrected": 0})
+            if len(week) >= CAP_PER_WEEK:
+                why.append(f"{p['kind']} {p['route']}: this week's limit of {CAP_PER_WEEK} changes is reached")
+                continue
+            s = per.get(p["route"], {"taken": 0, "corrected": 0, "picked": 0, "days": set(), "lines": [], "cor_lines": []})
             ch = {"id": f"c{int(now)}-{len(ov.data['changes'])}", "at": now, "kind": p["kind"], "route": p["route"], "status": "", "before": ov.data["accept"].get(p["route"]),
                   "base": {"rate": round(s["corrected"] / max(1, s["taken"]), 3), "n": s["taken"]}}
             if p["kind"] == "promote":
                 lines = _cohesive(rt, p["lines"], cache)
                 if not lines:
+                    why.append(f"promote {p['route']}: the lines it took are not one kind of line")
                     continue
                 ch["seeds"], held = [l for i, l in enumerate(lines) if i % 3 != 0], [l for i, l in enumerate(lines) if i % 3 == 0]
                 ch["why"] = f"{len(p['lines'])} lines on {len(s['days'])} days, one kind of line; {len(held)} kept back to test it"
+            elif p["kind"] == "veto":
+                ch["lines"] = p["lines"]
+                ch["why"] = f"{s['corrected']} corrections, on lines like: {' | '.join(p['lines'][:3])}"
+                if not _veto_safe(rt, p["lines"], [l for l in s["lines"] if l not in s["cor_lines"]], cache):
+                    why.append(f"veto {p['route']}: the corrected lines also describe ones it got right")
+                    continue
             else:
-                held = []
                 ch["to"], ch["none"] = p.get("to"), p.get("none", [])
                 ch["why"] = {"tighten": f"{s['corrected']} corrections after {s['taken']} lines it took", "loosen": f"{s['taken'] - s['picked']} lines it took that the classifier did not pick",
                              "retire": "never picked, declined or taken in the whole log"}[p["kind"]]
-            if p["kind"] != "retire":
+            if p["kind"] not in ("retire", "veto"):
                 skip = set(ch.get("seeds", [])) | set(ch.get("none", []))
                 test = [r for r in replay_rows if r["text"] not in skip]
                 before = effective_seeds(rt, ov)
@@ -475,6 +524,7 @@ def run(rt, now: Optional[float] = None) -> Dict[str, int]:
                 m0 = replay(rt, test, before, ov.data["accept"], dis0, cache, known)
                 m1 = replay(rt, test, after, after_ov.data["accept"], dis1, cache, known)
                 if not _passes(p["kind"], m0, m1):
+                    why.append(f"{p['kind']} {p['route']}: replayed over the logged lines it did not improve them")
                     continue
                 ch["replay"] = {"before": [round(x, 3) for x in m0], "after": [round(x, 3) for x in m1]}
             if _needs_ok(ch):
@@ -488,16 +538,15 @@ def run(rt, now: Optional[float] = None) -> Dict[str, int]:
                 logger.info("Route change %s: %s %s (%s)", ch["id"], ch["kind"], ch["route"], ch["why"])
             ov.data["changes"] = list(ov.data["changes"]) + [ch]
     ov.data["changes"] = ov.data["changes"][-200:]
+    ov.data["last_run"] = {"at": now, "rows": len(rows), "lines": total, "reasons": why[:12], **res}
     ov.save()
     _sync(rt, ov)
+    logger.info("Route tuner: %d rows, %d lines; applied %d, waiting %d, reverted %d%s", len(rows), total, res["applied"], res["waiting"], res["reverted"], ("; " + "; ".join(why[:3])) if why else "")
     return res
 
 
-def maybe_tune(rt, now: float) -> None:
-    """Every few hours, on a thread of its own (embedding a few thousand lines takes seconds)."""
-    if now - rt.__dict__.get("_tune_at", 0.0) < TUNE_EVERY_S or rt.__dict__.get("_tuning"):
-        return
-    rt.__dict__["_tune_at"] = now
+def _start(rt) -> None:
+    rt.__dict__["_tune_at"] = time.time()
     rt.__dict__["_tuning"] = True
 
     def work():
@@ -509,6 +558,68 @@ def maybe_tune(rt, now: float) -> None:
             rt.__dict__["_tuning"] = False
 
     threading.Thread(target=work, name="route-tuner", daemon=True).start()
+
+
+def maybe_tune(rt, now: float) -> None:
+    """At least every few hours, on a thread of its own (embedding a few thousand lines takes seconds)."""
+    if now - rt.__dict__.get("_tune_at", 0.0) < TUNE_EVERY_S or rt.__dict__.get("_tuning"):
+        return
+    _start(rt)
+
+
+def on_row(rt) -> None:
+    """After every logged decision: every TUNE_EVERY_ROWS of them -- and once, early, after a start -- a round of tuning begins, whether or not the person is away."""
+    n = rt.__dict__.get("_rows_since_tune", 0) + 1
+    rt.__dict__["_rows_since_tune"] = n
+    if n < (20 if not rt.__dict__.get("_tuned_once") else TUNE_EVERY_ROWS) or rt.__dict__.get("_tuning"):
+        return
+    rt.__dict__["_rows_since_tune"] = 0
+    rt.__dict__["_tuned_once"] = True
+    _start(rt)
+
+
+def announce(rt, ov: Overlay) -> None:
+    """One line in the log saying the tuner is loaded and what it works from -- so a daemon running without it, or without an encoder, is seen at once."""
+    lp = getattr(rt.cfg, "route_log_path", None)
+    try:
+        with open(lp, "rb") as fh:
+            rows = sum(1 for _ in fh)
+    except (OSError, TypeError):
+        rows = 0
+    logger.info("Route tuner loaded: overlay=%s log=%s (%d rows) encoder=%s; %d changes, %d waiting for a yes", ov.path, lp, rows, "yes" if getattr(rt.cfg, "chooser_embed", None) is not None else "NO",
+                len(ov.data["changes"]), sum(1 for c in ov.data["changes"] if c.get("status") == "needs_ok"))
+
+
+def vetoed(rt, name: str, text: str) -> bool:
+    """Lines like ones this route was corrected for are not offered to it (the overlay's veto lines, compared by meaning)."""
+    lines = (overlay(rt).data.get("veto") or {}).get(name)
+    if not lines or not text:
+        return False
+    emb = rt.__dict__.setdefault("_veto_emb", {})
+    if len(emb) > 2000:
+        emb.clear()
+    mats = rt.__dict__.setdefault("_veto_mats", {})
+    key = (name, tuple(lines))
+    mat = mats.get(key)
+    if mat is None:
+        mat = _vec(rt, list(lines), emb)
+        if mat is None:
+            return False
+        mats[key] = mat
+    q = _vec(rt, [text], emb)
+    return q is not None and float((q @ mat.T).max()) >= VETO_SIM
+
+
+def _veto_safe(rt, veto_lines: Sequence[str], ok_lines: Sequence[str], cache) -> bool:
+    """The lines to veto must not also describe what the route took and was not corrected for: at most one in five of those may be as close as VETO_SIM."""
+    bad = set(veto_lines)
+    ok = [l for l in dict.fromkeys(ok_lines) if l not in bad][-60:]
+    if not ok:
+        return True
+    a, b = _vec(rt, list(veto_lines), cache), _vec(rt, ok, cache)
+    if a is None or b is None:
+        return False
+    return float(((b @ a.T).max(axis=1) >= VETO_SIM).mean()) <= 0.2
 
 
 # ---- review from the command line -------------------------------------------------------------------------------------------------------------------------
@@ -531,6 +642,14 @@ def main(argv: Sequence[str]) -> int:
         else:
             ch["status"] = "declined"
         ov.save()
+    lr = ov.data.get("last_run") or {}
+    if lr:
+        print(f"last run {time.strftime('%Y-%m-%d %H:%M', time.localtime(float(lr.get('at', 0))))}: {lr.get('rows', 0)} rows, {lr.get('lines', 0)} lines; applied {lr.get('applied', 0)}, "
+              f"waiting {lr.get('waiting', 0)}, reverted {lr.get('reverted', 0)}")
+        for why in lr.get("reasons", []):
+            print("  -", why)
+    else:
+        print("the tuner has not run yet")
     for c in ov.data["changes"][-30:]:
         print(f"{c['id']:>16}  {c['status']:<9} {c['kind']:<8} {c['route']:<24} {c.get('why', '')}")
     for g in ov.data.get("unrouted", []):

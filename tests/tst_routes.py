@@ -60,7 +60,8 @@ def main():
     check("two read-only requests are both run", parts == [["what's the weather", "do I have new email"]], str(parts))
     rt, log, parts = runtime(scores)
     routes.dispatch(rt, ev("remember bread and butter"), 1.0)
-    check("an 'and' inside one request is not split", parts == [])
+    check("clauses are only candidates: _run_route_pipe decides whether each is a request of its own", parts == [["remember bread", "butter"]], str(parts))
+    check("a line with one clause, or more than four, is never offered", routes.split(rt, "what's the weather") == [] and routes.split(rt, "a and b and c and d and e") == [])
 
     check("every seeded route exists", set(routes.SEEDS) <= {r.name for r in routes.ROUTES})
     missing = [r.name for r in routes.ROUTES if not hasattr(AmbientRuntime, r.name)]

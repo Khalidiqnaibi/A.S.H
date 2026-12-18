@@ -477,6 +477,7 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
     last_say = ""
     acts: List[str] = []
     asked: List[str] = []
+    outs: List[str] = []                        # what the ask, route and act stages said, in the order they said it
     for i, st in enumerate(run.stages):
         if run.cancel.is_set():
             run.state = "cancelled"
@@ -585,17 +586,20 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
                     return _fail(run, i, st, "I had no answer for that")
                 val, kind = got, TEXT
                 asked.append(got)
+                outs.append(got)
             elif n == "route":
                 got = ctx.route(st.route, st.arg)
                 if not got:
                     return " ".join(asked + [_fail(run, i, st, "I had no answer for that")])      # what the earlier stages found is still said
                 val, kind = got, TEXT
                 asked.append(got)
+                outs.append(got)
             elif n == "act":
                 said = ctx.act(st.arg)
                 if not said:
-                    return _fail(run, i, st, "nothing answered it")
+                    return " ".join(outs + [_fail(run, i, st, "nothing answered it")])      # what the stages before it did is still said
                 acts.append(said)
+                outs.append(said)
                 if i + 1 < len(run.stages):
                     pause(0.5)                                 # the window has to arrive before the next command is aimed at it
         except Pause as q:
@@ -607,6 +611,8 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
         val = " | ".join(str(x)[:140] for x in val)[:600]
     run.state = "done"
     run.value = val
+    if len(outs) > 1 and not last_say and all(s.name in ("ask", "route", "act") for s in run.stages):
+        return _dedupe(outs)[:600]                      # several things asked or done in one line: every answer once, in the order given
     if len(asked) > 1 and run.stages[-1].name in ("ask", "route"):
         return " ".join(asked)[:600]                   # several questions to itself, nothing consuming them: every answer
     if acts and not last_say and not (isinstance(val, str) and val):
@@ -614,6 +620,18 @@ def run_stages(ctx: Ctx, run: Run, pause: Callable[[float], None] = time.sleep) 
     if last_say:
         return last_say if len(run.stages) == 1 or run.stages[-1].name == "say" else (last_say + (" " + str(val)[:200] if isinstance(val, str) and run.stages[-1].name in ("note", "remember_as", "copy") and False else ""))
     return (str(val)[:320] if isinstance(val, str) and val else "Done.")
+
+
+def _dedupe(parts: List[str]) -> str:
+    """The answers of several stages as one text, each sentence once."""
+    seen, out = set(), []
+    for part in parts:
+        for s in re.split(r"(?<=[.!?])\s+", str(part).strip()):
+            k = re.sub(r"\W+", " ", s.lower()).strip()
+            if s and k not in seen:
+                seen.add(k)
+                out.append(s)
+    return " ".join(out)
 
 
 def _fail(run: Run, i: int, st: Stage, why: str) -> str:

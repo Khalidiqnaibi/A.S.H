@@ -1847,27 +1847,50 @@ class LearningMixin:
         return say(" ".join(outs))
 
     def _run_route_pipe(self, ev, now: float, parts) -> bool:
-        """A line that asks for several different read-only things ("what's the weather and do I have new email") is one pipe of route stages: one spoken answer, listed by "what are you doing?",
-        stopped by "stop that", and saved by "call that <name>" (and so scheduled). A part no route owns sends the line back to _run_parts, as before; so does a first part that nothing answers."""
+        """A line with several requests in it ("what's the weather and open Spotify", "check my email and what time is it") is one pipe -- when EVERY clause is a request of its own: a read-only
+        route picked by meaning, or something pipeline.py has a stage for (an action, a sum, one of ASH's own answers ...). One spoken answer, every part's result once, stoppable ("stop that"),
+        savable ("call that <name>"). A clause nobody owns means it was one request after all ("remind me to call mom and buy milk"); a line of commands only is the task planner's (it reads
+        the plan back first); a first part nothing answers: False, and the line goes on whole."""
         from ..nlu import pipeline
         from . import routes
-        stages = []
+        self._pipe_hooks()
+        stages, desc = [], []
         for p in parts:
             names = routes.classify(self, p)
-            if len(names) != 1 or names[0] not in routes.SPLITTABLE:
-                return self._run_parts(ev, now, parts)
-            stages.append(pipeline.route_stage(names[0], p))
-        self._pipe_hooks()
+            if len(names) == 1 and names[0] in routes.SPLITTABLE:
+                stages.append(pipeline.route_stage(names[0], p))
+                desc.append({"text": p, "route": names[0]})
+                continue
+            st = pipeline.match_stage(p)
+            if st is None:
+                return False
+            stages.append(st)
+            desc.append({"text": p, "stage": st.name})
+        if all(st.name == "act" for st in stages):
+            return False
+        if any(pipeline.is_reminder(st.arg) for st in stages[:-1] if st.name == "act"):
+            return False                                     # a reminder takes the rest of the sentence as its words
+        if pipeline.check_types(stages):
+            return False
+        text = str(getattr(ev, "text", "") or "").strip()
+
+        def say(line: str) -> None:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+        if pipeline.needs_yes([stages]):
+            self._pipe_pending = (text, [stages], now, False)
+            self.__dict__["_multi_parts"] = desc
+            say("So: " + pipeline.plan_line([stages], False) + ". Go ahead?")
+            return True
         if getattr(self, "_pipes", None) is None:
             self._pipes = pipeline.Runs()
-        text = str(getattr(ev, "text", "") or "").strip()
         r = self._pipes.new(text, stages)
         out = pipeline.run_stages(self._pipeline_ctx(), r)
         if r.state == "failed" and r.at == 0:
-            return False                                     # the first part is nothing a route owns: the line goes on as it was said
+            return False                                     # the first part is nothing that answers: the line goes on as it was said
         self._last_pipe_text = text
         self.stats["pipelines"] = self.stats.get("pipelines", 0) + 1
-        self._wonder_say(ev, type("R", (), {"say": out, "outcome": "desktop"})())
+        self.__dict__["_multi_parts"] = desc
+        say(out)
         return True
 
     def _repeat_learn(self, ev, handled: bool, now: float):
