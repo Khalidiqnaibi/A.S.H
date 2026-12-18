@@ -129,6 +129,10 @@ class Concept:
     # naps (src/concepts/gist.py), so activating the concept brings them up. id -> how many episodes had it.
     entities: Dict[str, int] = field(default_factory=dict)
 
+    # Why it fired, counted: direct (the input matched it), spread (a wire reached it), prime (carried over from the last cycle), and "s:<stream>" for
+    # where the input came from. A concept that fires mostly by spread or from the ambient stream is not being matched by anything said.
+    fires: Dict[str, int] = field(default_factory=dict)
+
     # How the user has felt when this was what they were talking about: a running average of their sentiment, -1 (bad) .. +1
     # (good), and how many readings it rests on. A topic that keeps coming up with a bad mood is a sore one.
     valence: float = 0.0
@@ -152,6 +156,11 @@ class Concept:
         self.activations += 1
         self.activation_sum += float(strength)
         self.last_active = now or time.time()
+
+    def note_fire(self, cause: str, stream: str = "user") -> None:
+        self.fires[cause] = self.fires.get(cause, 0) + 1
+        k = "s:" + stream
+        self.fires[k] = self.fires.get(k, 0) + 1
 
     def mean_activation(self) -> float:
         return self.activation_sum / self.activations if self.activations else 0.0
@@ -210,6 +219,7 @@ class Concept:
             "entities": dict(self.entities),
             "valence": round(self.valence, 4),
             "valence_n": self.valence_n,
+            "fires": dict(self.fires),
         }
 
 
@@ -271,6 +281,7 @@ class Activation:
     novelty: float = 0.0            # 1 - best bottom-up match
     grown: Optional[int] = None     # id of a concept created by this input
     steps: int = 0
+    stream: str = "user"            # where the input came from: user, ambient (what is seen and heard), result (a tool's output), replay
 
     def top(self, n: int = 8) -> List[Tuple[int, float]]:
         return sorted(self.spread.items(), key=lambda kv: -kv[1])[:n]

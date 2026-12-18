@@ -305,7 +305,7 @@ class Brain:
     # ==================================================================
     # Associative layer
     # ==================================================================
-    def _conceive(self, bundle, learn: bool = True, surprise: float = 0.0, telemetry: bool = False):
+    def _conceive(self, bundle, learn: bool = True, surprise: float = 0.0, telemetry: bool = False, stream: str = "user"):
         """Present the fused percept to the concept graph.
 
         Returns (activation, latent). The latent replaces the raw embedding
@@ -321,7 +321,7 @@ class Brain:
             act = self.concepts.perceive(
                 bundle.fused_embedding, text=bundle.text, learn=learn,
                 novelty=bundle.novelty, surprise=surprise,
-                urgency=d.urgency, fatigue=d.fatigue, telemetry=telemetry)
+                urgency=d.urgency, fatigue=d.fatigue, telemetry=telemetry, **({} if stream == "user" else {"stream": stream}))
             try:   # the episode this input becomes remembers which concepts it lit (the five strongest)
                 top = [cid for cid, _a in act.top(5)]
                 self.memory.router.active_concepts = top
@@ -906,7 +906,7 @@ class Brain:
         try:
             bundle = self.sensory.perceive(text=_fmt_tool_output(out), image=None, stream="result")
             if bundle.percepts and bundle.fused_embedding is not None:
-                _act, latent = self._conceive(bundle, learn=False)
+                _act, latent = self._conceive(bundle, learn=False, stream="result")
         except Exception:
             logger.exception("Could not perceive a plan step's result")
         if latent is not None:
@@ -1235,7 +1235,7 @@ class Brain:
         self.vla.note_perception(bundle)
         trace.percepts = bundle.as_dict()
 
-        activation, latent = self._conceive(bundle, telemetry=observed_is_telemetry(text, source))
+        activation, latent = self._conceive(bundle, telemetry=observed_is_telemetry(text, source), stream="ambient")
         if activation is not None:
             trace.concepts = self.concepts.net.explain(activation)
 

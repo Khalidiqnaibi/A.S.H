@@ -122,6 +122,7 @@ class ConceptNetwork:
         # Co-occurrence statistics for the PMI correction in plasticity.py.
         self.cycles = 0
         self.co_counts: Dict[Tuple[int, int], int] = {}
+        self.ledger = None                      # set by ConceptSystem: what the mind page reads beside the wires (ledger.py)
 
         self.last: Optional[Activation] = None
         self._by_label: Dict[str, int] = {}
@@ -278,6 +279,9 @@ class ConceptNetwork:
         if not self.conscience or n < 8:
             return 0.0
         acts = np.fromiter((self.concepts[i].activations for i in self._ids), dtype=np.float64, count=n)
+        direct = np.fromiter((self.concepts[i].fires.get("direct", 0) for i in self._ids), dtype=np.float64, count=n)
+        if float(direct.sum()) >= self.conscience_warmup:
+            acts = direct                         # a share is what a concept WON, not what a wire or the last cycle lent it
         total = float(acts.sum())
         if total < self.conscience_warmup:
             return 0.0
@@ -327,7 +331,7 @@ class ConceptNetwork:
         return act
 
     def perceive(self, vec: np.ndarray, text: str = "",
-                 allow_growth: bool = True, learn_prototypes: bool = True, count: bool = True) -> Activation:
+                 allow_growth: bool = True, learn_prototypes: bool = True, count: bool = True, stream: str = "user") -> Activation:
         """Present one input. This is the hot path -- one matmul plus a
         handful of dict operations. `count=False` (sleep replay): the concepts are not counted as seen again -- a trace replayed
         400 times in a night had its concepts "fire" 400 times, and the mind page said 1,232."""
@@ -359,6 +363,7 @@ class ConceptNetwork:
         # direct match this turn (confidence 1.00), so it won again, was
         # primed again, and the same tool answered every question.
         seed = dict(initial)
+        primed_in = set(self._prime)
         for cid, a in self._prime.items():
             if cid in self.concepts:
                 seed[cid] = max(seed.get(cid, 0.0), a)
@@ -375,6 +380,7 @@ class ConceptNetwork:
                 continue
             if count:
                 c.touch(a, now)
+                c.note_fire("direct" if cid in initial else ("prime" if cid in primed_in else "spread"), stream)
             if learn_prototypes and cid in initial and (self.candidates is None or initial[cid] >= self.vigilance):
                 c.note_exemplar(text, float(initial[cid]))
                 # Only bottom-up winners drift. A concept reached purely by
@@ -388,6 +394,7 @@ class ConceptNetwork:
 
         act = Activation(initial=initial, spread=spread, novelty=novelty,
                          grown=grown, steps=self.spread_steps)
+        act.stream = stream
         self.last = act
         self._record_cooccurrence(act)
         return act
@@ -639,6 +646,7 @@ class ConceptNetwork:
                 c.entities = {str(k): int(v) for k, v in (m.get("entities") or {}).items()}
                 c.valence = float(m.get("valence", 0.0) or 0.0)
                 c.valence_n = int(m.get("valence_n", 0) or 0)
+                c.fires = {str(k): int(v) for k, v in (m.get("fires") or {}).items()}
                 self.concepts[cid] = c
                 if c.label:
                     self._by_label[c.label] = cid

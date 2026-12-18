@@ -39,6 +39,7 @@ absolute veto, and it exists for the same reason.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -47,7 +48,8 @@ import numpy as np
 
 from .hippocampus import Hippocampus
 from .model import Activation, Origin, SynType
-from .network import ConceptNetwork
+from .ledger import ConceptLedger, Predictor
+from .network import ConceptNetwork, STATE_DIR
 from .neuromod import Neuromodulators
 from .plasticity import Plasticity
 from .sleep import SleepCycle
@@ -380,6 +382,14 @@ class ConceptSystem:
         self.hippocampus = Hippocampus(dim=dim)
         self.neuromod = Neuromodulators()
         self.plasticity.neuromod = self.neuromod
+        # The books beside the wires: pairs met in the ambient stream, and what the graph expected next and whether it came true (ledger.py).
+        self.ledger = ConceptLedger()
+        self._ledger_path = os.path.join(STATE_DIR, "ledgers.json")
+        self.ledger.load(self._ledger_path)
+        self.net.ledger = self.ledger
+        self.plasticity.ledger = self.ledger
+        self.predictor = Predictor(self.net, self.ledger)
+        self._ledger_ticks = 0
         self.sleep_cycle = SleepCycle(self.net, self.plasticity,
                                       self.hippocampus, self.neuromod)
 
@@ -419,15 +429,18 @@ class ConceptSystem:
     # ------------------------------------------------------------------
     def perceive(self, vec, text: str = "", learn: bool = True,
                  novelty: Optional[float] = None, surprise: float = 0.0,
-                 urgency: float = 0.3, fatigue: float = 0.0, telemetry: bool = False) -> Activation:
+                 urgency: float = 0.3, fatigue: float = 0.0, telemetry: bool = False, stream: str = "user") -> Activation:
         # Telemetry (memory at 93%, battery, "screen changed", window switches) is the body, not a thing to have a concept
         # of: it is perceived, so it can still be explained and still moves the neuromodulators, but it never grows a new
         # concept or drags an existing one's prototype toward it.
         # A machine reading is perceived (so it can be explained) but the concepts it touches are not counted as having fired: "memory at 94%"
         # is 0.57 like the rule "Lightweight Operation", and every tick of telemetry made that rule "fire" -- 5,137 times, with three other
         # rules, a quarter of everything the graph recorded.
-        act = self.net.perceive(vec, text=text, allow_growth=not telemetry, learn_prototypes=not telemetry, count=not telemetry)
-        if telemetry:
+        # A tool's output (stream "result") or a test line is perceived, so it can be explained, but not counted: its text looks like the tool that made it, and
+        # that is how `screen_view` and `set_reminder` came to be among the most "fired" concepts.
+        counted = (not telemetry) and stream not in ("result", "test")
+        act = self.net.perceive(vec, text=text, allow_growth=not telemetry, learn_prototypes=not telemetry, count=counted, stream=stream)
+        if telemetry or stream == "test":
             learn = False
 
         self.neuromod.update(
@@ -441,6 +454,11 @@ class ConceptSystem:
             # came closest.
             if self.net.candidates is None or act.novelty <= 1.0 - self.net.vigilance:
                 self.plasticity.nonhebb.pull_prototypes(vec, act.initial)
+            if counted:
+                self.predictor.step(act, stream, time.time())
+                self._ledger_ticks += 1
+                if self._ledger_ticks % 300 == 0:
+                    self.ledger.save(self._ledger_path)
         return act
 
     def encode_episode(self, vec, text: str = "", act: Optional[Activation] = None,
@@ -483,6 +501,7 @@ class ConceptSystem:
         report = self.sleep_cycle.run(evaluator=self.evaluator.score,
                                       hours_since_last=hours, light=light)
         self.net.save()
+        self.ledger.save(self._ledger_path)
         return report
 
     def status(self) -> Dict[str, Any]:
@@ -495,4 +514,5 @@ class ConceptSystem:
             "sleep": self.sleep_cycle.status(),
             "index": self.index.status(),
             "evaluator": self.evaluator.status(),
+            "ledger": self.ledger.status(),
         }

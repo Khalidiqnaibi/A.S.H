@@ -21,3 +21,7 @@
 {"t": 1797453165.6, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "explorer", "hit": true, "why": "~switch_app"}
 {"t": 1797453171.7, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "explorer", "hit": true, "why": "~switch_app"}
 {"t": 1797453214.0, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "explorer", "hit": true, "why": "~switch_app"}
+{"t": 1797578937.0, "family": "pc", "env": "pc:general", "action": "switch_app", "expected": "explorer", "actual": "windowsterminal", "hit": false, "why": "~switch_app"}
+{"t": 1797579023.0, "family": "conversation", "env": "conversation:2026-12-18", "action": "back_to", "expected": "pc hardware", "actual": "pc hardware", "hit": true, "why": "~new_topic"}
+{"t": 1797579559.6, "family": "conversation", "env": "conversation:2026-12-18", "action": "back_to", "expected": "hardware", "actual": "body", "hit": false, "why": "~new_topic"}
+{"t": 1797591334.5, "family": "conversation", "env": "conversation:2026-12-18", "action": "new_topic", "expected": "while", "actual": "screen capture", "hit": false, "why": "~back_to"}

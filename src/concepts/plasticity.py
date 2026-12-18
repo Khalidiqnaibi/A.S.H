@@ -87,6 +87,15 @@ class PlasticityConfig:
     # tanh keeps one sleep's update bounded while preserving ordering.
     trace_scale: float = 6.0
 
+    # --- what counts as firing together ---------------------------------------
+    wire_spread_min: float = 0.5    # live input: a concept only reached by a wire joins the wiring if it was this active (0 = every one, as before)
+    context_min: int = 6            # ambient stream: a pair is met this many times ...
+    context_days: int = 3           # ... on this many different days before it is wired
+    context_strength: float = 0.25  # the fast weight such a pair is given
+    unsupported_n: int = 30         # a wire sighted this often ...
+    unsupported_cos: float = 0.15   # ... between concepts this unlike ...
+    unsupported_decay: float = 0.5  # ... loses this much of its weight each sleep, unless a reward backed it
+
     # --- STDP -------------------------------------------------------------
     # Spike-timing-dependent plasticity window, in cycles rather than
     # milliseconds. Pre-before-post potentiates and makes the edge causal;
@@ -159,6 +168,8 @@ class Plasticity:
         # Recent activation history for STDP. Holds the last `stdp_window`
         # activation sets, so ordering across cycles is visible.
         self._recent: List[Dict[int, float]] = []
+        self._recent_other: Dict[str, List[Dict[int, float]]] = {}   # the same, per stream other than the user's (ambient ...)
+        self.ledger = None                                          # ledger.ConceptLedger, set by ConceptSystem
         self.neuromod = None          # set by ConceptSystem
         # Replay mode swaps the gating rule. PMI and adaptation exist to
         # protect against a continuous stream where some concepts are always
@@ -282,7 +293,18 @@ class Plasticity:
         if self.stdp_enabled:
             self._stdp(act)
 
-        ids = [c for c in act.spread if c in self.net.concepts]
+        stream = getattr(act, "stream", "user")
+        if self.replay_mode or stream == "replay":
+            ids = [c for c in act.spread if c in self.net.concepts]
+        elif stream == "ambient":
+            # What is seen and heard around ASH is not wired in as it comes: two things met in the same hour of a video are not for that reason one idea.
+            # Only what the input matched is noted, per day; a pair that comes back on enough different days is wired after all.
+            self._note_context([c for c in act.initial if c in self.net.concepts], now)
+            return 0
+        else:
+            # What the input matched, and what that implied strongly. A concept only faintly reached by a wire is not "firing together" with the rest.
+            floor = self.cfg.wire_spread_min
+            ids = [c for c in act.spread if c in self.net.concepts and (c in act.initial or act.spread[c] >= floor)]
         live = not self.replay_mode
         adapted_all = {c: self.adapted(c, act.spread[c]) for c in ids}
         if len(ids) < 2:
@@ -383,7 +405,10 @@ class Plasticity:
         the whole mechanism does nothing.
         """
         current = act.spread
-        for lag, past in enumerate(reversed(self._recent), start=1):
+        stream = getattr(act, "stream", "user")
+        # Order is measured among the cycles of ONE stream: a window switch between a question and its answer is not part of their sequence.
+        recent = self._recent if stream in ("user", "replay") else self._recent_other.setdefault(stream, [])
+        for lag, past in enumerate(reversed(recent), start=1):
             # Nearer in time = stronger effect, as in the biological window.
             scale = math.exp(-(lag - 1) / max(1.0, self.cfg.stdp_window / 2))
             for pre_id, raw_pre in past.items():
@@ -431,9 +456,9 @@ class Plasticity:
                         # was ever promoted to causal.
                         rev.order_evidence = max(-2.0, rev.order_evidence - 0.3 * dep)
 
-        self._recent.append(dict(current))
-        if len(self._recent) > self.cfg.stdp_window:
-            self._recent.pop(0)
+        recent.append(dict(current))
+        if len(recent) > self.cfg.stdp_window:
+            recent.pop(0)
 
     def _decay_fast(self, now: float):
         """Exponential decay of w_fast. Applied lazily per synapse using its
@@ -505,6 +530,7 @@ class Plasticity:
         committed = self._commit_traces(schema_lookup=getattr(self, "_schema_lookup", None))
         report["committed"] = committed
         report["decayed"] = self._decay_slow()
+        report["unsupported"] = self._decay_unsupported()
         report["scaled"] = self._homeostatic_scaling()
         report["pruned"] = self._prune()
         report["merged"] = self._merge_converged()
@@ -536,6 +562,42 @@ class Plasticity:
         self.last_report = report
         logger.info("Concept consolidation: %s", report)
         return report
+
+    def _note_context(self, ids: List[int], now: float) -> None:
+        led = self.ledger
+        ids = sorted(ids)
+        if led is None or len(ids) < 2:
+            return
+        day = int(now // 86400)
+        for i, a in enumerate(ids):
+            for b in ids[i + 1:]:
+                if led.note_context(a, b, day, now, self.cfg.context_min, self.cfg.context_days):
+                    for s, d in ((a, b), (b, a)):
+                        syn = self.net.synapse(s, d)
+                        if syn.frozen:
+                            continue
+                        syn.w_fast += self.cfg.context_strength
+                        syn.potentiations += 1
+                        syn.last_potentiated = now
+
+    def _decay_unsupported(self) -> int:
+        """Wires sighted many times between concepts that mean nothing alike, which no reward backed, lose half their weight each sleep (and are pruned when they are weak enough):
+        a pair that only ever co-occurred is not an association. Returns how many."""
+        n = 0
+        for (s, d), syn in self.net.synapses.items():
+            if syn.frozen or syn.kind != SynType.ASSOC or syn.potentiations < self.cfg.unsupported_n:
+                continue
+            cs, cd = self.net.concepts.get(s), self.net.concepts.get(d)
+            if cs is None or cd is None or (cs.origin in PROTECTED_ORIGINS and cd.origin in PROTECTED_ORIGINS):
+                continue
+            if float(np.dot(cs.prototype, cd.prototype)) >= self.cfg.unsupported_cos:
+                continue
+            if self.credited.get((s, d), 0.0) > 0 or self.credited.get((d, s), 0.0) > 0 or self.credited.get((min(s, d), max(s, d)), 0.0) > 0:
+                continue
+            syn.w_slow *= self.cfg.unsupported_decay
+            syn.w_fast *= self.cfg.unsupported_decay
+            n += 1
+        return n
 
     def _audit_causal(self) -> int:
         """Take the direction away from arrows that no longer earn it (see `causal_keep`). Returns how many."""
