@@ -744,6 +744,9 @@ class Knowledge:
         self._mirror("person", b, {"relations": {_title(a): label}})
 
     def store_term(self, term: str, definition: str) -> None:
+        if re.search(r"\b(?:i|i'm|i've|my|me|we|our)\b|\b(?:like|love|enjoy|want)\s+to\b", definition or "", re.I):
+            self.store_fact("about " + norm(term), definition, 200)      # something about the person ("Hardware is a type of projects I like to do"), not what the word means
+            return
         with self._lock:
             self.terms[norm(term)] = {"term": _clean(term, 40), "definition": _clean(definition, 200)}
             self.save()

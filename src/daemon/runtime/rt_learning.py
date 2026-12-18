@@ -95,11 +95,16 @@ class LearningMixin:
             return None
         return lk.confirm(bool(not m and yesno.is_yes(text)), self.wonder.kb if self.wonder is not None else None, m.group("r") if m else None)
 
+    _ANALOGY_NOT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:what|what's|whats|how|why|who|whom|when|where|which|is|are|do|does|did|can|could|would|will|should|tell\s+me|explain|describe|list)\b", re.I)
+
     def _skill_analogy_request(self, ev, now: float) -> bool:
         """"search spotify for jazz" when only the YouTube one was taught: taught by analogy, then read back like any
         new skill (a yes runs it). Late in the rules, so anything that already handles the line keeps it."""
         if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
+        text0 = str(getattr(ev, "text", "") or "").strip()
+        if self._ANALOGY_NOT.match(text0) or text0.endswith("?") or len(text0.split()) > 14:
+            return False                                       # a question or a long sentence is not "the same as the one I taught, with another word in it"
         lk = self._tem_link()
         sk = self._skills_obj()
         if lk is None or not sk.skills:
@@ -420,11 +425,20 @@ class LearningMixin:
                 sk.save()
                 return say(f"Okay -- \u201c{m.group('p').strip()}\u201d does the same as {last}.")
             m = self._SK_FORGET.match(text)
-            if m and sk.match_name(m.group("n")):
-                got = sk.forget(m.group("n"))
-                if got:
-                    self.undo.push("forgetting a skill", got[1], now)
-                    return say(got[0])
+            if m:
+                n = re.sub(r"^(?:the\s+)?(?:skills?|lessons?)\s*[:\-]?\s*", "", m.group("n").strip(), flags=re.I).strip(" :.-")
+                if re.search(r"\banalog", n, re.I):               # "forget all the skills you made by analogy"
+                    keys = [k for k, v in sk.skills.items() if v.get("source") == "analogy"]
+                    for k in keys:
+                        sk.forget(k)
+                    return say(f"Forgot {len(keys)} skill{'s' if len(keys) != 1 else ''} I had guessed by analogy." if keys else "I haven't guessed any skills by analogy.")
+                if sk.match_name(n):
+                    got = sk.forget(n)
+                    if got:
+                        self.undo.push("forgetting a skill", got[1], now)
+                        return say(got[0])
+                elif sk.skills and re.match(r"^(?:the\s+)?(?:skill|lesson)\b", m.group("n"), re.I):
+                    return say("I don't have a skill called \u201c" + n + "\u201d. I know: " + ", ".join(list(sk.skills)[:8]) + ". Which one?")
             m = self._SK_HOW.match(text)
             if m and sk.match_name(m.group("n")):
                 key = sk.match_name(m.group("n"))
@@ -1855,7 +1869,8 @@ class LearningMixin:
         from . import routes
         self._pipe_hooks()
         stages, desc = [], []
-        for p in parts:
+        tail = None                                          # a last clause nothing owns ("... and then tell me what we can do with those") goes to the model after the rest
+        for i, p in enumerate(parts):
             names = routes.classify(self, p)
             if len(names) == 1 and names[0] in routes.SPLITTABLE:
                 stages.append(pipeline.route_stage(names[0], p))
@@ -1863,6 +1878,9 @@ class LearningMixin:
                 continue
             st = pipeline.match_stage(p)
             if st is None:
+                if i == len(parts) - 1 and stages:
+                    tail = p
+                    break
                 return False
             stages.append(st)
             desc.append({"text": p, "stage": st.name})
@@ -1877,6 +1895,8 @@ class LearningMixin:
         def say(line: str) -> None:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
         if pipeline.needs_yes([stages]):
+            if tail:
+                return False
             self._pipe_pending = (text, [stages], now, False)
             self.__dict__["_multi_parts"] = desc
             say("So: " + pipeline.plan_line([stages], False) + ". Go ahead?")
@@ -1889,8 +1909,13 @@ class LearningMixin:
             return False                                     # the first part is nothing that answers: the line goes on as it was said
         self._last_pipe_text = text
         self.stats["pipelines"] = self.stats.get("pipelines", 0) + 1
+        if tail:
+            desc.append({"text": tail, "stage": "model"})
         self.__dict__["_multi_parts"] = desc
         say(out)
+        if tail:
+            from src.senses.base import Modality, SensorEvent
+            self.submit(SensorEvent(source="console", modality=Modality.TEXT, text=tail, addressed=True, salience=0.9, urgency=0.6, meta={"compound": True, "after_parts": True}))
         return True
 
     def _repeat_learn(self, ev, handled: bool, now: float):

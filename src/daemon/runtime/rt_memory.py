@@ -1706,6 +1706,15 @@ class MemoryMixin:
             d = self.__dict__["_discovery_obj"] = Discovery(self.graph, clock=lambda: self.clock())
         return d
 
+    def _reexplain_reply_step(self, ev, now: float) -> bool:
+        """The answer to "when should I use X?" -- only while that question is open (route_tuner.reexplain_reply)."""
+        from . import route_tuner
+        say = route_tuner.reexplain_reply(self, ev, now)
+        if not say:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
+        return True
+
     def _growth_step(self, now: float, idle_s) -> None:
         """While the person is away: notice what goes together, merge what is one thing, derive what follows (discovery.py), and tune which rule hears a line first (route_tuner.py)."""
         if idle_s is None or idle_s < 120.0:
@@ -1728,4 +1737,8 @@ class MemoryMixin:
             threading.Thread(target=work, name="discovery", daemon=True).start()
         from . import route_tuner
         route_tuner.maybe_tune(self, time.time())
+        try:
+            route_tuner.offer_ask(self, time.time(), idle_s)           # a route that keeps being corrected: ask the person to say when it should be used
+        except Exception:
+            logger.debug("misfire ask failed", exc_info=True)
 

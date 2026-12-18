@@ -896,12 +896,17 @@ class PlanningMixin:
         if getattr(self, "wishes", None) is None:
             base = getattr(self.cfg, "corpus_path", None)
             self.wishes = wishes.Wishes(os.path.join(os.path.dirname(base), "wishes.json") if base else None, clock=lambda: self.clock())
+        many = wishes.forget_many(text, bare_ok=now - getattr(self, "_wish_listed", -1e9) < 600, count=len(self.wishes.items))
+        if many:
+            gone = [n for n in sorted(many, reverse=True) if self.wishes.remove(n)]
+            return say(f"Dropped {len(gone)} wish{'es' if len(gone) != 1 else ''}." if gone else "There's no wish with those numbers. Say \u201cwhat have I asked you to add\u201d.")
         n = wishes.forget_n(text)
         if n is not None:
             it = self.wishes.remove(n)
             return say(f"Dropped wish {n}: {it['text']}." if it else f"There's no wish {n}. Say “what have I asked you to add”.")
         route = self._meaning_route(text) if len(text.split()) <= 16 else None
         if wishes.asks_list(text) or (route is not None and route.sure and route.label == "wish_list"):
+            self._wish_listed = now
             return say(self.wishes.say_list())
         w = wishes.capture(text)
         if w is None and route is not None and route.sure and route.label == "wish":

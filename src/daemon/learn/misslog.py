@@ -25,6 +25,7 @@ _GOOD = ("thanked",)
 _THANKS = re.compile(r"^\W*(?:thanks?|thank\s+you|thx|nice|perfect|great|awesome|good\s+(?:job|one)|cheers)\b", re.I)
 _UNDO = re.compile(r"^\W*(?:undo(?:\s+that)?|take\s+that\s+back|revert(?:\s+that)?|put\s+it\s+back|cancel\s+that)\W*$", re.I)
 _SLOW_S = 8.0
+_NOPE = re.compile(r"^\W*(?:no+|nope|nah|wrong|not\s+that|that'?s\s+(?:not|wrong|incorrect)\b)", re.I)
 _MIN_N = 3                                 # fewer past cases than this is no basis for a forecast
 _KEEP = 1500
 
@@ -42,6 +43,8 @@ def reaction_of(text: str, act: str, prev_text: str = "", gap_s: float = 999.0, 
     t = (text or "").strip()
     if _UNDO.match(t):
         return "undone"
+    if prev_text and gap_s <= 120.0 and _NOPE.match(t):
+        return "corrected"                                      # "nope" used to fall through as "continued"
     if act == "correction" or kind in ("correction", "wrong", "why"):
         return "corrected"
     if act == "feeling" and re.search(r"dumb|stupid|useless|idiot|bruh|wtf|shut up|annoying|awful|terrible|hate", t, re.I):

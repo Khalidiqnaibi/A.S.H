@@ -82,6 +82,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_how_sure_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
     Route("_where_was_i_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
     Route("_brain_scan_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
+    Route("_reexplain_reply_step", NOT_GUEST),                # the answer to "when should I use X?", while that question is open (route_tuner.reexplain_reply)
     Route("_resolve_step"),                                  # then the line is rewritten against working memory (what is left of the old inline block)
     Route("_dictation_step"),
     Route("_method_request"),
@@ -257,7 +258,7 @@ PINNED_UNTIL = "_voice_command"
 # What must keep its place before any line is classified: modes that hold or rewrite lines, replies to a question ASH asked (a yes or a no), anything that forgets, and the privacy and
 # microphone commands. Everything else that sits before PINNED_UNTIL in ROUTES is ordinary (see _FIRST and _REST below).
 HARD_PINNED = frozenset({"_kids_request", "_ustate_heard", "_resolve_step", "_dictation_step", "_tem_request", "_forget_span_request", "_im_back_request", "_say_again_request",
-                         "_compound_request", "_dangling_request", "_recommend_request", "_study_request", "_memdesk_request", "_planning_request", "_kept_request", "_voice_command"})
+                         "_compound_request", "_dangling_request", "_recommend_request", "_study_request", "_memdesk_request", "_planning_request", "_kept_request", "_voice_command", "_reexplain_reply_step"})
 
 # Example lines for the routes that may be picked by meaning. To make another route pickable, add its examples here.
 SEEDS: Dict[str, List[str]] = {
@@ -442,7 +443,7 @@ def dispatch(rt, ev, now: float) -> bool:
 
 # Wrappers around what used to be inline code in the chain. A wrapper that is not a feature of its own is left out of handler_names(); one that hides a real feature
 # stands for it there (the manual and the coverage check list features, not wrappers).
-_WRAPPERS = frozenset({"_resolve_step", "_care_step", "_moment_reply_step"})
+_WRAPPERS = frozenset({"_resolve_step", "_care_step", "_moment_reply_step", "_reexplain_reply_step"})
 _FEATURE_OF_WRAPPER = {"_dictation_step": "_control_request", "_wonder_reply_step": "_wonder_hear", "_guest_action_step": "_guest_action"}
 
 

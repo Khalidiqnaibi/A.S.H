@@ -70,7 +70,7 @@ class Overlay:
 
     @staticmethod
     def _blank() -> Dict[str, Any]:
-        return {"version": 1, "seeds_add": {}, "none_add": [], "accept": {}, "disabled": [], "veto": {}, "changes": [], "unrouted": [], "last_run": {}}
+        return {"version": 1, "seeds_add": {}, "none_add": [], "accept": {}, "disabled": [], "veto": {}, "changes": [], "unrouted": [], "last_run": {}, "misfires": [], "asks": {}}
 
     def load(self) -> None:
         data = self._blank()
@@ -181,15 +181,25 @@ def _unlearn(rt, lines: Sequence[str], from_label: str, to_label: str) -> None:
 
 # ---- a correction after a route's answer ----------------------------------------------------------------------------------------------------------------
 def note_followup(rt, text: str, now: float) -> None:
-    """Called for every line before it is routed: when it is a 'no / that's wrong / undo' within 30 s of what a route just did, that is written to the decision log against the route."""
+    """Called for every line before it is routed: when it says the route that just answered was not it -- a "no" or "that's wrong", an undo, anger, the same line again, or the same request in
+    other words, within CORRECTION_S -- that is written to the decision log against the route, and the route is kept from answering that line for the next half hour (session_veto)."""
     last = rt.__dict__.get("_route_last")
     if not last or not text:
         return
     taker, prev, ts = last
-    if taker and now - ts <= CORRECTION_S and (_NEG.match(text) or _NEG2.match(text)):
-        from . import routes as R
-        R._decision_log(rt).add({"ts": round(now, 1), "event": "corrected", "route": taker, "text": prev, "said": text[:60]})
-        rt.__dict__["_route_last"] = None
+    if not taker or now - ts > CORRECTION_S:
+        return
+    if taker not in OFFER_ROUTES and str(getattr(rt, "_last_out", "") or "").rstrip().endswith("?"):
+        return                                                 # a "no" to a question the route asked is its answer, not a correction
+    signal = "corrected" if (_NEG.match(text) or _NEG2.match(text)) else _reaction(rt, text, prev, now - ts)
+    if not signal:
+        return
+    from . import routes as R
+    R._decision_log(rt).add({"ts": round(now, 1), "event": "corrected", "route": taker, "text": prev, "said": text[:60], "signal": signal})
+    session_veto(rt, taker, prev, now)
+    if signal in ("rephrased", "repeated"):
+        session_veto(rt, taker, text, now)
+    rt.__dict__["_route_last"] = None
 
 
 # ---- reading the log ----------------------------------------------------------------------------------------------------------------------------------
@@ -467,6 +477,7 @@ def run(rt, now: Optional[float] = None) -> Dict[str, int]:
         rows = load_rows(path)
         per, fell, total, days_all = analyse(rows)
         res["reverted"] = _canaries(rt, ov, rows, now)
+        ov.data["misfires"] = misfire_list(per)
         cache: Dict[str, np.ndarray] = {}
         if total >= MIN_LINES:
             ov.data["unrouted"] = _clusters(rt, fell, cache) or ov.data.get("unrouted", [])
@@ -588,10 +599,13 @@ def announce(rt, ov: Overlay) -> None:
         rows = 0
     logger.info("Route tuner loaded: overlay=%s log=%s (%d rows) encoder=%s; %d changes, %d waiting for a yes", ov.path, lp, rows, "yes" if getattr(rt.cfg, "chooser_embed", None) is not None else "NO",
                 len(ov.data["changes"]), sum(1 for c in ov.data["changes"] if c.get("status") == "needs_ok"))
+    logger.info("Running code: commit %s", _commit())
 
 
 def vetoed(rt, name: str, text: str) -> bool:
-    """Lines like ones this route was corrected for are not offered to it (the overlay's veto lines, compared by meaning)."""
+    """Lines like ones this route was corrected for are not offered to it: for the next half hour after a correction (session_veto), and for good once the overlay holds veto lines (by meaning)."""
+    if _session_vetoed(rt, name, text):
+        return True
     lines = (overlay(rt).data.get("veto") or {}).get(name)
     if not lines or not text:
         return False
@@ -655,6 +669,209 @@ def main(argv: Sequence[str]) -> int:
     for g in ov.data.get("unrouted", []):
         print(f"asked {g['n']}x on {g['days']} days, nothing took it: {' | '.join(g['lines'][:3])}")
     return 0
+
+
+# ---- the loop breaker: a route that was just told it was wrong must not answer the same line again --------------------------------------------------------
+SESSION_VETO_S = 1800.0
+OFFER_ROUTES = frozenset({"_skill_analogy_request"})       # a route whose answer IS an offer ("Got it -- ... Go ahead?"): a "no" after it declines the offer, though it ends in a question
+
+
+def _commit() -> str:
+    """The short hash of the code that is running (read from .git, no process started), so a log line says which commit a start loaded."""
+    try:
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        head = open(os.path.join(root, ".git", "HEAD"), encoding="utf-8").read().strip()
+        if not head.startswith("ref:"):
+            return head[:7]
+        ref = head.split(" ", 1)[1]
+        p = os.path.join(root, ".git", *ref.split("/"))
+        if os.path.exists(p):
+            return open(p, encoding="utf-8").read().strip()[:7]
+        for ln in open(os.path.join(root, ".git", "packed-refs"), encoding="utf-8"):
+            if ln.strip().endswith(ref):
+                return ln.split()[0][:7]
+    except OSError:
+        pass
+    return "unknown"
+
+
+def _tokens(s: str) -> set:
+    return set(re.findall(r"[a-z0-9']{3,}", (s or "").lower()))
+
+
+def _similar(a: str, b: str) -> float:
+    ta, tb = _tokens(a), _tokens(b)
+    return len(ta & tb) / len(ta | tb) if ta and tb else 0.0
+
+
+def session_veto(rt, route: str, line: str, now: float) -> None:
+    from . import routes as R
+    if route not in R._BY_NAME or route in R.HARD_PINNED or not line:
+        return
+    sv = rt.__dict__.setdefault("_session_veto", {})
+    sv[route] = [(l, u) for l, u in sv.get(route, []) if u > now][-20:] + [(line, now + SESSION_VETO_S)]
+
+
+def _session_vetoed(rt, name: str, text: str) -> bool:
+    lst = rt.__dict__.get("_session_veto", {}).get(name)
+    if not lst:
+        return False
+    now = time.time()
+    return any(u > now and _similar(l, text) >= 0.6 for l, u in lst)
+
+
+def _reaction(rt, text: str, prev: str, gap: float) -> str:
+    """Other ways of saying "that was not it": undo, anger, the same line again (not a short command, which is often repeated on purpose), or the same request in other words."""
+    if not prev:
+        return ""
+    try:
+        from ..learn.misslog import reaction_of
+        r = reaction_of(text, "", prev, gap)
+    except Exception:
+        r = ""
+    if r in ("undone", "angry"):
+        return r
+    if r == "repeated":
+        return "repeated" if len(text.split()) > 3 else ""
+    if text.strip().lower() == prev.strip().lower() or len(text.split()) < 2 or getattr(rt.cfg, "chooser_embed", None) is None:
+        return ""
+    emb = rt.__dict__.setdefault("_veto_emb", {})
+    if len(emb) > 2000:
+        emb.clear()
+    v = _vec(rt, [text, prev], emb)
+    return "rephrased" if v is not None and float(v[0] @ v[1]) >= 0.8 else ""
+
+
+# ---- asking when to use it ---------------------------------------------------------------------------------------------------------------------------------
+ASK_MIN_FIRES, ASK_MIN_MISSES, ASK_MIN_RATE = 5, 3, 0.35
+ASK_EVERY_S, ASK_COOL_S, ASK_DECLINED_COOL_S, REEXPLAIN_S = 86400.0, 7 * 86400.0, 3 * 86400.0, 900.0
+_ANSWER = re.compile(r"^\W*(?:use\s+it\s+(?:when|for|if|whenever)|(?:it'?s\s+)?(?:for|when|whenever|if)\b|you\s+(?:should|can)\s+use\s+it\s+(?:when|for|if))\s*(?P<rest>.+?)\W*$", re.I)
+_SKIP = re.compile(r"^\W*(?:skip|never\s*mind|no\s+thanks?|not\s+now|forget\s+it|don'?t\s+ask)\W*$", re.I)
+_DONE = re.compile(r"^\W*(?:done|that'?s\s+(?:it|all)|enough|nothing\s+else)\W*$", re.I)
+
+
+def misfire_list(per) -> List[Dict[str, Any]]:
+    """The routes that keep being corrected: fired at least ASK_MIN_FIRES times, corrected at least ASK_MIN_MISSES, and a posterior miss rate over ASK_MIN_RATE."""
+    from . import routes as R
+    out = []
+    for route, s in per.items():
+        if route not in R._BY_NAME or route in R.HARD_PINNED:
+            continue
+        fires, miss = int(s["taken"]), int(s["corrected"])
+        rate = (miss + 1) / (fires + 2)
+        if fires >= ASK_MIN_FIRES and miss >= ASK_MIN_MISSES and rate >= ASK_MIN_RATE:
+            out.append({"route": route, "fires": fires, "misses": miss, "rate": round(rate, 2), "examples": list(dict.fromkeys(l for l in s["cor_lines"] if l))[-3:]})
+    return sorted(out, key=lambda m: -m["rate"])[:5]
+
+
+def _friendly(route: str) -> str:
+    return route.strip("_").replace("_request", "").replace("_step", "").replace("_", " ")
+
+
+def due_ask(rt, now: float) -> Optional[Dict[str, Any]]:
+    ov = overlay(rt)
+    asks = ov.data.get("asks") or {}
+    if now - float(asks.get("_last", 0.0)) < ASK_EVERY_S:
+        return None
+    for m in ov.data.get("misfires") or []:
+        a = asks.get(m["route"]) or {}
+        if now - float(a.get("at", 0.0)) < (ASK_DECLINED_COOL_S if a.get("state") == "declined" else ASK_COOL_S):
+            continue
+        if m.get("examples"):
+            return m
+    return None
+
+
+def ask_text(m: Dict[str, Any]) -> str:
+    ex = " / ".join(f"\u201c{e[:60]}\u201d" for e in m["examples"][:3])
+    return (f"I keep handling things like {ex} with my {_friendly(m['route'])} feature, and you keep correcting me. When should I use it? "
+            "Say \u201cuse it when \u2026\u201d in different words than you did before, or say \u201cskip\u201d.")
+
+
+def _record_ask(rt, route: str, state: str, now: float) -> None:
+    ov = overlay(rt)
+    asks = dict(ov.data.get("asks") or {})
+    old = asks.get(route) or {}
+    asks[route] = {"at": float(old.get("at", now)), "state": state, "n": int(old.get("n", 1))}
+    ov.data["asks"] = asks
+    ov.save()
+
+
+def offer_ask(rt, now: float, idle_s) -> None:
+    """At a calm moment (the person quiet for two to thirty minutes), once a day at most, ask about the route that is corrected most."""
+    if idle_s is None or not 120.0 <= idle_s <= 1800.0 or rt.__dict__.get("_reexplain"):
+        return
+    m = due_ask(rt, now)
+    if m is None:
+        return
+    text = ask_text(m)
+    if not rt._may_volunteer(text, now):
+        return
+    ov = overlay(rt)
+    asks = dict(ov.data.get("asks") or {})
+    asks[m["route"]] = {"at": now, "state": "asked", "n": int((asks.get(m["route"]) or {}).get("n", 0)) + 1}
+    asks["_last"] = now
+    ov.data["asks"] = asks
+    ov.save()
+    rt.__dict__["_reexplain"] = {"route": m["route"], "t": now, "answers": [], "examples": list(m["examples"])}
+    rt.response_sink(text, {"addressed": False, "likely": False, "source": "ash", "attention": {}, "pathway": "offer"})
+
+
+def reexplain_reply(rt, ev, now: float) -> str:
+    """What to say back to a line while "when should I use it?" is open; '' when the line is not an answer to it (it then goes on as any other line)."""
+    st = rt.__dict__.get("_reexplain")
+    if not st:
+        return ""
+    if now - st["t"] > REEXPLAIN_S:
+        rt.__dict__["_reexplain"] = None
+        return ""
+    if not rt._user_source(ev):
+        return ""
+    text = str(getattr(ev, "text", "") or "").strip()
+    if not text:
+        return ""
+    route = st["route"]
+    if _SKIP.match(text):
+        _record_ask(rt, route, "declined", now)
+        rt.__dict__["_reexplain"] = None
+        return "Okay. I won't ask about that for a few days."
+    done = bool(_DONE.match(text))
+    m = None if done else _ANSWER.match(text)
+    if m is None and not done:
+        return ""                                              # an ordinary line: not consumed
+    if m is not None:
+        st["answers"].append(m.group("rest").strip()[:120])
+        st["t"] = now
+    if done or len(st["answers"]) >= 3:
+        words = list(st["answers"])
+        rt.__dict__["_reexplain"] = None
+        if not words:
+            _record_ask(rt, route, "declined", now)
+            return "Okay."
+        apply_user_words(rt, route, words, st["examples"], now)
+        _record_ask(rt, route, "answered", now)
+        return "Got it. I'll use it for: " + "; ".join(words[:3]) + " -- and not for the lines you corrected."
+    return "Thanks. Another way you'd say it? Or say \u201cdone\u201d."
+
+
+def apply_user_words(rt, route: str, positives: Sequence[str], negatives: Sequence[str], now: float) -> None:
+    """The person's own words are the strongest evidence there is: they become examples of the route, and what it was corrected on becomes what it is kept from."""
+    from . import routes as R
+    if route not in R._BY_NAME or route in R.HARD_PINNED:
+        return
+    ov = overlay(rt)
+    d = dict(ov.data)
+    have = list(d["seeds_add"].get(route, []))
+    d["seeds_add"] = {**d["seeds_add"], route: have + [p for p in positives if p not in have]}
+    veto = list(d["veto"].get(route, []))
+    d["veto"] = {**d["veto"], route: veto + [n for n in negatives if n not in veto]}
+    d["none_add"] = list(d["none_add"]) + [n for n in negatives if n not in d["none_add"] and n not in positives]
+    ch = {"id": f"u{int(now)}-{len(d['changes'])}", "at": now, "kind": "reexplain", "route": route, "status": "kept", "why": "you explained: " + " | ".join(positives[:3]),
+          "seeds": list(positives), "lines": list(negatives), "none": list(negatives)}
+    d["changes"] = list(d["changes"]) + [ch]
+    ov.data = d
+    ov.save()
+    _sync(rt, ov)
 
 
 if __name__ == "__main__":

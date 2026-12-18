@@ -34,8 +34,12 @@ _MEM = re.compile(_LEAD + r"(?:what(?:'s|\s+is|\s+are)?\s+(?:using|eating|taking
                   r"(?:\s+(?:right\s+now|now|today))?\s*[?.!]*\s*$", re.I)
 _SPECS = re.compile(_LEAD + r"(?:what(?:'s|s|\s+is|\s+are)\s+(?:my|the|this)\s+(?:computer'?s?\s+|pc'?s?\s+|laptop'?s?\s+|machine'?s?\s+)?(?:specs|specifications|hardware|config(?:uration)?)|"
                     r"what\s+(?:gpu|graphics\s+card|cpu|processor)\s+(?:do\s+i\s+have|is\s+(?:this|in\s+(?:my|this)\s+(?:computer|pc|laptop)))|"
+                    r"what\s+(?:hardware|specs?|components?|parts)\s+do\s+i\s+have(?:\s+(?:in|on)\s+(?:my|this|the)\s+(?:computer|pc|laptop|machine))?|what(?:'s|\s+is)\s+in\s+(?:my|this|the)\s+(?:computer|pc|laptop|machine)|"
                     r"how\s+much\s+(?:ram|memory)\s+(?:do\s+i\s+have|does\s+(?:my|this)\s+(?:computer|pc|laptop)\s+have)|"
                     r"what(?:'s|\s+is)\s+my\s+(?:gpu|graphics\s+card|cpu|processor))\s*[?.!]*\s*$", re.I)
+_RAM_PRICE = re.compile(_LEAD + r"(?:what\s+(?:are\s+)?(?:the\s+)?)?(?:prices?|cost)\s+(?:of|for)\s+(?:more\s+|new\s+|extra\s+)?(?:ram|memory)|how\s+much\s+(?:is|does)\s+(?:more\s+|new\s+)?(?:ram|memory)(?:\s+cost)?)\s*[?.!]*\s*$", re.I)
+_RAM_SPEC = re.compile(_LEAD + r"(?:(?:what|which)\s+(?:kind|type|speed|generation)\s+of\s+(?:ram|memory)[\w\s]*|what(?:'s|\s+is)\s+my\s+(?:ram|memory)\s+(?:type|speed)|how\s+many\s+(?:ram\s+|memory\s+)?slots[\w\s]*|"
+                       r"(?:can|could)\s+i\s+(?:add|upgrade)\s+(?:more\s+)?(?:ram|memory)[\w\s]*)\s*[?.!]*\s*$", re.I)
 _DEV = r"(?:pc|computer|laptop|machine|rig|device|system|setup|potato)"
 # "Can this little stupid old device run GTA 6?" (28 Nov) -- adjectives between "this" and the device; "can I run X", "will X run on this pc"
 _RUN = re.compile(_LEAD + r"(?:(?:can|could|will|would)\s+(?:my|this|the)\s+(?:[\w,' -]{0,40}?\s+)?" + _DEV + r"\s+(?:even\s+)?(?:run|handle|play)\s+(?P<what>.{2,60}?)"
@@ -66,6 +70,10 @@ def parse(text: str) -> Optional[Tuple[str, str]]:
         return ("cpu", "")
     if _PROCS.match(t):
         return ("procs", "")
+    if _RAM_PRICE.match(t):
+        return ("ramprice", "")
+    if _RAM_SPEC.match(t):
+        return ("ramspec", "")
     if _SPECS.match(t):
         return ("specs", "")
     if _BATTERY.match(t):
@@ -134,6 +142,26 @@ def _cpu_name() -> str:
         except Exception:
             pass
     return platform.processor() or ""
+
+
+_MEM_TYPES = {20: "DDR", 21: "DDR2", 24: "DDR3", 26: "DDR4", 34: "DDR5"}
+
+
+def memory_modules() -> Dict[str, Any]:
+    """The memory sticks and slots ({"modules": [{"gb", "speed", "type", "maker"}], "slots": n}), read through PowerShell on Windows; {} when they cannot be read."""
+    if not sys.platform.startswith("win"):
+        return {}
+    ps = ("$m=Get-CimInstance Win32_PhysicalMemory | Select-Object Capacity,Speed,SMBIOSMemoryType,Manufacturer; "
+          "$a=Get-CimInstance Win32_PhysicalMemoryArray | Select-Object -First 1 MemoryDevices; ConvertTo-Json -Compress @{m=@($m);slots=$a.MemoryDevices}")
+    try:
+        import json
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=12, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        d = json.loads(r.stdout or "{}")
+        mods = [{"gb": round(float(x.get("Capacity") or 0) / 2 ** 30), "speed": int(x.get("Speed") or 0), "type": _MEM_TYPES.get(int(x.get("SMBIOSMemoryType") or 0), ""),
+                 "maker": str(x.get("Manufacturer") or "").strip()} for x in (d.get("m") or []) if x]
+        return {"modules": mods, "slots": int(d.get("slots") or 0)}
+    except Exception:
+        return {}
 
 
 def specs() -> Dict[str, Any]:
@@ -338,7 +366,32 @@ class Machine:
             pass
         return f"The battery is at {pct}% and not charging{left}."
 
+    def ramspec(self) -> str:
+        d = getattr(self, "_ram", None)
+        if d is None:
+            d = self._ram = memory_modules()
+        mods = d.get("modules") or []
+        if not mods:
+            return "I couldn't read the memory sticks (that needs Windows and PowerShell)."
+        txt = f"{len(mods)} memory stick{'s' if len(mods) != 1 else ''}: " + ", ".join(
+            f"{m['gb']} GB {m['type'] or 'RAM'}" + (f" at {m['speed']} MT/s" if m["speed"] else "") for m in mods)
+        if d.get("slots"):
+            txt += f"; {d['slots']} slots, {max(0, d['slots'] - len(mods))} free"
+        return txt + "."
+
+    def ramprice(self) -> str:
+        spec = self.ramspec()
+        mods = (getattr(self, "_ram", None) or {}).get("modules") or []
+        if not mods:
+            return spec + " I can't look up prices myself yet."
+        m = mods[0]
+        return spec + f" I can't look up prices myself yet: search for \u201c{m['type'] or 'RAM'} {m['speed'] or ''} {m['gb']} GB\u201d (a laptop takes the short SODIMM sticks, a desktop the long ones).".replace("  ", " ")
+
     def answer(self, kind: str, what: str = "") -> str:
+        if kind == "ramspec":
+            return self.ramspec()
+        if kind == "ramprice":
+            return self.ramprice()
         if kind == "memory":
             return self.memory()
         if kind == "cpu":

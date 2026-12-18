@@ -54,6 +54,7 @@ def graph_from_network(net) -> Optional[Dict[str, Any]]:
                          or s.frozen],
             "protos": np.stack([np.asarray(c.prototype, dtype=np.float32) for c in cons]),
             "live": True,
+            "ledger": (net.ledger.snapshot() if getattr(net, "ledger", None) is not None else None),
         }
     except Exception:
         logger.debug("live graph unreadable", exc_info=True)
@@ -79,8 +80,10 @@ def graph_from_files(directory: str) -> Optional[Dict[str, Any]]:
                 rows.append(i)
         if not concepts:
             return None
+        led = _load_json(os.path.join(directory, "ledgers.json"))
+        led = {"pred": led.get("pred", {}), "context": len(led.get("context", {}))} if isinstance(led, dict) else None
         return {"cycles": int(meta.get("cycles", 0)), "concepts": concepts, "synapses": meta.get("synapses", []),
-                "protos": protos[rows], "live": False}
+                "protos": protos[rows], "live": False, "ledger": led}
     except Exception:
         logger.debug("saved graph unreadable", exc_info=True)
         return None
@@ -220,7 +223,7 @@ def analyze_graph(g: Dict[str, Any]) -> Dict[str, Any]:
             "x": round(float(xy[i, 0]), 4), "y": round(float(xy[i, 1]), 4), "cluster": int(cl[i]),
             "act": int(acts[i]), "share": round(float(acts[i]) / total_act, 4),
             "rate": round(float(c.get("rate", 0.0)), 4), "plasticity": round(float(c.get("plasticity", 0.0)), 3),
-            "frozen": bool(c.get("frozen")), "system": is_system(c),
+            "frozen": bool(c.get("frozen")), "system": is_system(c), "fires": dict(c.get("fires") or {}),
             "out": int(out_deg[i]), "in": int(in_deg[i]),
             "wired": [{"i": j, "w": round(w, 3)} for j, w in nb], "similar": similar,
         })
@@ -260,7 +263,7 @@ def analyze_graph(g: Dict[str, Any]) -> Dict[str, Any]:
                   "activations": int(total_act), "system_concepts": sum(1 for c in concepts if c["system"]),
                   "named": sum(1 for c in cons if c.get("label")), "mean_weight": round(float(np.mean(
                       [abs(e["w"]) for e in edges])), 4) if edges else 0.0},
-        "_cons": cons, "_sim": sim, "_edges": edges,
+        "_cons": cons, "_sim": sim, "_edges": edges, "_ledger": g.get("ledger"),
     }
 
 
@@ -281,25 +284,46 @@ def learned(a: Dict[str, Any]) -> Dict[str, Any]:
     # The links meaning alone would not predict: strong wires between concepts that are far apart in embedding space.
     beyond = sorted((e for e in edges if e["cos"] < 0.40 and e["w"] > 0 and not e["fz"]),
                     key=lambda e: -(e["w"] * (1.0 - max(e["cos"], 0.0))))[:14]
-    # Causal chains: follow the strongest directed, order-evidenced edges a -> b -> c -> d.
-    nxt: Dict[int, Tuple[int, float]] = {}
+    # What it expects: the strongest directed, order-evidenced edges, followed as far as they go -- a beam of the best few next steps, not only the single best one -- and then the best
+    # single steps, with how often each came true (the ledger).
+    led = (a.get("_ledger") or {}).get("pred", {}) or {}
+    out_e: Dict[int, List[Tuple[int, float]]] = {}
     for e in edges:
         if e["k"] == "causal" and e["o"] > 0.5 and e["w"] > 0:
-            if e["s"] not in nxt or e["w"] > nxt[e["s"]][1]:
-                nxt[e["s"]] = (e["d"], e["w"])
+            out_e.setdefault(e["s"], []).append((e["d"], e["w"]))
+    for lst in out_e.values():
+        lst.sort(key=lambda t: -t[1])
+
+    def track(s, d):
+        st = led.get(f"{cs[s]['id']}>{cs[d]['id']}")
+        return f" ({st['h']} of {st['p']} right)" if st and st.get("p") else ""
+
+    cands: List[Tuple[List[int], float]] = []
+    for s0 in out_e:
+        beam = [([s0], 0.0)]
+        for _depth in range(4):
+            wider = []
+            for path, sc in beam:
+                for d, w in out_e.get(path[-1], [])[:3]:
+                    if d not in path:
+                        wider.append((path + [d], sc + w))
+            if not wider:
+                break
+            beam = sorted(wider, key=lambda t: -t[1])[:6]
+            cands += [p for p in beam if len(p[0]) >= 3]
     chains, used = [], set()
-    for s0, _ in sorted(nxt.items(), key=lambda kv: -kv[1][1]):
-        if s0 in used:
+    for path, _sc in sorted(cands, key=lambda t: -t[1]):
+        if used & set(path):
             continue
-        path, cur = [s0], s0
-        while cur in nxt and nxt[cur][0] not in path and len(path) < 5:
-            cur = nxt[cur][0]
-            path.append(cur)
-        if len(path) >= 3:
-            chains.append({"path": path, "names": [nm(i) for i in path]})
-            used.update(path)
+        chains.append({"path": path, "names": [nm(i) for i in path[:-1]] + [nm(path[-1]) + track(path[-2], path[-1])]})
+        used.update(path)
         if len(chains) >= 8:
             break
+    if len(chains) < 5:
+        steps = sorted((e for e in edges if e["k"] == "causal" and e["o"] > 0.5 and e["w"] > 0 and e["s"] not in used and e["d"] not in used), key=lambda e: -e["w"])
+        for e in steps[: 8 - len(chains)]:
+            chains.append({"path": [e["s"], e["d"]], "names": [nm(e["s"]), nm(e["d"]) + track(e["s"], e["d"])]})
+            used.update((e["s"], e["d"]))
     grown = [c for c in cs if c["origin"] in ("grown", "merged")]
     busiest = sorted(cs, key=lambda c: -c["act"])[:12]
     hot = sorted((c for c in cs if c["rate"] > 0), key=lambda c: -c["rate"])[:12]
@@ -307,8 +331,9 @@ def learned(a: Dict[str, Any]) -> Dict[str, Any]:
     newest = sorted(grown, key=lambda c: -c["id"])[:12]
     return {
         "solid": [pair(e) for e in solid], "beyond_meaning": [pair(e) for e in beyond], "chains": chains,
-        "busiest": [{"i": c["i"], "name": c["name"], "act": c["act"], "share": c["share"], "system": c["system"]}
-                    for c in busiest],
+        "busiest": [{"i": c["i"], "name": c["name"], "act": c["act"], "share": c["share"], "system": c["system"],
+                     "direct": int(c["fires"].get("direct", 0)), "spread": int(c["fires"].get("spread", 0)), "prime": int(c["fires"].get("prime", 0)),
+                     "ambient": int(c["fires"].get("s:ambient", 0))} for c in busiest],
         "hot": [{"i": c["i"], "name": c["name"], "rate": c["rate"]} for c in hot],
         "faded": [{"i": c["i"], "name": c["name"], "act": c["act"]} for c in cold],
         "newest": [{"i": c["i"], "name": c["name"], "seed": c["seed"]} for c in newest],
@@ -453,6 +478,44 @@ def findings(a: Dict[str, Any], mem: Dict[str, Any]) -> List[Dict[str, Any]]:
                           "Do not let routine system messages become concepts, and cap how much one unit may fire "
                           "(a soft inhibition on a concept whose share of activity keeps climbing).",
                           [f"{c['name']} ({c['share']:.0%})" for c in top[:3]]))
+        # Why the busiest concepts fire: matched by what was said or seen (direct), reached by a wire (spread), or carried over from the last cycle (prime); and from which stream.
+        tracked = []
+        for c in sorted(cs, key=lambda c: -c["act"])[:12]:
+            f = c.get("fires") or {}
+            tot = sum(f.get(k, 0) for k in ("direct", "spread", "prime"))
+            if c["act"] >= 100 and tot >= 100:
+                streams = sum(v for k, v in f.items() if k.startswith("s:")) or 1
+                tracked.append((c, f.get("direct", 0) / tot, f.get("s:ambient", 0) / streams))
+        by_wire = [t for t in tracked if t[1] < 0.35]
+        if len(by_wire) >= 3:
+            out.append(_f("warn", "assoc_firing", "Much of what fires fires by association, not because of anything said",
+                          f"{len(by_wire)} of the {len(tracked)} busiest concepts were matched by the input in under a third of their firings; the rest were lent to them by wires and by the carry-over of "
+                          "the last cycle. That is how a concept can look busy while nothing matches it.",
+                          "Wires are now made from what the input matched plus what it implied strongly, not from everything the spread reached; spread and carry-over no longer count toward a "
+                          "concept's share (the conscience rule); wires between unlike concepts that nothing rewarded lose half their weight each sleep.",
+                          [f"{t[0]['name']} (matched {t[1]:.0%}, ambient {t[2]:.0%})" for t in by_wire[:4]]))
+        ambient_heavy = [t for t in tracked if t[2] >= 0.6]
+        if len(ambient_heavy) >= 2:
+            out.append(_f("warn", "ambient_firing", "Most of what fires comes from what ASH sees and hears, not from you",
+                          f"{len(ambient_heavy)} of the busiest concepts fired mostly on the ambient stream (windows, screens, a video's audio). Things met in the same hour of a video are not one idea.",
+                          "Ambient co-occurrence is no longer wired as it comes: a pair is counted per day and wired only after it has come back on three different days. Tool output and test lines are "
+                          "not counted as firing at all.",
+                          [f"{t[0]['name']} (ambient {t[2]:.0%})" for t in ambient_heavy[:4]]))
+        led = (a.get("_ledger") or {}).get("pred", {}) or {}
+        ids = {c["id"]: c["name"] for c in cs}
+        wrong = [(k, v) for k, v in led.items() if v.get("p", 0) >= 6 and v.get("h", 0) / max(1, v["p"]) < 0.25]
+        if wrong:
+            ex = []
+            for k, v in sorted(wrong, key=lambda kv: -kv[1]["p"])[:4]:
+                s_, d_ = (int(x) for x in k.split(">"))
+                ex.append(f"after {ids.get(s_, s_)} it expected {ids.get(d_, d_)}: right {v['h']} of {v['p']}")
+            out.append(_f("warn", "repeated_miss", "It keeps expecting something that does not happen",
+                          f"{len(wrong)} expectations were made at least six times and came true in under a quarter of them.",
+                          "Each miss now weakens the wire that made the guess, a guess that keeps failing loses its causal direction, and when the same other thing keeps following, that is what it expects.", ex))
+        if a.get("kinds", {}).get("causal", 0) == 0 and edges and int(a.get("stats", {}).get("activations", 0)) >= 3000:
+            out.append(_f("warn", "no_sequences", "No sequence has survived",
+                          "Plenty of activity, but not one wire has earned a direction. Order used to be measured across every stream at once, so a question and its answer were never neighbours.",
+                          "Order is now measured within one stream (yours, the ambient one) and each expectation is scored against what really came next on that stream."))
         sysn = [c for c in cs if c["system"]]
         grown = [c for c in cs if c["origin"] in ("grown", "merged")]
         if grown and len(sysn) / len(grown) >= 0.12:

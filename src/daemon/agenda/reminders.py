@@ -44,6 +44,8 @@ logger = logging.getLogger("ash.daemon.agenda.reminders")
 
 _REMIND = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+|can you\s+|could you\s+)?"
                      r"(?:remind me|set (?:a |an )?reminder)\b(?P<rest>.*)$", re.I)
+_TIMEFIRST = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?P<when>(?:at|in|on|tomorrow|today|tonight|next|this)\b[^,]{1,40}?)[,\s]+(?:please\s+)?remind\s+me\s+(?P<what>.+)$", re.I)
+_UNTIL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?how\s+(?:much\s+time|long)\s+(?:is\s+)?(?:left\s+)?(?:until|till|before|to)\s+(?:the|my)\s+(?:next\s+)?(?:reminder|alarm|timer)\W*$", re.I)
 _TIMER = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+|can you\s+)?(?:set |start )?(?:a |an )?timer\s+"
                     r"(?:for\s+)?(?P<rest>.+)$", re.I)
 _TIMER_N = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+|can you\s+)?(?:set |start )?(?:a |an )?"
@@ -254,6 +256,16 @@ class Reminders:
             return self.cancel(m.group("k").lower().rstrip("s"), now, m.group("rest"))
         if _LEFT_TODAY.match(t):
             return self.left_today(now)
+        if _UNTIL.match(t):
+            rows = sorted((r for r in self.items.values() if r.status == "set" and r.due >= now), key=lambda r: r.due)
+            if not rows:
+                return "You don't have any reminders, timers or alarms set."
+            h, mnt = divmod(int(rows[0].due - now) // 60, 60)
+            span = (f"{h} hour{'s' if h != 1 else ''}" + (f" and {mnt} minute{'s' if mnt != 1 else ''}" if mnt else "")) if h else f"{mnt} minute{'s' if mnt != 1 else ''}"
+            return f"{self._one(rows[0])} is in {span}."
+        tf = _TIMEFIRST.match(t)
+        if tf:                                            # "at one o'clock remind me to ..." is "remind me to ... at one o'clock" (number words read as digits)
+            t = f"remind me {tf.group('what').strip()} {digits(tf.group('when')).strip()}"
         if _LIST.search(t) and len(t.split()) <= 8:
             return self.listing(now)
         n = _TIMER_N.match(digits(t))

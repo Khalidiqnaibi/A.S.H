@@ -23,6 +23,9 @@ _WISH = [
     re.compile(_LEAD + r"(?:add|build|make)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:feature|ability|skill|capability)\s+(?:to|for|that|so\s+that|where)\s+(?P<w>.{4,200})$", re.I),
 ]
 _LIST = re.compile(_LEAD + r"(?:what\s+(?:have\s+i|did\s+i)\s+asked?\s+you\s+to\s+add|what(?:'s|\s+is)\s+on\s+(?:my|the)\s+wish\s*list|show\s+(?:me\s+)?(?:my|the)\s+wish\s*list|what\s+features\s+have\s+i\s+(?:asked|wished)\s+for)\W*$", re.I)
+_FORGET_MANY = re.compile(_LEAD + r"(?:forget|drop|remove|delete|cancel)\s+(?:wish(?:es)?\s+)?(?:numbers?\s+)?(?P<ns>\d{1,3}(?:\s*(?:,|and|&|to|-|through)\s*\d{1,3})+)\W*$", re.I)
+_FORGET_BARE = re.compile(_LEAD + r"(?:forget|drop|remove|delete|cancel)\s+(?P<ns>\d{1,3}(?:\s*(?:,|and|&|to|-|through)\s*\d{1,3})*)\W*$", re.I)
+_FORGET_ALL = re.compile(_LEAD + r"(?:forget|drop|remove|delete|clear)\s+(?:all|every)\s+(?:of\s+)?(?:the\s+|my\s+)?wish(?:es)?\W*$", re.I)
 _FORGET = re.compile(_LEAD + r"(?:forget|drop|remove|delete|cancel)\s+wish\s+(?:number\s+)?(?P<n>\d{1,3})\W*$", re.I)
 
 
@@ -39,6 +42,21 @@ def capture(text: str) -> Optional[str]:
 
 def asks_list(text: str) -> bool:
     return bool(_LIST.match((text or "").strip()))
+
+
+def forget_many(text: str, bare_ok: bool = False, count: int = 0) -> List[int]:
+    """The wish numbers a line drops: "delete wishes 1, 2 and 3", "forget 1 to 3", "forget all wishes"; bare numbers ("delete 1, 2 and 3") only right after the list was read out."""
+    t = (text or "").strip()
+    if _FORGET_ALL.match(t):
+        return list(range(1, count + 1))
+    m = _FORGET_MANY.match(t) or (_FORGET_BARE.match(t) if bare_ok else None)
+    if not m:
+        return []
+    out = set()
+    for tok in re.findall(r"\d{1,3}(?:\s*(?:to|through|-)\s*\d{1,3})?", m.group("ns")):
+        ends = [int(x) for x in re.split(r"\s*(?:to|through|-)\s*", tok)]
+        out.update(range(ends[0], ends[-1] + 1) if len(ends) == 2 and 0 <= ends[-1] - ends[0] <= 50 else ends)
+    return sorted(out)
 
 
 def forget_n(text: str) -> Optional[int]:
