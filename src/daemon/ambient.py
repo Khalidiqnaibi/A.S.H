@@ -128,6 +128,7 @@ from .companion.social import FlowDetector, ReactionTracker, SocialLearner, comp
 
 
 from .runtime.rt_answers import AnswersMixin
+from .runtime.rt_compose import ComposeMixin
 from .runtime.rt_device import DeviceMixin
 from .runtime.rt_learning import LearningMixin
 from .runtime.rt_lines import LinesMixin
@@ -442,7 +443,7 @@ class AmbientConfig:
     context: bool = True
 
 
-class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, MemoryMixin, PlanningMixin, SpeechMixin, VisionMixin):
+class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, LinesMixin, MemoryMixin, PlanningMixin, SpeechMixin, VisionMixin):
     """The 24h loop."""
 
     def __init__(self, ash, periphery, journal: Optional[Journal] = None,
@@ -1070,6 +1071,13 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             text = fixed
             _steps.append(("claimed a sense I do not have right now", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
+                and not getattr(self, "_last_tool_used", False) and self._ungrounded_observation(text)):
+            # "No one got into the room" with nothing having watched it: said about what happened, and nobody was looking.
+            fixed = self._ungrounded_observation(text)
+            logger.info("Model reported an observation nothing made -- replaced: %r", text[:120])
+            text = fixed
+            _steps.append(("reported something nobody observed", False))
+        elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and not getattr(self, "_last_tool_used", False) and honest.invented_reply(text)):
             # "Minimum interventions mode activated", "here are some cat pictures", "(pause)": made up.
             logger.info("Model invented an action or a result -- replaced: %r", text[:120])
@@ -1588,6 +1596,7 @@ class AmbientRuntime(AnswersMixin, DeviceMixin, LearningMixin, LinesMixin, Memor
             self._step("limits", self._limit_step, now)
             self._step("download offer", self._download_offer_step, now)
             self._step("guard", self._guard_step, now)
+            self._step("compose", self._compose_step, now)
             self._step("feelings", self._feelings_step, now)
             if self.kids is not None and self.kids.time_up(now):
                 try:

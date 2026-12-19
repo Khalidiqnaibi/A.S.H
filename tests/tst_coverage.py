@@ -92,6 +92,7 @@ BASELINE = {
     "_hud_request",
     "_phone_request",
     "_guard_request",
+    "_compose_request",
     "_tab_request",
     "_ask_gemini_request",
     "_scene_request",

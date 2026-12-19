@@ -54,6 +54,14 @@ def items(rt: Any, since: float, now: float) -> List[str]:
                 out.append(f"{len(fired) - 3} more reminders went off")
         except Exception:
             pass
+    o = getattr(rt, "obs", None)
+    if o is not None:                                              # what a room watch recorded (compose/ledger.py)
+        try:
+            for r in o.since(since, kinds=("stranger", "motion", "sound"))[:4]:
+                w = r["what"].rstrip(".")
+                out.append(f"{w[0].lower() + w[1:]} at {_hm(r['t'])}")
+        except Exception:
+            pass
     c = getattr(rt, "crashwatch", None)
     if c is not None:
         try:
