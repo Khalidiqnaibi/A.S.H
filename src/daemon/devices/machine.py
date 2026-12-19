@@ -37,7 +37,14 @@ _SPECS = re.compile(_LEAD + r"(?:what(?:'s|s|\s+is|\s+are)\s+(?:my|the|this)\s+(
                     r"what\s+(?:hardware|specs?|components?|parts)\s+do\s+i\s+have(?:\s+(?:in|on)\s+(?:my|this|the)\s+(?:computer|pc|laptop|machine))?|what(?:'s|\s+is)\s+in\s+(?:my|this|the)\s+(?:computer|pc|laptop|machine)|"
                     r"how\s+much\s+(?:ram|memory)\s+(?:do\s+i\s+have|does\s+(?:my|this)\s+(?:computer|pc|laptop)\s+have)|"
                     r"what(?:'s|\s+is)\s+my\s+(?:gpu|graphics\s+card|cpu|processor))\s*[?.!]*\s*$", re.I)
-_RAM_PRICE = re.compile(_LEAD + r"(?:what\s+(?:are\s+)?(?:the\s+)?)?(?:prices?|cost)\s+(?:of|for)\s+(?:more\s+|new\s+|extra\s+)?(?:ram|memory)|how\s+much\s+(?:is|does)\s+(?:more\s+|new\s+)?(?:ram|memory)(?:\s+cost)?)\s*[?.!]*\s*$", re.I)
+_RAM_PRICE = re.compile(
+    _LEAD
+    + r"(?:"
+    + r"(?:what\s+(?:are\s+)?(?:the\s+)?)?(?:prices?|cost)\s+(?:of|for)\s+(?:more\s+|new\s+|extra\s+)?(?:ram|memory)"
+    + r"|how\s+much\s+(?:is|does)\s+(?:more\s+|new\s+)?(?:ram|memory)(?:\s+cost)?"
+    + r")\s*[?.!]*\s*$",
+    re.I,
+)
 _RAM_SPEC = re.compile(_LEAD + r"(?:(?:what|which)\s+(?:kind|type|speed|generation)\s+of\s+(?:ram|memory)[\w\s]*|what(?:'s|\s+is)\s+my\s+(?:ram|memory)\s+(?:type|speed)|how\s+many\s+(?:ram\s+|memory\s+)?slots[\w\s]*|"
                        r"(?:can|could)\s+i\s+(?:add|upgrade)\s+(?:more\s+)?(?:ram|memory)[\w\s]*)\s*[?.!]*\s*$", re.I)
 _DEV = r"(?:pc|computer|laptop|machine|rig|device|system|setup|potato)"
