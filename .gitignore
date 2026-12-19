@@ -54,3 +54,6 @@ extension/ash-tabs/config.json
 /entities.json*
 /episodic_memory.jsonl*
 *.patch
+
+# themes you made yourself (the ones in themes/builtin ship with ASH)
+/themes/user/

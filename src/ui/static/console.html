@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="{{THEME}}">
+<html lang="en" data-theme="{{THEME}}" data-decor="{{DECOR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,122 +7,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101522'/%3E%3Crect x='12' y='22' width='16' height='20' rx='6' fill='%233ef0ff'/%3E%3Crect x='36' y='22' width='16' height='20' rx='6' fill='%233ef0ff'/%3E%3C/svg%3E">
 <style>
 /* ===================================================================
-   Themes. Every colour the page or the face uses is a token here, so a
-   new theme is one block. The face canvas reads --eye, --eye-glow,
-   --blush, --fx and --fx2 at draw time.
+   Themes are data: themes/builtin/<name>/theme.json and themes/user/<name>/theme.json
+   (src/ui/themes.py checks them). The server writes every theme's tokens here. Every
+   colour the page or the face uses is a token; the face canvas reads --eye, --eye-glow,
+   --blush, --fx, --fx2, --face-glow and --face-blush at draw time.
    =================================================================== */
-:root, [data-theme="nebula"] {
-  --bg: #060912;
-  --bg2: #0b1222;
-  --panel: rgba(14, 22, 40, .72);
-  --panel-solid: #0d1527;
-  --line: rgba(62, 240, 255, .18);
-  --text: #d6f6ff;
-  --muted: #6f8aa6;
-  --accent: #3ef0ff;
-  --accent2: #ff4fd8;
-  --ok: #4dffa6;
-  --warn: #ffcf4d;
-  --bad: #ff5c7a;
-  --user-bg: rgba(255, 79, 216, .10);
-  --user-line: rgba(255, 79, 216, .45);
-  --ash-bg: rgba(62, 240, 255, .07);
-  --ash-line: rgba(62, 240, 255, .35);
-  --eye: #3ef0ff;
-  --eye-glow: rgba(62, 240, 255, .85);
-  --blush: rgba(255, 79, 216, .55);
-  --fx: #ff4fd8;
-  --fx2: #3ef0ff;
-  --stage: radial-gradient(120% 90% at 50% 40%, #0f2140 0%, #070b16 70%);
-  --font: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, ui-monospace, monospace;
-  --radius: 6px;
-  --bubble-radius: 4px;
-  --glow: 0 0 18px rgba(62, 240, 255, .25);
-}
-[data-theme="blossom"] {
-  --bg: #fff3f7;
-  --bg2: #ffe4ee;
-  --panel: rgba(255, 255, 255, .78);
-  --panel-solid: #fffafc;
-  --line: rgba(232, 110, 160, .25);
-  --text: #5b2a42;
-  --muted: #b07a93;
-  --accent: #ff6fa5;
-  --accent2: #b38cff;
-  --ok: #3fbf8a;
-  --warn: #e8a33d;
-  --bad: #e5507a;
-  --user-bg: #ffe0ec;
-  --user-line: #ffb3cf;
-  --ash-bg: #ffffff;
-  --ash-line: #ffd1e2;
-  --eye: #ff5c9a;
-  --eye-glow: rgba(255, 92, 154, .35);
-  --blush: rgba(255, 120, 160, .55);
-  --fx: #ff6fa5;
-  --fx2: #b38cff;
-  --stage: radial-gradient(110% 100% at 50% 30%, #ffffff 0%, #ffe9f1 75%);
-  --font: "Nunito", "Segoe UI Rounded", "Quicksand", "Segoe UI", system-ui, sans-serif;
-  --radius: 22px;
-  --bubble-radius: 20px;
-  --glow: 0 6px 24px rgba(255, 111, 165, .18);
-}
-[data-theme="paper"] {
-  --bg: #f6f4ef;
-  --bg2: #ece8df;
-  --panel: rgba(255, 255, 255, .85);
-  --panel-solid: #ffffff;
-  --line: #ddd6c8;
-  --text: #2b2a27;
-  --muted: #8a8478;
-  --accent: #2f6fec;
-  --accent2: #e0732f;
-  --ok: #2e9d62;
-  --warn: #c78a1a;
-  --bad: #d04545;
-  --user-bg: #e9f0fe;
-  --user-line: #c4d6fb;
-  --ash-bg: #ffffff;
-  --ash-line: #e2dccf;
-  --eye: #26303f;
-  --eye-glow: rgba(0, 0, 0, 0);
-  --blush: rgba(240, 120, 110, .45);
-  --fx: #2f6fec;
-  --fx2: #e0732f;
-  --stage: linear-gradient(180deg, #ffffff, #f3efe6);
-  --font: "Segoe UI", "Inter", system-ui, sans-serif;
-  --radius: 12px;
-  --bubble-radius: 14px;
-  --glow: 0 2px 10px rgba(0, 0, 0, .06);
-}
-[data-theme="forest"] {
-  --bg: #0b1410;
-  --bg2: #102019;
-  --panel: rgba(18, 34, 27, .78);
-  --panel-solid: #12221b;
-  --line: rgba(246, 196, 94, .18);
-  --text: #e8f0dc;
-  --muted: #84a08c;
-  --accent: #f6c45e;
-  --accent2: #8fe3a5;
-  --ok: #8fe3a5;
-  --warn: #f6c45e;
-  --bad: #ff8a6b;
-  --user-bg: rgba(143, 227, 165, .10);
-  --user-line: rgba(143, 227, 165, .4);
-  --ash-bg: rgba(246, 196, 94, .07);
-  --ash-line: rgba(246, 196, 94, .32);
-  --eye: #ffd77a;
-  --eye-glow: rgba(255, 200, 90, .7);
-  --blush: rgba(255, 140, 110, .45);
-  --fx: #ffd77a;
-  --fx2: #8fe3a5;
-  --stage: radial-gradient(120% 100% at 50% 20%, #1d3a2c 0%, #0a140f 75%);
-  --font: "Segoe UI", "Inter", system-ui, sans-serif;
-  --radius: 14px;
-  --bubble-radius: 16px;
-  --glow: 0 0 22px rgba(246, 196, 94, .12);
-}
+/*{{THEMES}}*/
 
 /* ===================================================================
    Layout. One spacing scale, one grid, semantic regions:
@@ -210,13 +100,13 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .pill.on { color: var(--text); }
 .pill.on .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 1.4s ease-in-out infinite; }
 .pill.rec .dot { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
-[data-theme="blossom"] .face::before, [data-theme="blossom"] .face::after {
+[data-decor="blossom"] .face::before, [data-decor="blossom"] .face::after {
   content: ""; position: absolute; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cellipse cx='50' cy='27' rx='15' ry='24' transform='rotate(0 50 50)' fill='%23ffb6cf'/%3E%3Cellipse cx='50' cy='27' rx='15' ry='24' transform='rotate(72 50 50)' fill='%23ffb6cf'/%3E%3Cellipse cx='50' cy='27' rx='15' ry='24' transform='rotate(144 50 50)' fill='%23ffb6cf'/%3E%3Cellipse cx='50' cy='27' rx='15' ry='24' transform='rotate(216 50 50)' fill='%23ffb6cf'/%3E%3Cellipse cx='50' cy='27' rx='15' ry='24' transform='rotate(288 50 50)' fill='%23ffb6cf'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%23ffd36e'/%3E%3C/svg%3E") center/contain no-repeat;
 }
-[data-theme="blossom"] .face::before { width: 74px; height: 74px; right: -14px; top: -16px; opacity: .8; animation: sway 6s ease-in-out infinite; }
-[data-theme="blossom"] .face::after { width: 40px; height: 40px; right: 46px; top: -10px; opacity: .6; animation: sway 7s ease-in-out infinite reverse; }
+[data-decor="blossom"] .face::before { width: 74px; height: 74px; right: -14px; top: -16px; opacity: .8; animation: sway 6s ease-in-out infinite; }
+[data-decor="blossom"] .face::after { width: 40px; height: 40px; right: 46px; top: -10px; opacity: .6; animation: sway 7s ease-in-out infinite reverse; }
 @keyframes sway { 50% { transform: rotate(18deg); } }
-[data-theme="nebula"] .face::after {
+[data-decor="nebula"] .face::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px);
   mix-blend-mode: overlay;
@@ -312,8 +202,8 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .replies.used .reply { opacity: .35; pointer-events: none; }
 .replies.used .reply.picked { opacity: 1; background: var(--accent); color: var(--bg); }
 
-[data-theme="nebula"] .msg.ash .bubble::before { content: "> "; color: var(--accent); opacity: .7; }
-[data-theme="nebula"] .msg.user .bubble::before { content: "$ "; color: var(--accent2); opacity: .7; }
+[data-decor="nebula"] .msg.ash .bubble::before { content: "> "; color: var(--accent); opacity: .7; }
+[data-decor="nebula"] .msg.user .bubble::before { content: "$ "; color: var(--accent2); opacity: .7; }
 .caret { display: inline-block; width: .55em; height: 1.05em; vertical-align: -2px; margin-left: 1px;
          background: var(--accent); animation: blink 1s steps(1) infinite; }
 
@@ -354,7 +244,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 }
 .inputrow:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
 .prompt { color: var(--accent); font-weight: 700; padding-bottom: 7px; display: none; }
-[data-theme="nebula"] .prompt { display: block; }
+[data-decor="nebula"] .prompt { display: block; }
 textarea {
   flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
   font: inherit; max-height: 140px; padding: 6px 0; line-height: 1.5;
@@ -417,6 +307,7 @@ textarea::placeholder { color: var(--muted); }
 .firefly { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #ffe48a;
            box-shadow: 0 0 10px 3px rgba(255, 220, 120, .55); animation: drift ease-in-out infinite alternate, glow 2.6s ease-in-out infinite; }
 .star { position: absolute; width: 2px; height: 2px; background: #9feaff; border-radius: 50%; animation: twinkle ease-in-out infinite; }
+.glyph { position: absolute; top: -30px; font-size: 18px; line-height: 1; opacity: .75; pointer-events: none; animation: fall linear infinite; }
 .gridfloor { position: absolute; left: -50%; right: -50%; bottom: -10%; height: 45%;
              background-image: linear-gradient(rgba(62,240,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(62,240,255,.12) 1px, transparent 1px);
              background-size: 40px 40px; transform: perspective(300px) rotateX(60deg); animation: gridmove 6s linear infinite;
@@ -580,12 +471,7 @@ const cues = {};                      // thinking / speaking, as last reported
 let pose = null;                      // last pose from the daemon
 let status = null;
 
-const THEMES = {
-  nebula:  { label: "Nebula",  blurb: "sci-fi terminal, neon on deep space", sw: "linear-gradient(135deg,#060912 40%,#3ef0ff 41% 55%,#ff4fd8 56%)" },
-  blossom: { label: "Blossom", blurb: "soft pink, petals and flowers",        sw: "linear-gradient(135deg,#fff3f7 40%,#ff6fa5 41% 55%,#b38cff 56%)" },
-  paper:   { label: "Paper",   blurb: "calm and light, easy on focus",         sw: "linear-gradient(135deg,#f6f4ef 40%,#2f6fec 41% 55%,#e0732f 56%)" },
-  forest:  { label: "Forest",  blurb: "night woods with fireflies",            sw: "linear-gradient(135deg,#0b1410 40%,#f6c45e 41% 55%,#8fe3a5 56%)" },
-};
+const THEMES = /*{{THEME_META}}*/{};
 const SENSE_LABEL = { microphone: "mic", camera: "camera", screenshot: "screen", active_window: "apps",
                       idle: "activity", system: "system", serial: "serial", clipboard: "clipboard" };
 const PRIVATE = new Set(["microphone", "camera", "screenshot"]);
@@ -1000,12 +886,14 @@ function applyTheme(name, save) {
   if (!THEMES[name]) return;
   const changed = document.documentElement.dataset.theme !== name || !$("fx-bg").childElementCount;
   document.documentElement.dataset.theme = name;
-  if (changed) buildBackground(name);
+  document.documentElement.dataset.decor = THEMES[name].decor || "none";
+  if (changed) buildBackground(THEMES[name].background);
   readColors();
   if (save) post("/api/theme", { theme: name });
 }
 
-function buildBackground(name) {
+function buildBackground(spec) {
+  const name = typeof spec === "string" ? spec : (spec && spec.type) || "none";
   const bg = $("fx-bg"); bg.textContent = "";
   const rnd = (a, b) => a + Math.random() * (b - a);
   if (name === "nebula") {
@@ -1037,6 +925,17 @@ function buildBackground(name) {
       f.style.setProperty("--dx", rnd(-60, 60) + "px"); f.style.setProperty("--dy", rnd(-60, 30) + "px");
       bg.appendChild(f);
     }
+  } else if (name === "drift") {          // a theme's own glyph, falling slowly like the petals
+    const n = Math.max(1, Math.min(40, (spec.count | 0) || 12));
+    const speed = Math.max(0.1, Math.min(2, +spec.speed || 0.5));
+    for (let i = 0; i < n; i++) {
+      const g = el("div", "glyph");
+      g.textContent = String(spec.glyph || "").slice(0, 8);
+      const dur = rnd(9, 18) / speed;
+      Object.assign(g.style, { left: rnd(-5, 100) + "%", animationDuration: dur + "s", animationDelay: -rnd(0, dur) + "s" });
+      g.style.setProperty("--dx", rnd(-80, 120) + "px"); g.style.setProperty("--rot", rnd(-120, 120) + "deg");
+      bg.appendChild(g);
+    }
   }
 }
 function flowerSVG(size) {      // five petals and a heart, drawn not downloaded
@@ -1056,7 +955,7 @@ const off = document.createElement("canvas"), octx = off.getContext("2d");
 let C = {};
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
-  for (const k of ["eye", "eye-glow", "blush", "fx", "fx2", "text"]) C[k] = cs.getPropertyValue("--" + k).trim();
+  for (const k of ["eye", "eye-glow", "blush", "fx", "fx2", "text", "face-glow", "face-blush"]) C[k] = cs.getPropertyValue("--" + k).trim();
   C.theme = document.documentElement.dataset.theme;
 }
 const REST_EYE = { x: 0, y: 0, w: 36, h: 36, radius: 10, lid_top: 0, lid_bottom: 0, lid_angle: 0, open: 1, rotation: 0 };
@@ -1169,12 +1068,13 @@ function drawFace(t) {
   ctx.save();
   ctx.translate(cx, cy); ctx.rotate((p.tilt || 0) * Math.PI / 180); ctx.translate(-cx, -cy);
   ctx.globalAlpha = Math.max(0.15, Math.min(1, p.brightness ?? 1));
-  ctx.shadowColor = C["eye-glow"]; ctx.shadowBlur = C.theme === "paper" ? 0 : 18 * dpr;
+  const glow = parseFloat(C["face-glow"]);
+  ctx.shadowColor = C["eye-glow"]; ctx.shadowBlur = (Number.isFinite(glow) ? glow : 18) * dpr;
   ctx.drawImage(off, 0, 0);
   ctx.shadowBlur = 0; ctx.globalAlpha = 1;
 
   // Blush, under the outer half of each eye.
-  const blushOn = ["happy", "joy", "love"].includes(md) || C.theme === "blossom";
+  const blushOn = ["happy", "joy", "love"].includes(md) || C["face-blush"] === "always";
   if (blushOn && eyes.length === 2) {
     ctx.fillStyle = C.blush;
     ctx.globalAlpha = ["happy", "joy", "love"].includes(md) ? 0.9 : 0.4;
@@ -1348,7 +1248,7 @@ setInterval(() => {
 function frame(t) { drawFace(t); requestAnimationFrame(frame); }
 
 // =====================================================================
-readColors(); resize(); buildBackground(document.documentElement.dataset.theme);
+readColors(); resize(); buildBackground((THEMES[document.documentElement.dataset.theme] || {}).background);
 requestAnimationFrame(frame);
 connect();
 input.focus();

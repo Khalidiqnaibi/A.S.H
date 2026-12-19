@@ -479,9 +479,12 @@ def u7_page():
           len(inner) == 1 and "flowerSVG" in inner[0], str(inner))
     for kind in ("hello", "pose", "status", "user", "ash", "action", "system", "theme", "cue"):
         check(f"the page handles '{kind}'", f'case "{kind}"' in script)
+    check("the page takes its theme CSS, decoration and picker list from the server",
+          "/*{{THEMES}}*/" in html and "/*{{THEME_META}}*/" in html and "{{DECOR}}" in html)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for theme in ("nebula", "blossom", "paper", "forest"):
-        check(f"theme '{theme}' is defined in CSS and in the picker",
-              f'[data-theme="{theme}"]' in html and f"{theme}:" in script)
+        check(f"theme '{theme}' ships as a file",
+              os.path.isfile(os.path.join(root, "themes", "builtin", theme, "theme.json")))
     for role in ("answer", "remark", "offer", "notice"):
         check(f"ASH role '{role}' has a label", f"{role}: [" in script)
     check("the POSTs send the token header", '"X-ASH-Token": TOKEN' in script)

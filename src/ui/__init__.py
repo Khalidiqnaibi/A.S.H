@@ -8,8 +8,10 @@ ASH console: the window where ASH's words, your words and its actions appear.
              same way the face bridge does, so the ambient loop never knows
              a window exists and a UI failure cannot take it down
     window   opens the console as its own app-style window
+    themes   the colour themes, as validated JSON files anyone can add
 
-The page itself is static/console.html: one file, no build step, themes in CSS.
+The page itself is static/console.html: one file, no build step. Themes are data
+(themes/builtin, themes/user), checked and turned into CSS by themes.
 """
 
 from .bus import UIBus

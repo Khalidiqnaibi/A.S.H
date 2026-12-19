@@ -29,17 +29,18 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import queue
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, Optional
 
+from .themes import BUILTIN_ORDER, Registry, default_registry
+
 logger = logging.getLogger("ash.ui.server")
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-THEMES = ("nebula", "blossom", "paper", "forest")
+THEMES = BUILTIN_ORDER      # the themes that ship; the ones installed come from the registry (src/ui/themes.py)
 _LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 
 
@@ -48,13 +49,15 @@ class ConsoleServer:
                  theme: str = "nebula", prefs_path: Optional[str] = None,
                  on_say: Optional[Callable[[str], Any]] = None,
                  on_control: Optional[Callable[[str, str], Dict[str, Any]]] = None,
-                 state_extra: Optional[Callable[[], Dict[str, Any]]] = None):
+                 state_extra: Optional[Callable[[], Dict[str, Any]]] = None,
+                 themes_dir: Optional[str] = None):
         self.bus = bus
         self.host, self.port = host, port
         self.token = secrets.token_urlsafe(18)
         self.boot = secrets.token_hex(4)
         self.prefs_path = prefs_path
-        self.theme = theme if theme in THEMES else "nebula"
+        self.registry = Registry(themes_dir) if themes_dir else default_registry()
+        self.theme = theme if self.registry.has(theme) else "nebula"
         self._load_prefs()
         self.on_say = on_say
         self.on_control = on_control
@@ -104,13 +107,13 @@ class ConsoleServer:
         try:
             with open(self.prefs_path, encoding="utf-8") as f:
                 t = json.load(f).get("theme")
-            if t in THEMES:
+            if self.registry.has(t):
                 self.theme = t
         except Exception:
             logger.warning("Ignoring unreadable console prefs at %s", self.prefs_path)
 
     def set_theme(self, theme: str) -> bool:
-        if theme not in THEMES:
+        if not self.registry.has(theme):
             return False
         self.theme = theme
         if self.prefs_path:
@@ -124,7 +127,7 @@ class ConsoleServer:
         return True
 
     def state(self) -> Dict[str, Any]:
-        out = {"theme": self.theme, "themes": list(THEMES), "cues": dict(self.bus.state)}
+        out = {"theme": self.theme, "themes": self.registry.names(), "cues": dict(self.bus.state)}
         if self.state_extra is not None:
             try:
                 out.update(self.state_extra() or {})
@@ -135,14 +138,23 @@ class ConsoleServer:
     def page(self) -> bytes:
         with open(os.path.join(STATIC, "console.html"), encoding="utf-8") as f:
             html = f.read()
-        return (html.replace("{{TOKEN}}", self.token)
-                    .replace("{{THEME}}", self.theme)).encode("utf-8")
+        # The picker data goes in last, so nothing a theme says can be mistaken for a placeholder.
+        return (html.replace("/*{{THEMES}}*/", self.registry.css(color_scheme=False))
+                    .replace("{{TOKEN}}", self.token)
+                    .replace("{{DECOR}}", self.registry.get(self.theme).decor)
+                    .replace("{{THEME}}", self.theme)
+                    .replace("/*{{THEME_META}}*/{}", self._meta_json())).encode("utf-8")
+
+    def _meta_json(self) -> str:
+        """The themes' picker data as a JS literal that cannot close the <script> or inject markup."""
+        raw = json.dumps(self.registry.meta(), separators=(",", ":"))
+        return raw.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
     def vision(self) -> bytes:
         """The camera page: status, the latest detections, a schematic of the last look. Same themes as the console."""
         with open(os.path.join(STATIC, "vision.html"), encoding="utf-8") as f:
             html = f.read()
-        return (html.replace("/*{{THEMES}}*/", theme_css())
+        return (html.replace("/*{{THEMES}}*/", theme_css(self.registry))
                     .replace("{{TOKEN}}", self.token)
                     .replace("{{THEME}}", self.theme)).encode("utf-8")
 
@@ -150,7 +162,7 @@ class ConsoleServer:
         """The mind page: the concept graph as a map, what ASH learned, what it keeps, what is wrong with it."""
         with open(os.path.join(STATIC, "mind.html"), encoding="utf-8") as f:
             html = f.read()
-        return (html.replace("/*{{THEMES}}*/", theme_css())
+        return (html.replace("/*{{THEMES}}*/", theme_css(self.registry))
                     .replace("{{TOKEN}}", self.token)
                     .replace("{{THEME}}", self.theme)).encode("utf-8")
 
@@ -158,7 +170,7 @@ class ConsoleServer:
         """The conversation card: what we are talking about, what ASH is waiting for you to answer (with Yes / No and the time left), what it kept."""
         with open(os.path.join(STATIC, "thread.html"), encoding="utf-8") as f:
             html = f.read()
-        return (html.replace("/*{{THEMES}}*/", theme_css())
+        return (html.replace("/*{{THEMES}}*/", theme_css(self.registry))
                     .replace("{{TOKEN}}", self.token)
                     .replace("{{THEME}}", self.theme)).encode("utf-8")
 
@@ -166,20 +178,14 @@ class ConsoleServer:
         """The heads-up widget: a small always-on-top panel. Same themes as the console (taken from it, one source)."""
         with open(os.path.join(STATIC, "hud.html"), encoding="utf-8") as f:
             html = f.read()
-        return (html.replace("/*{{THEMES}}*/", theme_css())
+        return (html.replace("/*{{THEMES}}*/", theme_css(self.registry))
                     .replace("{{TOKEN}}", self.token)
                     .replace("{{THEME}}", self.theme)).encode("utf-8")
 
 
-def theme_css() -> str:
-    """The console's colour themes (every --token for every theme), so the widget looks like the console."""
-    try:
-        with open(os.path.join(STATIC, "console.html"), encoding="utf-8") as f:
-            html = f.read()
-        m = re.search(r':root, \[data-theme="nebula"\] \{.*?\[data-theme="forest"\] \{.*?\n\}', html, re.S)
-        return m.group(0) if m else ""
-    except OSError:
-        return ""
+def theme_css(registry: Optional[Registry] = None) -> str:
+    """Every installed theme's tokens (and its color-scheme) as CSS, so the widget looks like the console."""
+    return (registry or default_registry()).css()
 
 
 class _Handler(BaseHTTPRequestHandler):
