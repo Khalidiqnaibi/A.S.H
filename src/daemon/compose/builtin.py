@@ -1,0 +1,322 @@
+"""
+src/daemon/compose/builtin.py
+
+The blocks that exist today. Each wraps something ASH already had: the camera look from guard mode, the microphone level, the machine probe the watcher uses (battery, CPU, processes, folders),
+the pipeline's own way of running a read-only route or a command, the phone, speech, and the ledger's report. To teach ASH to build tasks out of something new, register a block here;
+nothing else changes.
+"""
+
+from __future__ import annotations
+
+import collections
+import logging
+import os
+import statistics
+import time
+from typing import Any, Dict, List, Optional
+
+from .blocks import Block, Ctx, Param, Registry
+from .times import hm, parse_time
+
+logger = logging.getLogger("ash.daemon.compose.builtin")
+
+PARTIAL = (".crdownload", ".part", ".tmp", ".partial", ".download")
+ROUTES = {"weather": "_weather_request", "calendar": "_calendar_request", "email": "_email_request", "timetable": "_timetable_request",
+          "pc_status": "_pcdoctor_request", "weekly_review": "_weekly_request"}
+ROUTE_Q = {"weather": "what's the weather", "calendar": "what's on my calendar today", "email": "any new email", "timetable": "what lectures do i have today",
+           "pc_status": "how is my computer doing", "weekly_review": "give me the weekly review"}
+
+
+# ---- what the machine offers ----------------------------------------------------------------------------------------------------------------------------------
+def probe_of(rt: Any) -> Any:
+    p = getattr(rt, "compose_probe", None)
+    if p is None:
+        from ..agenda.watch import Probe
+        p = Probe()
+    return p
+
+
+def camera_sensor(rt: Any) -> Any:
+    return getattr(getattr(rt, "periphery", None), "sensors", {}).get("camera")
+
+
+def mic_sensor(rt: Any) -> Any:
+    for s in getattr(getattr(rt, "periphery", None), "sensors", {}).values():
+        if hasattr(s, "_last_rms"):
+            return s
+    return None
+
+
+def _private(rt: Any) -> Optional[str]:
+    if rt.privacy.paused:
+        return "privacy mode is on"
+    k = getattr(rt, "kids", None)
+    if k is not None and getattr(k, "active", False):
+        return "kids mode is on"
+    return None
+
+
+def _needs_camera(rt: Any) -> Optional[str]:
+    why = _private(rt)
+    if why:
+        return why
+    if camera_sensor(rt) is None:
+        return "there is no camera"
+    if not getattr(rt.cfg, "guard", False):
+        return "guard mode is switched off in the config"
+    return None
+
+
+def _needs_mic(rt: Any) -> Optional[str]:
+    why = _private(rt)
+    if why:
+        return why
+    if mic_sensor(rt) is None:
+        return "there is no microphone"
+    if getattr(getattr(rt, "gate", None), "muted", False):
+        return "the microphone is muted"
+    return None
+
+
+def _needs_probe(method: str, what: str):
+    def check(rt: Any) -> Optional[str]:
+        try:
+            ok = getattr(probe_of(rt), method)() is not None
+        except Exception:
+            ok = False
+        return None if ok else f"I can't read {what} on this machine"
+    return check
+
+
+def _needs_phone(rt: Any) -> Optional[str]:
+    ph = getattr(rt, "phone", None)
+    try:
+        return None if ph is not None and ph.can_alert() else "there is no phone to message"
+    except Exception:
+        return "there is no phone to message"
+
+
+# ---- sources --------------------------------------------------------------------------------------------------------------------------------------------------
+def _camera_poll(ctx: Ctx, params: Dict[str, Any], st: Dict[str, Any], now: float) -> List[Dict[str, Any]]:
+    rt = ctx.rt
+    if rt.privacy.paused:
+        ctx.obs.mark_off("camera", now)                      # not looking is not "nothing happened"
+        return []
+    cam = camera_sensor(rt)
+    g = st.get("guard")
+    if g is None:
+        from ..vision.guard import Guard
+        g = Guard(notify=lambda text: False, can_alert=lambda: False, clock=lambda: rt.clock())      # what to do about it is the plan's business, not guard mode's
+        if cam is not None and getattr(getattr(cam, "state", None), "value", "") != "active":
+            st["cam_was_on"] = False
+            try:
+                cam.enable()
+            except Exception:
+                logger.exception("Camera watch: turning the camera on failed")
+        g.start(now)
+        st["guard"], st["seen"] = g, 0
+    ctx.obs.mark_on("camera", now)
+    frame = None
+    if cam is not None and getattr(getattr(cam, "state", None), "value", "") == "active":
+        if time.time() - float(getattr(cam, "last_frame_ts", 0.0) or 0.0) <= 10.0:
+            frame = getattr(cam, "last_frame", None)
+    stranger = user_here = False
+    lk = getattr(rt, "looking", None)
+    if lk is not None and lk.cfg.presence:
+        stranger = lk.presence.stranger(now)
+        user = str(getattr(getattr(rt, "brain", None), "user", "") or "").lower()
+        user_here = bool(user) and user in [h.lower() for h in lk.presence.here(now)]
+    got = g.look(frame, now, stranger=stranger, user_here=user_here)
+    out: List[Dict[str, Any]] = []
+    for ts_, what, _sent in g.events[st["seen"]:]:
+        out.append({"kind": "stranger" if "don't know" in what else "motion", "what": what, "t": ts_, "data": {}})
+    st["seen"] = len(g.events)
+    if got == "welcome":
+        out.append({"kind": "back", "what": "You came back", "t": now, "data": {}})
+    return out
+
+
+def _camera_close(ctx: Ctx, params: Dict[str, Any], st: Dict[str, Any], now: float) -> None:
+    g = st.get("guard")
+    if g is not None and g.active:
+        g.stop(now)
+    if st.get("cam_was_on") is False:
+        cam = camera_sensor(ctx.rt)
+        if cam is not None:
+            try:
+                cam.disable()                                # back to how it was
+            except Exception:
+                logger.exception("Camera watch: turning the camera back off failed")
+    ctx.obs.mark_off("camera", now)
+
+
+def _mic_poll(ctx: Ctx, params: Dict[str, Any], st: Dict[str, Any], now: float) -> List[Dict[str, Any]]:
+    rt = ctx.rt
+    mic = mic_sensor(rt)
+    if mic is None or rt.privacy.paused or getattr(getattr(rt, "gate", None), "muted", False):
+        ctx.obs.mark_off("microphone", now)
+        return []
+    ctx.obs.mark_on("microphone", now)
+    hist = st.setdefault("hist", collections.deque(maxlen=180))
+    if now - st.get("at", 0.0) < 1.0:
+        return []
+    st["at"] = now
+    rms = float(getattr(mic, "_last_rms", 0.0) or 0.0)
+    base = statistics.median(hist) if len(hist) >= 30 else None       # what the room usually sounds like: the last three minutes
+    hist.append(rms)
+    if base is None:
+        return []
+    floor = float(getattr(mic, "_noise_floor", 0.0) or 0.0)
+    k = float(params.get("sensitivity") or 4.0)
+    st["hot"] = st.get("hot", 0) + 1 if rms > max(0.012, k * max(base, floor)) else 0
+    if st["hot"] >= 2 and now - st.get("last", 0.0) >= 60.0:         # two seconds in a row, at most one a minute
+        st["hot"], st["last"] = 0, now
+        return [{"kind": "sound", "what": f"A sound well above the room's usual level (about {rms / max(base, 1e-6):.0f} times)", "t": now, "data": {}}]
+    return []
+
+
+def _mic_close(ctx: Ctx, params: Dict[str, Any], st: Dict[str, Any], now: float) -> None:
+    ctx.obs.mark_off("microphone", now)
+
+
+def _value_event(label: str, v: float, now: float, **data: Any) -> List[Dict[str, Any]]:
+    return [{"kind": "value", "value": float(v), "what": label, "t": now, "data": data}]
+
+
+def _battery_poll(ctx: Ctx, params, st, now):
+    b = ctx.probe.battery()
+    if b is None:
+        return []
+    return _value_event(f"Battery at {float(b[0]):.0f}%" + (" (charging)" if b[1] else ""), b[0], now, plugged=bool(b[1]))
+
+
+def _cpu_poll(ctx: Ctx, params, st, now):
+    v = ctx.probe.cpu()
+    return [] if v is None else _value_event(f"CPU at {float(v):.0f}%", v, now)
+
+
+def _idle_poll(ctx: Ctx, params, st, now):
+    fn = getattr(ctx.rt, "_idle_seconds", None)
+    v = fn() if callable(fn) else None
+    return [] if v is None else _value_event(f"You've been idle for {int(v)} seconds", v, now)
+
+
+def _process_poll(ctx: Ctx, params, st, now):
+    running = ctx.probe.processes()
+    if running is None:
+        return []
+    from ..agenda.watch import _proc_matches
+    up = bool(_proc_matches(str(params["name"]), running))
+    prev, st["up"] = st.get("up"), up
+    if prev is None or prev == up:
+        return []
+    kind = "started" if up else "stopped"
+    return [{"kind": kind, "what": f"{params['name']} {kind}", "t": now, "data": {}}]
+
+
+def _folder_poll(ctx: Ctx, params, st, now):
+    path = os.path.expanduser(str(params.get("path") or "~/Downloads"))
+    listing = ctx.probe.listdir(path)
+    if listing is None:
+        return []
+    if st.get("known") is None:
+        st["known"], st["pending"] = set(listing), {}
+        return []
+    known, pend, out = st["known"], st["pending"], []
+    for name, (size, _mt) in listing.items():
+        if name in known or name.lower().endswith(PARTIAL):
+            continue
+        if size > 0 and pend.get(name) == size:             # the same size on two looks in a row: finished writing
+            known.add(name)
+            pend.pop(name, None)
+            out.append({"kind": "new_file", "what": f"{name} finished downloading", "t": now, "data": {"name": name, "path": path}})
+        else:
+            pend[name] = size
+    return out
+
+
+def _file_poll(ctx: Ctx, params, st, now):
+    path = os.path.expanduser(str(params["path"]))
+    m = ctx.probe.mtime(path)
+    if m is None:
+        return []
+    prev, st["m"] = st.get("m"), m
+    if prev is None or prev == m:
+        return []
+    return [{"kind": "changed", "what": f"{os.path.basename(path)} changed", "t": now, "data": {"path": path}}]
+
+
+# ---- steps ----------------------------------------------------------------------------------------------------------------------------------------------------
+def _say(ctx: Ctx, params, st, now):
+    return {"text": params["text"], "ok": ctx.say(params["text"])}
+
+
+def _notify(ctx: Ctx, params, st, now):
+    return {"text": params["text"], "ok": ctx.phone(params["text"])}
+
+
+def _route(ctx: Ctx, params, st, now):
+    what = params["what"]
+    out = ctx.route(ROUTES[what], params.get("question") or ROUTE_Q[what])
+    return {"text": out, "ok": bool(out)}
+
+
+def _ask(ctx: Ctx, params, st, now):
+    out = ctx.ask(params["text"])
+    return {"text": out, "ok": bool(out)}
+
+
+def _command(ctx: Ctx, params, st, now):
+    out = ctx.act(params["text"])
+    return {"text": out, "ok": bool(out)}
+
+
+def _report(ctx: Ctx, params, st, now):
+    what = params.get("what") or "everything"
+    if what == "everything":
+        known = [x for x in ctx.obs.sources() if x in ("camera", "microphone")]
+        srcs = tuple(known) if known else ("camera", "microphone")        # only the sensors that were ever used, so a camera-only watch does not report on a microphone
+    else:
+        srcs = (what,)
+    t0 = ctx.start if str(params.get("from") or "start") == "start" else parse_time(params["from"], now, past=True)
+    t1 = now if str(params.get("to") or "now") == "now" else parse_time(params["to"], now, past=True)
+    if t0 is None or t1 is None or t1 <= t0:
+        return {"text": "I couldn't work out which stretch of time you meant.", "ok": False}
+    return {"text": ctx.obs.say(t0, t1, srcs), "ok": True}
+
+
+def register(reg: Registry) -> None:
+    A = reg.add
+    A(Block("camera_people", "source", "Watches the camera and notices someone ASH does not know (when presence recognition is on), movement in front of the camera, and when the person comes back.",
+            ("tell me if anyone gets into the room", "watch the door while I'm out"), (), ("stranger", "motion"), "read", "camera", "the camera notices movement or someone I don't know",
+            _needs_camera, _camera_poll, None, _camera_close))
+    A(Block("mic_sound", "source", "Listens through the microphone for a sound well above what the room usually sounds like: a knock, a bang, voices.",
+            ("tell me if you hear a knock", "let me know if it gets noisy"), (Param("sensitivity", "number", False, "how many times above usual counts; default 4"),), ("sound",), "read", "microphone",
+            "the microphone hears a sound well above the room's usual level", _needs_mic, _mic_poll, None, _mic_close))
+    A(Block("battery_percent", "source", "The battery charge in percent (a number that can cross a threshold).", ("tell me when the battery drops below 20%",), (), ("value",), "read", "",
+            "the battery level", _needs_probe("battery", "the battery"), _battery_poll))
+    A(Block("cpu_percent", "source", "How busy the processor is in percent (a number that can cross a threshold).", ("tell me if the CPU stays above 90%",), (), ("value",), "read", "",
+            "the CPU load", _needs_probe("cpu", "the CPU load"), _cpu_poll))
+    A(Block("idle_seconds", "source", "How many seconds the person has not touched the keyboard or mouse (a number that can cross a threshold).", ("if I've been idle for ten minutes",), (), ("value",), "read", "",
+            "the time you've been idle", lambda rt: None if callable(getattr(rt, "_idle_seconds", None)) else "idle time is not available", _idle_poll))
+    A(Block("process_running", "source", "Notices when a named program starts or stops running.", ("tell me when chrome closes",), (Param("name", "text", True, "the program's name"),), ("started", "stopped"), "read", "",
+            "{name} starts or stops", _needs_probe("processes", "running programs"), _process_poll))
+    A(Block("folder_new_files", "source", "Notices when a new file has finished appearing in a folder (a download finishing).", ("when the download finishes",),
+            (Param("path", "text", False, "the folder; default the Downloads folder", (), "~/Downloads"),), ("new_file",), "read", "", "a file finishes downloading into {path}",
+            None, _folder_poll))
+    A(Block("file_changed", "source", "Notices when a particular file is changed.", ("tell me when report.docx changes",), (Param("path", "text", True, "the file"),), ("changed",), "read", "",
+            "{path} changes", None, _file_poll))
+    A(Block("say", "step", "Tells the person something, aloud or on screen.", ("tell me", "let me know"), (Param("text", "text", True, "what to say"),), (), "say", "", "tell you \u201c{text}\u201d", None, None, _say))
+    A(Block("notify_phone", "step", "Sends a message to the person's phone.", ("message my phone", "text me"), (Param("text", "text", True, "the message"),), (), "say", "", "message your phone \u201c{text}\u201d",
+            _needs_phone, None, _notify))
+    A(Block("run_route", "step", "Looks something up with one of ASH's own read-only features: the weather, the calendar, new email, the timetable, how the computer is doing, the weekly review.",
+            ("summarize my new email", "check the weather"), (Param("what", "choice", True, "which", tuple(ROUTES)), Param("question", "text", False, "how to ask it")), (), "read", "", "check the {what}",
+            None, None, _route))
+    A(Block("ask_ash", "step", "Asks ASH one of its own questions about itself or the machine and takes the answer.", ("ask yourself how much memory is free",), (Param("text", "text", True, "the question"),), (),
+            "read", "", "ask myself \u201c{text}\u201d", None, None, _ask))
+    A(Block("do_command", "step", "Runs one command on the computer: open or close a program, press keys, switch windows, control the music.", ("close the browser", "pause the music"),
+            (Param("text", "text", True, "the command, as you would say it"),), (), "act", "", "run the command \u201c{text}\u201d on the computer", None, None, _command))
+    A(Block("ledger_report", "step", "Reads out what was recorded by the watching blocks (the camera, the microphone) in a stretch of time, including how much of that time they were on. Also answers 'did anything happen while I was out'.",
+            ("give me a while-you-were-away report", "who came in last night"),
+            (Param("what", "choice", False, "which sensor", ("camera", "microphone", "everything"), "everything"), Param("from", "text", False, "start | now | HH:MM | -2h; default: when this task started"),
+             Param("to", "text", False, "now | HH:MM | -2h; default now")), (), "read", "", "read out a report of what was recorded", None, None, _report))

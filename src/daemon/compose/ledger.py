@@ -136,6 +136,10 @@ class Ledger:
                     tot += hi - lo
         return min(1.0, tot / max(1e-9, t1 - t0))
 
+    def sources(self) -> List[str]:
+        with self._lock:
+            return sorted(set(self._cov) | {r["src"] for r in self.rows if r.get("kind") != "action"})
+
     def watched(self, t0: float, t1: float, src: Optional[str] = None) -> bool:
         return any(self.coverage(s, t0, t1) > 0.0 for s in ([src] if src else list(self._cov)))
 
