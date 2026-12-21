@@ -271,6 +271,52 @@ def _command(ctx: Ctx, params, st, now):
     return {"text": out, "ok": bool(out)}
 
 
+def _skills_of(rt: Any) -> Any:
+    make = getattr(rt, "_skills_obj", None)
+    return make() if callable(make) else None
+
+
+def _usable_skills(rt: Any) -> List[str]:
+    """Taught skills a task may use: they have worked often enough to be trusted, and need nothing filled in."""
+    sk = _skills_of(rt)
+    if sk is None:
+        return []
+    return sorted(n for n, s in list(sk.skills.items()) if not s.get("slots") and sk.trusted(n))
+
+
+def _find_skill(rt: Any, name: str) -> Optional[str]:
+    want = str(name).strip().lower()
+    return next((n for n in _usable_skills(rt) if n.lower() == want), None)      # exact name only: a near match could run the wrong thing
+
+
+def _needs_skills(rt: Any) -> Optional[str]:
+    why = _private(rt)
+    if why:
+        return why
+    return None if _usable_skills(rt) else "no taught skill has worked often enough yet"
+
+
+def _check_skill(rt: Any, params: Dict[str, Any]) -> Optional[str]:
+    if _find_skill(rt, params.get("name", "")):
+        return None
+    return f"{params.get('name')!r} is not a taught skill I can use in a task"
+
+
+def _skill_listing(rt: Any) -> str:
+    names = _usable_skills(rt)[:30]
+    return "Taught skills run_skill can use (exact names): " + "; ".join(names) if names else ""
+
+
+def _run_skill(ctx: Ctx, params, st, now):
+    why = _needs_skills(ctx.rt)                                    # asked again at run time: privacy, kids mode or trust may have changed
+    name = None if why else _find_skill(ctx.rt, params["name"])
+    if name is None:
+        return {"text": f"I didn't run {params['name']}: {why or 'it is no longer a skill I trust'}.", "ok": False}
+    sk = _skills_of(ctx.rt)
+    res = sk.run(ctx.rt._skill_hands(), name, {}, ctx.say)
+    return {"text": sk.outcome_line(name, res, {}), "ok": bool(res["ok"])}
+
+
 def _report(ctx: Ctx, params, st, now):
     what = params.get("what") or "everything"
     if what == "everything":
@@ -316,6 +362,9 @@ def register(reg: Registry) -> None:
             "read", "", "ask myself \u201c{text}\u201d", None, None, _ask))
     A(Block("do_command", "step", "Runs one command on the computer: open or close a program, press keys, switch windows, control the music.", ("close the browser", "pause the music"),
             (Param("text", "text", True, "the command, as you would say it"),), (), "act", "", "run the command \u201c{text}\u201d on the computer", None, None, _command))
+    A(Block("run_skill", "step", "Does something the person taught ASH, by the skill's name.", ("do my morning setup",),
+            (Param("name", "text", True, "the skill's exact name"),), (), "act", "", "do what you taught me: {name}", _needs_skills, None, _run_skill,
+            check=_check_skill, listing=_skill_listing))
     A(Block("ledger_report", "step", "Reads out what was recorded by the watching blocks (the camera, the microphone) in a stretch of time, including how much of that time they were on. Also answers 'did anything happen while I was out'.",
             ("give me a while-you-were-away report", "who came in last night"),
             (Param("what", "choice", False, "which sensor", ("camera", "microphone", "everything"), "everything"), Param("from", "text", False, "start | now | HH:MM | -2h; default: when this task started"),

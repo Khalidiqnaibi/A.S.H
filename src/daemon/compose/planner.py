@@ -77,19 +77,23 @@ def extract(text: str) -> Optional[Dict[str, Any]]:
     return d if isinstance(d, dict) else None
 
 
-def build_prompt(request: str, now: float, chosen: List[blocks.Block], reg: blocks.Registry, examples: List[Dict[str, Any]]) -> str:
+def build_prompt(request: str, now: float, chosen: List[blocks.Block], reg: blocks.Registry, examples: List[Dict[str, Any]], rt: Any = None) -> str:
     stamp = time.strftime("%A %Y-%m-%d %H:%M", time.localtime(now))
     shown = ""
     if examples:
         shown = "Plans that worked for similar requests before:\n" + "\n".join(f"Request: {e['request']}\n{json.dumps(e['plan'], ensure_ascii=False)}" for e in examples) + "\n\n"
-    return f"{LANGUAGE}\n\nNOW: {stamp}\n\nBlocks you may use:\n{reg.catalog(chosen)}\n\n{shown}Request: {request}\nJSON:"
+    extra = "".join(f"{line}\n" for line in (b.listing(rt) for b in chosen if b.listing and rt is not None) if line)
+    return f"{LANGUAGE}\n\nNOW: {stamp}\n\nBlocks you may use:\n{reg.catalog(chosen)}\n{extra}\n{shown}Request: {request}\nJSON:"
 
 
 def plan_request(rt: Any, request: str, now: float, llm: Callable[[str, str], str], reg: Optional[blocks.Registry] = None, store: Any = None, embed: Optional[Callable] = None) -> PlanResult:
     reg = reg or blocks.default()
     chosen = reg.retrieve(embed, request)
     examples = store.similar(request, embed, 2) if store is not None else []
-    prompt = build_prompt(request, now, chosen, reg, examples)
+    skill = reg.get("run_skill")
+    if skill is not None:                                          # offered whenever there is a skill to run, whatever the words of the request
+        chosen = [b for b in chosen if b is not skill] + ([] if skill.unavailable(rt) else [skill])
+    prompt = build_prompt(request, now, chosen, reg, examples, rt)
     try:
         text = llm(prompt, SYSTEM)
     except Exception:

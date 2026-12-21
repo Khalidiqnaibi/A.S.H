@@ -103,6 +103,10 @@ def _step(raw: Any, where: str, reg, rt, errors: List[str], in_every: bool = Fal
     why = blk.unavailable(rt)
     if why:
         errors.append(f"{where}: {blk.name} can't be used now: {why}")
+    if blk.check and not errs:
+        bad = blk.check(rt, params)
+        if bad:
+            errors.append(f"{where}: {bad}")
     if blk.effect == "act" and in_every:
         errors.append(f"{where}: commands are not allowed in a repeating rule")
     return Step(blk.name, params)

@@ -907,7 +907,8 @@ class PlanningMixin:
         route = self._meaning_route(text) if len(text.split()) <= 16 else None
         if wishes.asks_list(text) or (route is not None and route.sure and route.label == "wish_list"):
             self._wish_listed = now
-            return say(self.wishes.say_list())
+            line = self._compose_store().missing_line()
+            return say(self.wishes.say_list() + (" " + line if line else ""))
         w = wishes.capture(text)
         if w is None and route is not None and route.sure and route.label == "wish":
             m = re.search(r"(?:be\s+able\s+to|if\s+you\s+could|you\s+could|would\s+you\s+(?:ever\s+)?(?:learn|add)\s+(?:to|a\s+way\s+to))\s+(.{4,160})$", text, re.I)
@@ -1261,7 +1262,9 @@ class PlanningMixin:
             return False
         if not digest_mod.asks_digest(str(getattr(ev, "text", "") or "")):
             return False
-        self._wonder_say(ev, type("R", (), {"say": digest_mod.say(self.cfg.repair_path, self.cfg.unrouted_path, time.time()), "outcome": "desktop"})())
+        line = self._compose_store().missing_line()
+        said = digest_mod.say(self.cfg.repair_path, self.cfg.unrouted_path, time.time()) + (" " + line if line else "")
+        self._wonder_say(ev, type("R", (), {"say": said, "outcome": "desktop"})())
         self._last_why = {"kind": "asked", "query": str(getattr(ev, "text", ""))[:80]}
         return True
 

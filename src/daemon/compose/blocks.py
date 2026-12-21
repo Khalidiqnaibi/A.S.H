@@ -49,6 +49,8 @@ class Block:
     poll: Optional[Callable[..., List[Dict[str, Any]]]] = None
     call: Optional[Callable[..., Dict[str, Any]]] = None
     close: Optional[Callable[..., None]] = None
+    check: Optional[Callable[[Any, Dict[str, Any]], Optional[str]]] = None     # why these parameter values can't be used, or None
+    listing: Optional[Callable[[Any], str]] = None                             # what the planner must know that only the runtime does
 
     def unavailable(self, rt: Any) -> Optional[str]:
         return self.needs(rt) if self.needs else None

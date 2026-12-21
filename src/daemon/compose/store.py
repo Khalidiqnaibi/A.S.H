@@ -100,6 +100,13 @@ class PlanStore:
         for m in missing[:4]:
             self._append(self.missing_path, {"t": round(self.clock(), 1), "request": request, "missing": str(m)[:120]})
 
+    def missing_line(self, n: int = 3) -> str:
+        """What tasks most often needed and I did not have; "" when nothing was noted."""
+        top = self.top_missing(n)
+        if not top:
+            return ""
+        return "Things tasks needed that I can't do yet: " + "; ".join(f"{what} ({count} time{'s' if count != 1 else ''})" for what, count in top) + "."
+
     def top_missing(self, n: int = 5) -> List[Tuple[str, int]]:
         counts: Dict[str, int] = {}
         for r in self._read(self.missing_path, 500):
