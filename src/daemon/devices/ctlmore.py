@@ -67,7 +67,7 @@ def undo_for(last: Dict[str, Any]) -> Optional[str]:
 
 _WHY = re.compile(r"\bwhy\s+(?:did|do|are|would)\s+you\s+(?:do|press|click|use|go|open|close|type|scroll|pick|choose)\b|\bwhy\s+(?:in|on|with)\s+the\s+(?:window|tab|page)\b", re.I)
 _CORRECT = re.compile(r"\byou\s+(?:just\s+)?(?:didn'?t|did\s+not|never|haven'?t|failed\s+to)\s+(?:go|click|type|press|scroll|open|close|refresh|reload|do|use|search|find)\b"
-                      r"|\byou\s+(?:just\s+)?(?:typed|pressed|clicked|opened|closed)\s+(?:it\s+)?(?:without|in\s+the\s+wrong|the\s+wrong)\b|\bnot\s+(?:in|on)\s+the\s+(?:window|tab)\b|\bthat\s+(?:isn'?t|is\s+not|wasn'?t|was\s+not)\s+what\s+i\s+(?:meant|said|asked)\b", re.I)
+                      r"|\byou\s+(?:just\s+)?(?:typed|pressed|clicked|opened|closed)\s+(?:it\s+)?(?:without|in\s+the\s+wrong|the\s+wrong)\b|\bnot\s+(?:in|on)\s+the\s+(?:window|tab)\b|\bthat(?:'?s\s+not|\s+(?:isn'?t|is\s+not|wasn'?t|was\s+not))\s+what\s+i\s+(?:meant|said|asked)\b", re.I)
 _WRONG = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:bruh+|that(?:'s|\s+is|\s+was)\s+(?:wrong|not\s+right|not\s+it)|no+[,\s]+not\s+that|undo\s+that|that\s+was\s+wrong|wrong\s+(?:one|thing|tab|window))\W*$", re.I)
 
 

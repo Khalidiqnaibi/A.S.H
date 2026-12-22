@@ -25,3 +25,4 @@
 {"t": 1797579023.0, "family": "conversation", "env": "conversation:2026-12-18", "action": "back_to", "expected": "pc hardware", "actual": "pc hardware", "hit": true, "why": "~new_topic"}
 {"t": 1797579559.6, "family": "conversation", "env": "conversation:2026-12-18", "action": "back_to", "expected": "hardware", "actual": "body", "hit": false, "why": "~new_topic"}
 {"t": 1797591334.5, "family": "conversation", "env": "conversation:2026-12-18", "action": "new_topic", "expected": "while", "actual": "screen capture", "hit": false, "why": "~back_to"}
+{"t": 1797928485.1, "family": "conversation", "env": "conversation:2026-12-22", "action": "new_topic", "expected": "relationship network", "actual": "keyboard", "hit": false, "why": "~new_topic, new_topic, new_topic"}

@@ -86,6 +86,8 @@ def handle(rt, ev, now: float) -> bool:
     k = ctlmore.kind(text)
     if k and _last(rt, now) is not None:
         return _why(rt, ev, now, k)
+    if k in ("correction", "wrong") and re.search(r"\bnot\s+what\s+i\s+(?:meant|said|asked)\b", text, re.I):
+        return _say(rt, ev, "Sorry -- what did you mean? Say it again and I'll try it another way.", "followup")      # nothing of mine to undo: asked, not sent to the model
     n = ctlmore.bare_number(text)
     if n is not None:
         if now - float(getattr(rt, "_vol_ctx", -1e9)) <= 20.0:

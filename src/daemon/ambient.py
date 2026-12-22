@@ -1507,8 +1507,16 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
         if self.governor is not None:
             try:
                 ch = self.governor.tick(now)
-                if ch in ("squeezed", "relaxed"):
-                    self._llm_timeout_cap(ch == "squeezed")
+                try:
+                    hot = float(self._memory_percent()) >= 95.0           # 99% memory made a model call run 160 s, past the 90 s cap, while "squeezed" had not been called
+                except Exception:
+                    hot = False
+                want = bool(getattr(self.governor, "squeezed", False)) or hot or ch == "squeezed"
+                if ch == "relaxed" and not hot:
+                    want = False
+                if want != getattr(self, "_cap_on", False):
+                    self._cap_on = want
+                    self._llm_timeout_cap(want)
                 self._memory_notice(now)
             except Exception:
                 logger.exception("Resource governor failed")

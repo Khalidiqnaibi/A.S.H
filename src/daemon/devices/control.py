@@ -45,7 +45,7 @@ KEYNAMES = {
     "left arrow": "left", "right arrow": "right", "page up": "pageup", "page down": "pagedown", "home": "home", "end": "end",
     **{f"f{i}": f"f{i}" for i in range(1, 13)}, "windows": "win", "windows key": "win",
 }
-_MODS = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "windows": "win", "win": "win"}
+_MODS = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "windows": "win", "win": "win", "wind": "win"}
 _KEYRX = "|".join(sorted((re.escape(k) for k in KEYNAMES), key=len, reverse=True))
 _MODRX = "|".join(sorted(_MODS, key=len, reverse=True))
 
@@ -59,6 +59,7 @@ _SHORTCUTS: List[Tuple[str, Tuple[str, ...], str]] = [
     (r"(?:copy|copy\s+(?:that|it|this|the\s+(?:text|selection)))", ("ctrl", "c"), "Copied."),
     (r"(?:paste|paste\s+(?:that|it|this|here))", ("ctrl", "v"), "Pasted."),
     (r"(?:cut|cut\s+(?:that|it|this))", ("ctrl", "x"), "Cut."),
+    (r"(?:move|send|put|throw)\s+(?:it|this|that|the\s+window)\s+(?:to|onto|on)\s+(?:the\s+)?(?:other|next)\s+(?:screen|monitor|display)", ("win", "shift", "right"), "Moved it to the other screen."),
     (r"undo(?:\s+(?:that|it|this))?", ("ctrl", "z"), "Undone."),
     (r"redo(?:\s+(?:that|it|this))?", ("ctrl", "y"), "Redone."),
     (r"select\s+all", ("ctrl", "a"), "Selected everything."),
@@ -89,7 +90,7 @@ _SHORTCUT_RX = [(re.compile(_LEAD + r"(?:" + p + r")" + _END, re.I), k, s) for p
 _FULLSCREEN = re.compile(_LEAD + r"(?:(?:go|make\s+(?:it|this|that|the\s+(?:video|page|screen)))\s+)?(?:to\s+|in\s+|into\s+)?full\s*[-\s]?screen(?:\s+(?:mode|please))?" + _END, re.I)
 _VIDEO_TITLE = re.compile(r"youtube|netflix|stremio|twitch|vimeo|prime\s+video|disney|vlc|media\s+player|mpv|plex|crunchyroll|hulu|kick", re.I)
 
-_PRESS = re.compile(_LEAD + r"(?:press|hit|tap|push|click|type)\s+(?:the\s+)?(?:(?P<mods>(?:(?:" + _MODRX + r")(?:\s*\+\s*|\s+))+))?(?P<key>" + _KEYRX + r"|[a-z0-9])(?:\s+key)?(?:\s+(?P<n>\d{1,2}|twice|two\s+times|three\s+times|once))?" + _END, re.I)
+_PRESS = re.compile(_LEAD + r"(?:press|hit|tap|push|click|type)\s+(?:the\s+)?(?:(?P<mods>(?:(?:" + _MODRX + r")(?:\s*\+\s*|\s+(?:(?:and|plus|then|them)\s+)?))+))?(?P<key>" + _KEYRX + r"|[a-z0-9])(?:\s+key)?(?:\s+(?P<n>\d{1,2}|twice|two\s+times|three\s+times|once))?" + _END, re.I)
 _TABN = re.compile(_LEAD + r"(?:switch|go|jump)\s+to\s+tab\s+(?P<n>[1-8]|one|two|three|four|five|six|seven|eight)" + _END, re.I)
 _SCROLL = re.compile(_LEAD + r"scroll\s+(?P<d>up|down)(?:\s+(?P<amt>a\s+(?:bit|little|lot)|(?:a\s+)?(?:little|bit)|(?:a\s+)?lot|\d{1,2}(?:\s+times)?|(?:two|three|four|five)\s+times|all\s+the\s+way))?" + _END, re.I)
 _SCROLL_AT = re.compile(_LEAD + r"scroll\s+(?P<d>up|down)\s+(?:in|on|over|inside)\s+(?:the\s+)?(?P<f>[\w][\w ]{1,30}?)(?:\s+(?:panel|pane|list|area|section|window|part))?" + _END, re.I)
@@ -160,6 +161,9 @@ def pick_number(text: str):
     return int(n) if n.isdigit() else _HOMO.get(n) or _NUM.get(n)
 
 
+_WIN_MISHEARD = re.compile(r"(\b(?:click|press|hit|tap)\s+(?:the\s+)?win(?:dows?|d)?(?:\s+(?:and|plus|then|them))?\s+)(?:hub|hop|op|app)\b", re.I)
+
+
 def parse(text: str, title: str = "") -> Optional[Action]:
     """What a spoken line asks the computer to do, or None. `title` is the window in front (a video page takes 'f' for full screen)."""
     t = (text or "").strip()
@@ -167,6 +171,7 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         return None
     if "," in t and re.match(r"^\W*(?:hey\s+)?ash\W+(?:click|press)\b", t, re.I) and not re.search(r"\b(?:then|and|after)\b", t, re.I):
         t = re.sub(r"\s*,\s*", " ", t)                       # the recogniser puts commas between spoken words: "Ash, click, youtube." (8 Dec 14:55: "I don't know.")
+    t = _WIN_MISHEARD.sub(r"\1up", t)                        # "click Windows and Hub" is Windows+Up, said to a recogniser that heard "up" as "hub"
     bare = _BARE_KEY.match(t)
     if bare:
         # 3 Dec 11:25: "uparrow" and "up arrow" said alone went to the model ("That arrow just points nowhere..."); "click up arrow" a minute later worked.

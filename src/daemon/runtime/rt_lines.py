@@ -28,7 +28,7 @@ class LinesMixin:
     # did. It went to the model, which answered a guess in 47 s. Asked what the rest was, once, by rule.
     # One-word lines that mean something on their own (a game, the music, a timer, the model may want them): never met with "Sorry?".
     _ONE_WORD_OK = frozenset("stop enough pause play next previous skip cancel continue resume again more help louder quieter mute unmute back "
-                             "done wait hold quiet silence sorry huh pardon higher lower hint repeat start finish exit quit".split())
+                             "done wait hold quiet silence sorry huh pardon higher lower hint repeat start finish exit quit adios bye goodbye ciao cheers".split())
 
     _DANGLING = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:.+\s)?(?:on|of|about|for|to|the|a|an|with|in|at|and|or|but|from|by|my|into|onto|which|who|whom|whose|if|because|since|while|than|what|how|when|where|why|our|their)\s*[.,\-\u2026]*\s*$", re.I)
 
