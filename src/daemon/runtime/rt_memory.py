@@ -557,6 +557,7 @@ class MemoryMixin:
                             _lh = learnweb.find_learned(self._sound_lessons(), marg)
                             if _lh is not None:
                                 self._last_lesson = (_lh[0], now)
+                                self._learn_store().used(_lh[0])
                         except Exception:
                             pass
                         say(ans)

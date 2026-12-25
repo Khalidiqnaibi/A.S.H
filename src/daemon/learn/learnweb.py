@@ -20,10 +20,15 @@ The network, the history and the skills are injected, so tests use fakes and not
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from ...memory import atomic
+from . import vault
 
 MAX_CONCEPTS = 5
 
@@ -408,28 +413,59 @@ def concepts(problem: str) -> List[str]:
 
 
 class Store:
-    def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time):
+    def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time, vault_dir: Optional[str] = None):
         self.path, self.clock = path, clock
         self.last_saved: Dict[str, Any] = {}          # what the last lesson kept: {concept: (summary, source)}
         self.items: Dict[str, Dict[str, Any]] = {}
         self.queue: List[str] = []
+        self.seen: Dict[str, Dict[str, Any]] = {}     # which lessons have a markdown note, and what it said (vault.py)
+        self.vault = vault.Vault(vault_dir) if vault_dir else None
+        self._lock = threading.RLock()                # lessons are saved from a worker thread too
         if path and os.path.exists(path):
             try:
                 d = json.load(open(path, encoding="utf-8"))
-                self.items, self.queue = d.get("items", {}), d.get("queue", [])
+                self.items, self.queue, self.seen = d.get("items", {}), d.get("queue", []), d.get("vault", {})
             except Exception:
-                pass
+                pass                                  # unreadable: `seen` stays empty, so no note counts as deleted
+
+    def sync(self) -> List[str]:
+        """Take in what was done to the notes and write what is missing. Returns the lessons the person deleted."""
+        if self.vault is None:
+            return []
+        with self._lock:
+            edited, dropped = self.vault.pull(self.items, self.seen)
+            self._write()
+            return dropped
+
+    def used(self, name: str) -> None:
+        item = self.items.get(name)
+        if item is not None:
+            item["uses"], item["last_used"] = int(item.get("uses", 0) or 0) + 1, self.clock()
+            self.save()
 
     def save(self) -> None:
         if not self.path:
             return
+        with self._lock:
+            if self.vault is not None:
+                try:
+                    self.vault.pull(self.items, self.seen)    # an edit made since the last look is not written over
+                except Exception:
+                    logging.getLogger("ash.vault").exception("could not read the notes")
+            self._write()
+
+    def _write(self) -> None:
+        if self.vault is not None:
+            try:
+                self.vault.push(self.items, self.seen)
+            except Exception:
+                logging.getLogger("ash.vault").exception("could not write the notes")
+        if not self.path:
+            return
         try:
-            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-            tmp = self.path + ".tmp"
-            json.dump({"items": self.items, "queue": self.queue}, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            atomic.write_json(self.path, {"items": self.items, "queue": self.queue, "vault": self.seen}, indent=1, ensure_ascii=False)
         except Exception:
-            pass
+            logging.getLogger("ash.vault").exception("could not save the lessons")
 
     def status(self, since: Optional[float] = None) -> str:
         """What was learned (newest first), with sources; with `since`, only what was learned after it ("what did you learn today", 189 in ideas-2026-12-06-more.md)."""
@@ -438,11 +474,12 @@ class Store:
             if not fresh:
                 return ("Nothing new today." + (f" I hold {len(self.items)} lesson{'s' if len(self.items) != 1 else ''} from before -- say “what did you learn” for {'them' if len(self.items) != 1 else 'it'}."
                                                 if self.items else " Say “learn how to ...” and I'll look it up and keep it."))
-            keep, self.items = self.items, {k: self.items[k] for k in fresh}
-            try:
-                return self.status().replace("I've learned ", "Today I learned ", 1)
-            finally:
-                self.items = keep
+            with self._lock:                  # `items` is swapped for a moment: a sync then would take the rest for forgotten
+                keep, self.items = self.items, {k: self.items[k] for k in fresh}
+                try:
+                    return self.status().replace("I've learned ", "Today I learned ", 1)
+                finally:
+                    self.items = keep
         bits = []
         if self.items:
             def line(k: str) -> str:

@@ -959,6 +959,7 @@ class LinesMixin:
         for term in followup.terms(last[1]):
             hit = learnweb.find_learned(st, term)
             if hit:
+                st.used(hit[0])
                 return say(f"{term}: " + learnweb.answer_topic(*hit))
             pk = learnweb.pack_lookup(term)
             if pk:

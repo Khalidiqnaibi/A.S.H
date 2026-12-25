@@ -57,6 +57,10 @@ def gather(rt: Any, topic: str) -> List[Tuple[str, str]]:
         hit = None
     if hit:
         k, v = hit
+        try:
+            rt._learn_store().used(k)
+        except Exception:
+            pass
         s = " ".join(str(v.get("summary", "")).split())
         parts.append((f"learned, from {v.get('source', 'what I read')}", f"{k}: {s[:200]}"))
     try:                                                    # a word the person defined (the question queue: 'CBU is CPU', 'ARM is a type of architecture for CPUs')

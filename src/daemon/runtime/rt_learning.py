@@ -844,7 +844,19 @@ class LearningMixin:
         if st is None:
             from ..learn import learnweb
             base = getattr(self.cfg, "life_dir", None)
-            st = self._learnweb = learnweb.Store(os.path.join(base, "learned.json") if base else None, clock=lambda: self.clock())
+            st = self._learnweb = learnweb.Store(os.path.join(base, "learned.json") if base else None, clock=lambda: self.clock(),
+                                                 vault_dir=os.path.join(base, "vault", "lessons") if base else None)
+        now = time.monotonic()
+        if st.vault is not None and now - getattr(self, "_vault_looked", float("-inf")) >= 2.0:
+            self._vault_looked = now
+            try:
+                dropped = st.sync()
+                sk = self._skills_obj() if dropped else None
+                for name in dropped:                  # the skill the lesson taught goes with it
+                    if sk is not None and (sk.skills.get(name) or {}).get("source") == "learned":
+                        sk.forget(name)
+            except Exception:
+                logging.getLogger("ash.vault").exception("could not sync the notes")
         return st
 
     def _learn_history(self, concept: str):
@@ -996,6 +1008,7 @@ class LearningMixin:
         """A lesson, answered from its relevant part: when the whole text of what was read or watched is kept (passages), the one sentence that answers the question and where it was
         (8 Dec: "what did you learn from the video" gave the first 300 characters, whatever was asked)."""
         from ..learn import learnweb
+        self._learn_store().used(hit[0])
         base = learnweb.answer_topic(*hit, how=how)
         try:
             from ..learn import passages as _ps
@@ -1111,6 +1124,7 @@ class LearningMixin:
             hit = learnweb.find_learned(self._sound_lessons(), topic)
             if hit is not None:
                 self._last_lesson = (hit[0], now)
+                st.used(hit[0])
                 return say(learnweb.answer_topic(*hit))                # "how to use linux pipes" when linux pipes was learned: from what was kept, no model
         cmp_ = learnweb.parse_compare(text)
         if cmp_ is not None and st.items:
