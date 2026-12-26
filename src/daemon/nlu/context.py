@@ -93,6 +93,8 @@ class Context:
         self._recital = ""                                       # the history read back: it is not itself part of the history
         self.said_hist: Deque[Tuple[float, str]] = deque(maxlen=10)    # ASH's last answers (not the wait-fillers), newest last
         self.app: Optional[Tuple[float, str]] = None             # the app last opened, closed or in front
+        self.named: Optional[Tuple[float, str]] = None           # the app last named in an open / close / switch
+        self.named_s = 60.0                                      # how long it outranks whatever window is in front
         self.people: Deque[Tuple[float, str]] = deque(maxlen=8)  # names, newest last
         self.stats = {"resolved": 0, "repeated": 0, "who": 0, "unresolved": 0}
         self.on_name: Optional[Callable[[str, float], None]] = None   # a name the user said (the weekly review)
@@ -115,7 +117,7 @@ class Context:
             self._names(text, now)
             m = re.match(r"^(?:Opening|Closing|Switching to)\s+(?P<app>[^.]{1,40})\.", text)
             if m:
-                self.app = (now, m.group("app").strip())
+                self.app = self.named = (now, m.group("app").strip())
 
     def window(self, process: str, now: Optional[float] = None):
         """The app in front, from the active-window sensor."""
@@ -232,7 +234,9 @@ class Context:
             return None
         m = _APP.match(t)
         if m:
-            app = self._fresh(self.app, now)
+            # "it" just after "open Spotify" is Spotify, even if the window sensor has since seen something else
+            recent = self.named is not None and now - self.named[0] <= self.named_s
+            app = self.named[1] if recent else self._fresh(self.app, now)
             if app is None:
                 self.stats["unresolved"] += 1
                 return None

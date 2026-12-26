@@ -22,6 +22,10 @@ _TITLE_KEYS = {
 } | {("ctrl", str(n)) for n in range(1, 9)}
 # key combos whose effect is something moving on the screen
 _SCREEN_KEYS = {("ctrl", "home"), ("ctrl", "end"), ("pagedown",), ("pageup",), ("win", "d"), ("win", "down"), ("win", "up")}
+# key combos whose effect is the window in front changing size (checked from its rectangle: no screen reading needed)
+_WINDOW_KEYS = {("f11",), ("win", "up")}
+# keys that mean that only when ASH pressed them for it: "press f" and "press escape" may be for anything
+_WINDOW_SAYS = {("f",): "Full screen.", ("esc",): "Out of full screen."}
 
 
 _TERMINAL = re.compile(r"\b(?:terminal|powershell|cmd\.exe|command prompt|bash|wsl|ubuntu|git bash|windows terminal|claude)\b", re.I)
@@ -33,6 +37,7 @@ class Look:
     lines: List[str] = field(default_factory=list)
     readable: bool = False             # the screen reader gave lines
     blocked: bool = False              # the window in front is on the privacy blocklist: not read
+    shape: Optional[tuple] = None      # (window, left, top, right, bottom) of the window in front
 
 
 def _norm(s: str) -> str:
@@ -49,7 +54,7 @@ def _changed(a: Sequence[str], b: Sequence[str]) -> bool:
 
 
 def kind_of(action) -> str:
-    """What effect to look for: 'title', 'screen', 'text' (typed text on the screen) or '' (nothing to check)."""
+    """What effect to look for: 'window' (its size), 'title', 'screen', 'text' (typed text on the screen) or '' (nothing to check)."""
     k = getattr(action, "kind", "")
     keys = tuple(getattr(action, "keys", ()) or ())
     if k == "type":
@@ -59,6 +64,8 @@ def kind_of(action) -> str:
     if k == "mouse":
         return "screen"
     if k == "keys":
+        if keys in _WINDOW_KEYS or (keys in _WINDOW_SAYS and getattr(action, "say", "") == _WINDOW_SAYS[keys]):
+            return "window"
         if keys in _TITLE_KEYS:
             return "title"
         if keys in _SCREEN_KEYS:
@@ -68,7 +75,9 @@ def kind_of(action) -> str:
 
 class Looker:
     def __init__(self, title: Callable[[], str], lines: Callable[[], List[str]], blocked: Callable[[str], bool] = lambda t: False,
-                 paused: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = lambda s: None, settle: float = 0.5):
+                 paused: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = lambda s: None, settle: float = 0.5,
+                 shape: Callable[[], Optional[tuple]] = lambda: None):
+        self._shape = shape
         self._title, self._lines, self._blocked, self._paused, self._sleep, self.settle = title, lines, blocked, paused, sleep, settle
         self.stats = {"looked": 0, "confirmed": 0, "doubted": 0, "skipped": 0}
 
@@ -90,13 +99,20 @@ class Looker:
                 lines = [str(x) for x in (self._lines() or [])]
             except Exception:
                 lines = []
-        return Look(t, lines, bool(lines), blocked)
+        try:
+            shape = self._shape()
+        except Exception:
+            shape = None
+        return Look(t, lines, bool(lines), blocked, shape)
 
     def before(self, action) -> Optional[Look]:
         k = kind_of(action)
         if not k:
             return None
-        return self.look(want_lines=k in ("screen",))
+        seen = self.look(want_lines=k in ("screen",))
+        if k == "window" and seen is not None and seen.shape is None and tuple(action.keys) in _SCREEN_KEYS:
+            seen = self.look(want_lines=True)          # no window rectangle here: fall back to reading the screen
+        return seen
 
     def after(self, action, before: Optional[Look]) -> Tuple[str, Optional[bool]]:
         """(clause to add to the reply, verdict). Verdict True = seen, False = looked and it did not happen, None = could not tell. Clause is '' when there is nothing honest to add."""
@@ -104,12 +120,24 @@ class Looker:
         if not k or before is None:
             return "", None
         self._sleep(self.settle)
+        if k == "window" and before.shape is None:
+            if tuple(action.keys) not in _SCREEN_KEYS:
+                return "", None
+            k = "screen"
         now = self.look(want_lines=k in ("screen", "text"))
         if now is None:
             return "", None
         self.stats["looked"] += 1
         if now.blocked:
             return "That window is on the privacy blocklist, so I'm not looking at it to check.", None
+        if k == "window":
+            if now.shape is None:
+                return "", None
+            if now.shape != before.shape:
+                self.stats["confirmed"] += 1
+                return "", True                        # seen to happen: the reply already says what was done
+            self.stats["doubted"] += 1
+            return "But the window is the same size, so it didn't take.", False
         if k == "title":
             if not (before.title or now.title):
                 return "", None

@@ -668,6 +668,7 @@ class Control:
         self._recent: List[float] = []
         self.looker = None                                      # actlook.Looker: look at the screen after an action and say what was seen (None: no look)
         self.last: Optional[Dict[str, Any]] = None              # the last thing done, for "why did you do that" / "that was wrong" (ctlmore.py)
+        self._unchanged: Tuple[Any, float, int] = ((), 0.0, 0)  # (keys, when, how many times running they were seen to do nothing)
         self._cur_text = ""
         self.stats = {"done": 0, "refused": 0, "asked": 0, "failed": 0}
 
@@ -893,8 +894,16 @@ class Control:
                 except Exception:
                     clause, verdict = "", None
                 self.last["verified"] = verdict
+                said = a.say
                 if clause:
-                    return (a.say.rstrip(".") + ", but " + clause[4:]) if verdict is False and clause.startswith("But ") else a.say + " " + clause
+                    said = (a.say.rstrip(".") + ", but " + clause[4:]) if verdict is False and clause.startswith("But ") else a.say + " " + clause
+                if a.kind == "keys":
+                    keys, when, n = self._unchanged
+                    n = (n + 1 if keys == tuple(a.keys) and now - when <= 60.0 else 1) if verdict is False else 0
+                    self._unchanged = (tuple(a.keys), now, n)
+                    if n >= 2:
+                        said += f" That's {n} tries with no change, so these keys aren't doing it here. Tell me another way."
+                return said
         return a.say if ok else "I couldn't do that -- I couldn't reach the keyboard or mouse."
 
     def status(self) -> Dict[str, Any]:

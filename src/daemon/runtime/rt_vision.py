@@ -305,7 +305,23 @@ class VisionMixin:
         def _blocked(title):
             aw = getattr(self.periphery, "sensors", {}).get("active_window")
             return bool(aw is not None and title and aw.is_blocked(title))
-        return Looker(self._front_title, _lines, _blocked, lambda: bool(self.privacy.paused), lambda s: time.sleep(s) if s > 0 and not getattr(self, "_test_no_wait", False) else None)
+        def _shape():
+            if getattr(self, "_test_no_wait", False):
+                return None                        # tests never read the real desktop
+            try:
+                import ctypes
+                from ctypes import wintypes
+                u32 = ctypes.windll.user32
+                u32.GetForegroundWindow.restype = ctypes.c_void_p
+                hwnd = u32.GetForegroundWindow()
+                r = wintypes.RECT()
+                if not hwnd or not u32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r)):
+                    return None
+                return (hwnd, r.left, r.top, r.right, r.bottom)
+            except (AttributeError, OSError):      # not Windows
+                return None
+        return Looker(self._front_title, _lines, _blocked, lambda: bool(self.privacy.paused), lambda s: time.sleep(s) if s > 0 and not getattr(self, "_test_no_wait", False) else None,
+                      shape=_shape)
 
     def _verify_playing(self, say: str, wait_s: float = 1.5) -> str:
         """After the play key: is something playing now? The key only asks; 3 Dec 11:20 'play a song' got 'Playing.' with nothing playing, and 'no u didnt' was right.
