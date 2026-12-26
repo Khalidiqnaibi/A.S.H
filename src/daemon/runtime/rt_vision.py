@@ -298,8 +298,9 @@ class VisionMixin:
 
         def _lines():
             ex = self.control.ex
-            if hasattr(ex, "_ocr_lines"):
-                return [t for t, _x, _y in ex._ocr_lines()]
+            read = getattr(ex, "_seen_lines", None) or getattr(ex, "_ocr_lines", None)   # checking an action needs the picture: the model holds no typed text
+            if read is not None:
+                return [t for t, _x, _y in read()]
             return [t for t, _x, _y in ex.screen_items(60)] if hasattr(ex, "screen_items") else []
 
         def _blocked(title):

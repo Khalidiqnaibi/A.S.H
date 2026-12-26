@@ -81,7 +81,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         # OFF until you turn it on: it keeps a ledger of the sites you visit (host and category only, never
         # pages, private windows, banks, mail, health...). Local, no model. retention_days: raw rows expire.
         "browser_tabs": {"enabled": False, "port": 47831, "interval": 2.0, "retention_days": 30,
-                         "keep_titles": False, "min_s": 3.0, "grace_s": 15.0},
+                         "keep_titles": False, "min_s": 3.0, "grace_s": 15.0, "page_text": False},
         "idle": {"enabled": True, "interval": 10.0},
         "system": {"enabled": True, "interval": 30.0},
         # Invasive: off until the user says otherwise.

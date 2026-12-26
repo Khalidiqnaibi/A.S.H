@@ -513,7 +513,17 @@ class ControlExecutor:
 
     OCR_TTL = 2.0           # one read of the screen serves every look inside this many seconds (8 Dec: three passes per click, 20-26 s)
 
+    model = None                        # screenmodel.ScreenSource, set by the runtime when it may be used
+
     def _ocr_lines(self) -> List[Tuple[str, int, int]]:
+        """[(text, x, y)] for what is on the screen: from the page's or app's own structure when there is one, else read off the picture."""
+        screen = self.model() if self.model is not None else None
+        rows = screen.lines() if screen is not None else []
+        if self.echo is not None:
+            rows = [r for r in rows if not self.echo.is_echo(r[0])]
+        return rows or self._seen_lines()
+
+    def _seen_lines(self) -> List[Tuple[str, int, int]]:
         """[(text, x, y)] for every line of text on the screen (the centre of its box), in reading order, without ASH's own echo."""
         at, rows = self._ocr_cache
         if rows and time.time() - at < self.OCR_TTL:
@@ -554,11 +564,16 @@ class ControlExecutor:
     def find_all(self, phrase: str) -> List[Tuple[str, int, int]]:
         """Every line on the screen that has all the words of `phrase`, best first: [(text, x, y)]."""
         want = re.sub(r"[^a-z0-9 ]", "", phrase.lower()).split()
-        hits = []
-        for text, x, y in self._ocr_lines():
-            words = re.sub(r"[^a-z0-9 ]", "", text.lower()).split()
-            if want and words and all(w in words for w in want):
-                hits.append((len(words) - len(want), text, x, y))
+        def match(rows):
+            out = []
+            for text, x, y in rows:
+                words = re.sub(r"[^a-z0-9 ]", "", text.lower()).split()
+                if want and words and all(w in words for w in want):
+                    out.append((len(words) - len(want), text, x, y))
+            return out
+        hits = match(self._ocr_lines())
+        if not hits and self.model is not None:
+            hits = match(self._seen_lines())          # the browser's own bars and pictures are not in the model
         return [(t, x, y) for _, t, x, y in sorted(hits)]
 
     def screen_items(self, limit: int = 12) -> List[Tuple[str, int, int]]:
@@ -676,6 +691,12 @@ class Control:
     def waiting(self) -> bool:
         return self._pending is not None
 
+    def _on_page(self) -> bool:
+        """Is the window in front a browser page ASH may read? Only then does the page go before the screen."""
+        source = getattr(self.ex, "model", None)
+        screen = source() if source is not None else None
+        return screen is not None and screen.app == "browser"
+
     def _rate_ok(self, now: float) -> bool:
         self._recent = [t for t in self._recent if now - t < 60.0]
         if len(self._recent) >= self.cfg.max_per_minute:
@@ -791,7 +812,7 @@ class Control:
         elif a.kind == "type_into":
             what, field = a.arg
             hits = self.ex.find_all(field) if hasattr(self.ex, "find_all") else []
-            if not hits and self.web is not None:
+            if self.web is not None and (not hits or self._on_page()):
                 try:
                     r = self.web.page_type(field, what)
                 except Exception:
@@ -865,7 +886,8 @@ class Control:
                 # two places say it: never guess -- number them and ask which (voice-access style)
                 self._numbered, self._numbered_at = list(many[:6]), now
                 return f"“{a.arg}” is on the screen {len(many[:6])} times: " + ", ".join(f"{i} {t}" for i, (t, _x, _y) in enumerate(many[:6], 1)) + ". Say “click” and a number."
-            where = (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
+            by_id = self.web is not None and self._on_page()     # the page's own element is surer than converted coordinates
+            where = None if by_id else (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
             if where is None and self.web is not None:
                 try:                                       # not on the screen as text: ask the page itself (its links and buttons, by name)
                     r = self.web.page_click(str(a.arg))
@@ -874,6 +896,8 @@ class Control:
                 if r:
                     self.stats["done"] += 1
                     return f"Clicked {a.arg} on the page."
+            if where is None and by_id:
+                where = (many[0][1], many[0][2]) if many else self.ex.find_text(str(a.arg))
             if where is None:
                 self.stats["failed"] += 1
                 if not getattr(self.ex, "reader_installed", lambda: True)():

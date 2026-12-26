@@ -67,13 +67,13 @@ def load_or_create_token(path: str) -> str:
     return tok
 
 
-def write_extension_config(ext_dir: str, port: int, token: str) -> bool:
+def write_extension_config(ext_dir: str, port: int, token: str, page_text: bool = False) -> bool:
     """Tell the extension where ASH listens and the token to send. False if there is no extension folder."""
     if not os.path.isdir(ext_dir):
         return False
     try:
         with open(os.path.join(ext_dir, "config.json"), "w", encoding="utf-8") as fh:
-            json.dump({"port": int(port), "token": token}, fh)
+            json.dump({"port": int(port), "token": token, "page_text": bool(page_text)}, fh)
         return True
     except OSError:
         return False
@@ -136,6 +136,8 @@ class BrowserTabSensor(Sensor):
 
     # -- what it is looking at ---------------------------------------------------
     front_url = ""
+    page_text = False                    # opt-in: the visible text of the page in front (the "page_text" setting)
+    _snap = None                         # (when, snapshot), in memory only
 
     @property
     def now_site(self) -> str:
@@ -189,6 +191,43 @@ class BrowserTabSensor(Sensor):
             self._page_seen = self.clock()
             return c
 
+    def _clean_snapshot(self, rep: Any) -> Optional[Dict[str, Any]]:
+        from src.daemon.devices.pagekind import host_of, is_sensitive
+        if not self.page_text or self.paused or not isinstance(rep, dict) or not isinstance(rep.get("nodes"), list):
+            return None
+        host = host_of(str(rep.get("url", "")))
+        title = str(rep.get("title", ""))[:200]
+        if not host or self.cls.is_ignored(host) or is_sensitive(host, title):
+            return None
+        nodes = []
+        for n in rep["nodes"][:400]:
+            if not isinstance(n, dict) or not n.get("text"):
+                continue
+            text = " ".join(str(n["text"]).split())[:160]
+            if self.scrub is not None:
+                try:
+                    text = self.scrub(text)
+                except Exception:
+                    continue
+            box = n.get("box")
+            nodes.append({"role": str(n.get("role", "text"))[:12], "text": text, "region": str(n.get("region", "main"))[:20],
+                          "id": str(n.get("id") or "")[:12], "box": box[:4] if isinstance(box, list) else None,
+                          "states": [s for s in (n.get("states") or []) if s in ("disabled", "checked", "focused")]})
+        view = rep.get("view") if isinstance(rep.get("view"), dict) else {}
+        return {"title": title, "nodes": nodes, "view": view}
+
+    def submit_snapshot(self, rep: Any) -> None:
+        clean = self._clean_snapshot(rep)
+        self._snap = (self.clock(), clean) if clean else None      # a page that may not be read drops the last one too
+
+    def page_snapshot(self, max_age: float = 2.0) -> Optional[Dict[str, Any]]:
+        if not self.page_text or self.paused:
+            return None
+        if self._snap and self.clock() - self._snap[0] <= max_age:
+            return self._snap[1]
+        r = self.ask_page({"snapshot": True}, timeout=3.0)
+        return r if r and r.get("nodes") else None
+
     def submit_page(self, rep: Dict[str, Any]) -> None:
         from src.daemon.devices.pagekind import host_of, is_sensitive
         self._page_init()
@@ -197,11 +236,13 @@ class BrowserTabSensor(Sensor):
         url = str(rep.get("url", ""))
         if "url" in rep and is_sensitive(host_of(url), str(rep.get("title", ""))):
             rep = {"blocked": True}
+        elif "nodes" in rep:
+            rep = self._clean_snapshot(rep) or {"blocked": True}
         else:
             items = []
             for it in (rep.get("items") or [])[:80]:
                 if isinstance(it, dict) and it.get("label"):
-                    items.append({"n": int(it.get("n", len(items))), "kind": str(it.get("kind", ""))[:12], "label": re.sub(r"\s+", " ", str(it["label"]))[:60]})
+                    items.append({"n": int(it.get("n", len(items))), "id": str(it.get("id") or "")[:12], "kind": str(it.get("kind", ""))[:12], "label": re.sub(r"\s+", " ", str(it["label"]))[:60]})
             rep = {"items": items, "ok": bool(rep.get("ok", True)), "note": str(rep.get("note", ""))[:80]}
         with self._page_cv:
             self._page_res = rep
@@ -229,7 +270,7 @@ class BrowserTabSensor(Sensor):
         want = re.sub(r"[^a-z0-9 ]", "", label.lower()).split()
         for it in r.get("items", []):
             if it["kind"] in ("link", "button") and want and all(w in re.sub(r"[^a-z0-9 ]", "", it["label"].lower()).split() for w in want):
-                a = self.ask_page({"act": {"n": it["n"], "do": "click"}})
+                a = self.ask_page({"act": {"n": it["n"], "id": it.get("id", ""), "do": "click"}})
                 return bool(a and a.get("ok"))
         return False
 
@@ -241,7 +282,7 @@ class BrowserTabSensor(Sensor):
         want = re.sub(r"[^a-z0-9 ]", "", field.lower()).split()
         for it in r.get("items", []):
             if it["kind"] == "field" and want and all(w in re.sub(r"[^a-z0-9 ]", "", it["label"].lower()).split() for w in want):
-                a = self.ask_page({"act": {"n": it["n"], "do": "type", "text": str(text)[:300]}})
+                a = self.ask_page({"act": {"n": it["n"], "id": it.get("id", ""), "do": "type", "text": str(text)[:300]}})
                 return bool(a and a.get("ok"))
         return False
 
@@ -554,7 +595,7 @@ class BrowserTabSensor(Sensor):
                 body = b""
                 if 0 < n <= MAX_BODY:
                     body = self.rfile.read(n)             # read what was sent before answering, or the client sees a reset
-                ok = (self.path in ("/tabs", "/cmd", "/page") and self._origin_ok()
+                ok = (self.path in ("/tabs", "/cmd", "/page", "/snapshot") and self._origin_ok()
                       and hmac.compare_digest(self.headers.get("X-ASH-Token", "").encode("utf-8", "replace"),
                                               str(sensor.token).encode("utf-8", "replace")))
                 if not ok:
@@ -577,9 +618,10 @@ class BrowserTabSensor(Sensor):
                     if cmd is not None:
                         self.wfile.write(out)
                     return
-                if self.path == "/page":
+                if self.path in ("/page", "/snapshot"):
                     try:
-                        sensor.submit_page(json.loads(body.decode("utf-8")))
+                        take = sensor.submit_page if self.path == "/page" else sensor.submit_snapshot
+                        take(json.loads(body.decode("utf-8")))
                         self.send_response(204)
                     except Exception:
                         self.send_response(400)

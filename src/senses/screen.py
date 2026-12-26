@@ -780,6 +780,8 @@ class ScreenshotSensor(Sensor):
         return is_self_window(title) or (
             self.window_sensor is not None and self.window_sensor.hosts_daemon())
 
+    structured = None                    # screenmodel.ScreenSource when switched on: read before OCR
+
     def look_now(self) -> Dict[str, Any]:
         """Look at the screen because someone asked, and say what is there.
 
@@ -827,6 +829,12 @@ class ScreenshotSensor(Sensor):
                         "age_s": round(time.time() - last["at"], 1),
                         "subject": ls, "project": lj}
             return {**base, "withheld": "self", "subject": "", "project": ""}
+
+        screen = self.structured() if self.structured is not None else None      # after every refusal above
+        if screen is not None:
+            text = screen.to_text()
+            self._last_view = {"title": title, "process": proc, "scene": "", "text": text, "at": time.time()}
+            return {**base, "text": text, "reader": True}
 
         if not self._grab:
             ok, why = self.probe()

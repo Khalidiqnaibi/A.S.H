@@ -74,6 +74,7 @@ def build_periphery(config: dict, tts_engine=None, registry=None) -> PeripheryRe
 
     # Browser tabs, from the ash-tabs extension. Off until switched on: it is a record of what you browse.
     bt = s.get("browser_tabs", {})
+    tabs = None
     if bt.get("enabled", False):
         from src.daemon.memory.ledger import Ledger
         from src.daemon.devices.pagekind import Classifier
@@ -91,14 +92,15 @@ def build_periphery(config: dict, tts_engine=None, registry=None) -> PeripheryRe
         )
         reg.add_sensor(tabs)
         ext = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "extension", "ash-tabs")
-        write_extension_config(ext, tabs.port, token)
+        tabs.page_text = bool(bt.get("page_text", False))
+        write_extension_config(ext, tabs.port, token, tabs.page_text)
 
     sys_cfg = s.get("system", {})
     reg.add_sensor(SystemSensor(interval=sys_cfg.get("interval", 30.0),
                                 enabled=sys_cfg.get("enabled", True)))
 
     shot_cfg = s.get("screenshot", {})
-    reg.add_sensor(ScreenshotSensor(
+    shot = ScreenshotSensor(
         interval=shot_cfg.get("interval", 20.0),
         enabled=shot_cfg.get("enabled", False),
         window_sensor=window,
@@ -109,7 +111,12 @@ def build_periphery(config: dict, tts_engine=None, registry=None) -> PeripheryRe
         read_text_every_s=shot_cfg.get("read_text_every_s", 120.0),
         ocr_threads=shot_cfg.get("ocr_threads", 2),
         min_repeat_s=shot_cfg.get("min_repeat_s", 120.0),
-    ))
+    )
+    desktop = bool(shot_cfg.get("ui_automation", False))
+    if desktop or (tabs is not None and tabs.page_text):          # both opt-in
+        from .screenmodel import ScreenSource
+        shot.structured = ScreenSource(window, tabs, desktop)
+    reg.add_sensor(shot)
 
     mic_cfg = s.get("microphone", {})
     from .mic import MicrophoneSensor

@@ -693,6 +693,11 @@ class DeviceMixin:
             c.web = bt_ if (bt_ is not None and hasattr(bt_, "page_click") and bt_.page_connected()) else None
         except Exception:
             c.web = None
+        try:
+            shot = self.periphery.sensors.get("screenshot")
+            c.ex.model = None if self.privacy.paused else getattr(shot, "structured", None)
+        except Exception:
+            logger.debug("no screen model", exc_info=True)
         if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False
