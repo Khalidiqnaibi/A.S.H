@@ -111,6 +111,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_constraints_request", NOT_LOOSE),
     Route("_projects_request", NOT_LOOSE),
     Route("_recommend_request", NOT_LOOSE),
+    Route("_suggest_request", NOT_LOOSE),                       # what to add to ASH / the next step toward a goal (recommender/): local evidence, no network
     Route("_jarvis_request", NOT_LOOSE),
     Route("_videonotes_request", NOT_LOOSE),
     Route("_maker_request", NOT_LOOSE),

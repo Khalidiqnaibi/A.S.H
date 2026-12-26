@@ -129,6 +129,7 @@ from .companion.social import FlowDetector, ReactionTracker, SocialLearner, comp
 
 from .runtime.rt_answers import AnswersMixin
 from .runtime.rt_compose import ComposeMixin
+from .runtime.rt_suggest import SuggestMixin
 from .runtime.rt_device import DeviceMixin
 from .runtime.rt_learning import LearningMixin
 from .runtime.rt_lines import LinesMixin
@@ -443,7 +444,7 @@ class AmbientConfig:
     context: bool = True
 
 
-class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, LinesMixin, MemoryMixin, PlanningMixin, SpeechMixin, VisionMixin):
+class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, LinesMixin, MemoryMixin, PlanningMixin, SpeechMixin, SuggestMixin, VisionMixin):
     """The 24h loop."""
 
     def __init__(self, ash, periphery, journal: Optional[Journal] = None,
