@@ -128,9 +128,10 @@ class Context:
         self.app = (self.clock() if now is None else now, name)
 
     def _names(self, text: str, now: float, user: bool = False):
+        from ..memory.wondering import not_a_person              # here, not at the top: wondering imports from nlu
         for i, w in enumerate(re.findall(r"\b[A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]{1,20})?\b", text)):
             first = w.split()[0]
-            if first in _NOT_NAMES:
+            if first in _NOT_NAMES or not_a_person(w):
                 continue
             known = False
             if self.kb is not None:

@@ -501,6 +501,16 @@ class WonderingConfig:
 # ----------------------------------------------------------------------------
 # Knowledge: where answers go
 # ----------------------------------------------------------------------------
+_KEY_WORDS = frozenset("click press hit tap ctrl control alt shift win windows enter escape esc tab space up down left right".split())
+_JUNK_PEOPLE = frozenset(("click ctrl", "up", "down", "click", "cbu", "vc"))      # kept by mistake before; dropped on load
+
+
+def not_a_person(name: str) -> bool:
+    """Keys and clicks ("click ctrl", "up") are never somebody's name."""
+    words = (name or "").lower().split()
+    return not words or " ".join(words) in _JUNK_PEOPLE or all(w in _KEY_WORDS for w in words)
+
+
 class Knowledge:
     """What ASH has been told about people and terms.
 
@@ -540,7 +550,10 @@ class Knowledge:
             raw = load_json(self.path, default=None, logger=logger)
             if not isinstance(raw, dict):
                 return
-            self.people = dict(raw.get("people") or {})
+            self.people = {k: v for k, v in dict(raw.get("people") or {}).items() if not not_a_person(k)}
+            for person in self.people.values():
+                for other in [o for o in (person.get("between") or {}) if not_a_person(o)]:
+                    del person["between"][other]
             self.roles = dict(raw.get("roles") or {})
             self.terms = dict(raw.get("terms") or {})
             self.facts = dict(raw.get("facts") or {})
@@ -644,6 +657,8 @@ class Knowledge:
     # -- writes ------------------------------------------------------------
     def _person(self, name: str) -> Dict[str, Any]:
         n = norm(name)
+        if not_a_person(n):
+            return {"name": _title(name), "relation": "", "desc": "", "between": {}}      # a throwaway: nothing is kept
         return self.people.setdefault(n, {"name": _title(name), "relation": "", "desc": "", "between": {}})
 
     def relation_of(self, name: str) -> str:

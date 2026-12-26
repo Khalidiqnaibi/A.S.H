@@ -247,7 +247,8 @@ class SystemSensor(Sensor):
     def _top_process() -> str:
         try:
             import psutil
-            procs = sorted(psutil.process_iter(["name", "cpu_percent"]),
+            procs = sorted((p for p in psutil.process_iter(["name", "cpu_percent"])
+                            if p.pid != 0 and (p.info.get("name") or "").lower() != "system idle process"),
                            key=lambda p: p.info.get("cpu_percent") or 0, reverse=True)
             return procs[0].info.get("name", "") if procs else ""
         except Exception:

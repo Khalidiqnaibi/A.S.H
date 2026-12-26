@@ -26,3 +26,5 @@
 {"t": 1797579559.6, "family": "conversation", "env": "conversation:2026-12-18", "action": "back_to", "expected": "hardware", "actual": "body", "hit": false, "why": "~new_topic"}
 {"t": 1797591334.5, "family": "conversation", "env": "conversation:2026-12-18", "action": "new_topic", "expected": "while", "actual": "screen capture", "hit": false, "why": "~back_to"}
 {"t": 1797928485.1, "family": "conversation", "env": "conversation:2026-12-22", "action": "new_topic", "expected": "relationship network", "actual": "keyboard", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798271228.2, "family": "day", "env": "day:saturday", "action": "next_hour", "expected": "09h claude", "actual": "09h coding", "hit": false, "why": "~next_hour, ~next_hour"}
+{"t": 1798272559.2, "family": "day", "env": "day:saturday", "action": "next_hour", "expected": "09h coding", "actual": "10h msedge", "hit": false, "why": "~next_hour, next_hour, next_hour"}

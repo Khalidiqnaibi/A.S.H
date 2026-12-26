@@ -953,7 +953,9 @@ class MemoryMixin:
             opts.append(Option("notes", 0.75, "it is in what you asked me to keep", lambda s=noted: s))
         try:
             _asked = re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
-            lines = [s for s in self._user_sentences() if word.search(s.lower()) and re.sub(r"[^a-z0-9 ]", "", s.lower()).strip() != _asked]      # never the question itself as the evidence (5 Dec 23:02)
+            lines = [s for s in self._user_sentences() if word.search(s.lower()) and re.sub(r"[^a-z0-9 ]", "", s.lower()).strip() != _asked      # never the question itself as the evidence (5 Dec 23:02)
+                     and not re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:who|what|do\s+you|can\s+you|tell\s+me|learn)\b", s, re.I)
+                     and not s.rstrip().endswith("?")]          # a question of theirs says nothing about who someone is
         except Exception:
             lines = []
         _once = {}                               # 6 Dec live run: one line kept twice (as said, and in an episode) was quoted twice -- "X” / “X"
@@ -994,6 +996,8 @@ class MemoryMixin:
             return False
         from ..nlu.arbiter import loose_subject, subject_of
         text = str(getattr(ev, "text", "") or "")
+        if re.search(r"\blearn\b.{0,60}\bfrom\b", text, re.I):
+            return False                                       # "learn from ..." is a thing to do, not a who-question
         forced = a.correction(text, now)
         was = None
         if forced is not None:

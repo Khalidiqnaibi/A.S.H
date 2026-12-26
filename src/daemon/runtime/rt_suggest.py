@@ -20,7 +20,8 @@ _NUM = {"one": 1, "two": 2, "three": 3, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 class SuggestMixin:
     _SUG_ADD = re.compile(_LEAD + r"(?:what\s+(?:features?|abilities|skills|things)\s+(?:should|could|would)\s+(?:you|i|we)\s+(?:add|get|have|learn|teach\s+you)|"
                           r"what\s+(?:should|could)\s+(?:i|we)\s+(?:add|teach\s+you)(?:\s+to\s+you)?|what\s+(?:should|could)\s+you\s+(?:learn|add|be\s+able\s+to\s+do)(?:\s+next)?|"
-                          r"(?:suggest|recommend)\s+(?:me\s+)?(?:some\s+)?(?:features?|additions?|improvements?)(?:\s+(?:for|to)\s+(?:you|yourself))?|what\s+are\s+you\s+missing)\W*$", re.I)
+                          r"(?:suggest|recommend)\s+(?:me\s+)?(?:(?:some|a\s+few)\s+)?(?:(?:new|current|more)\s+)*(?:features?|additions?|improvements?|abilit(?:y|ies)|skills|things)"
+                          r"(?:\s+to\s+(?:add|teach|give))?(?:\s+(?:for|to)\s+(?:you|yourself|ash))?|what\s+are\s+you\s+missing)\W*$", re.I)
     _SUG_NEXT = re.compile(_LEAD + r"(?:what(?:'s|\s+is)\s+the\s+next\s+step|what\s+(?:should|do)\s+(?:i|we)\s+do\s+next|next\s+steps?|what\s+step\s+(?:is\s+)?next)"
                            r"(?:\s+(?:for|on|in|towards?|to)\s+(?P<g>[^,.?!]{3,120}))?(?P<rest>.*)$", re.I)
     _SUG_STEPSTO = re.compile(_LEAD + r"(?:give\s+me\s+|list\s+)?(?:the\s+)?steps\s+(?:to|for)\s+(?P<g>[^?!]{3,120}?)\W*$", re.I)

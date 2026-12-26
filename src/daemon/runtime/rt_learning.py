@@ -925,6 +925,19 @@ class LearningMixin:
         except Exception:
             logger.debug("could not link the lesson", exc_info=True)
 
+    def _save_last_answer(self, asked: str, now: float) -> str:
+        """"Save that" with no lesson waiting: ASH's last answer is kept, under the question it answered."""
+        answer = " ".join(str(getattr(self, "_last_out", "") or "").split())
+        ctx = getattr(self, "context", None)
+        earlier = [t for when, t in list(getattr(ctx, "user", ())) if t.strip() != asked and now - when <= 600.0]
+        if len(answer.split()) < 4 or not earlier:
+            return "There's nothing to save yet."
+        name = " ".join(earlier[-1].lower().strip(" ?.!").split())[:80]
+        st = self._learn_store()
+        st.items[name] = {"summary": answer[:800], "source": "my answer, saved when you asked", "at": now}
+        st.save()
+        return f"Saved, under \u201c{name}\u201d."
+
     def _kept_request(self, ev, now: float) -> bool:
         """What ASH has learned, asked about or forgotten by MEANING (intents.py: the encoder says what the line is; the words only say what it is about).
         'forget linux pipes', 'nope forget that', 'delete the lesson about pipes' / 'how do pipes chain commands', 'what are pipes' -- from the lessons, never a Netflix advertisement."""
@@ -949,6 +962,10 @@ class LearningMixin:
             if yesno.is_no(text) or yesno.is_keep(text):
                 return say("Okay, I'll leave them.")
             return say(self._forget_kept(pend[0], now))
+        pl1 = getattr(self, "_learn_pending", None)
+        if re.match(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:save|keep)\s+(?:that|this|it)(?:\s+(?:answer|lesson))?(?:\s+please)?\W*$", text, re.I) \
+                and not (pl1 and now - pl1[1] <= 180.0):
+            return say(self._save_last_answer(text, now))
         if yesno.is_keep(text):                                   # KEEP is never FORGET: 'keep what you learned' mentions what was learned and was read as a request to forget it
             pl0 = getattr(self, "_learn_pending", None)
             if pl0 and now - pl0[1] <= 180.0:

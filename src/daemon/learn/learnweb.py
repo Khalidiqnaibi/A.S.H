@@ -19,6 +19,7 @@ The network, the history and the skills are injected, so tests use fakes and not
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
@@ -175,13 +176,29 @@ def content_words(text: str) -> List[str]:
     return [w for w in re.findall(r"[a-z0-9+#]{3,}", (text or "").lower()) if w not in _GENERIC and w not in _STOP]
 
 
-def overlap(topic: str, text: str) -> float:
-    """The share of the topic's own words (by their first five letters) that the text uses."""
+_SOURCE_WORDS = frozenset(("wikipedia", "wiki", "google", "youtube"))
+
+
+def topic_words(topic: str) -> List[str]:
+    """The topic's words without where to look: "asimov wikipedia" is about asimov. A topic that is only a source ("google") keeps it."""
     ws = content_words(topic)
+    return [w for w in ws if w not in _SOURCE_WORDS] or ws
+
+
+def _same_word(word: str, other: str) -> bool:
+    """The same word, an ending added ("pipe", "pipes"), or spelled nearly alike ("asimov", "asimow")."""
+    if word == other or other.startswith(word):
+        return True
+    return len(word) >= 4 and difflib.SequenceMatcher(None, word, other).ratio() >= 0.8
+
+
+def overlap(topic: str, text: str) -> float:
+    """The share of the topic's own words that the text uses, allowing for spelling."""
+    ws = topic_words(topic)
     if not ws:
         return 1.0
-    low = (text or "").lower()
-    return sum(1 for w in ws if w[:5] in low) / len(ws)
+    have = set(re.findall(r"[a-z0-9+#]{3,}", (text or "").lower()))
+    return sum(1 for w in ws if any(_same_word(w, t) for t in have)) / len(ws)
 
 
 _PROCEDURAL = re.compile(r"^(?:make|build|create|install|fix|repair|set\s*up|configure|write|open|edit|add|remove|delete|connect|pair|back\s*up|clean|replace|upgrade|reset|change|cook|draw|take|turn\s+(?:on|off)|enable|disable|switch|record|share|copy|paste|rename|move|print|zip|unzip|lock|split|merge|convert|close|restart|update|empty|clear|find|check|snap|pin|mute|"
@@ -275,12 +292,12 @@ def relevant(topic: str, text: str, embed=None) -> bool:
         return ov >= 0.6
     try:
         import numpy as np
-        v = np.asarray(embed([" ".join(content_words(topic)) or topic, (text or "")[:300]]), dtype=float)
+        v = np.asarray(embed([" ".join(topic_words(topic)) or topic, (text or "")[:300]]), dtype=float)
         v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
         sim = float(v[0] @ v[1])
     except Exception:
         return ov >= 0.6
-    if len(content_words(topic)) <= 1:
+    if len(topic_words(topic)) <= 1:
         return sim >= 0.5                      # one ambiguous word ("pipes", "python", "java"): only a text the encoder puts close to it, not one that merely contains it
     return sim >= 0.5 or (sim >= 0.35 and ov >= 0.6)
 

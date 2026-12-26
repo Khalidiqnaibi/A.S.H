@@ -659,6 +659,8 @@ class LinesMixin:
 
         def after(out):
             from src.senses.base import SensorEvent
+            if not any(out.get(k) for k in ("saved", "from_web", "from_history", "from_pack", "gists")):
+                return                                 # nothing was found: the model would only be asked what ASH has just said it couldn't find
             self.brain.learned_note = knowing_mod.note_for(out)
             again = SensorEvent(source=ev.source, modality=ev.modality, text=ev.text, addressed=getattr(ev, "addressed", False), salience=getattr(ev, "salience", 0.9),
                                 urgency=getattr(ev, "urgency", 0.6), meta=dict(meta, knowing_done=True))
