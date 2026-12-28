@@ -34,8 +34,11 @@ SEEDS = [
     "watch the folder for new files and tell me when one arrives",
     "check the weather every morning at 7 and tell me if it will rain",
     "if I've been idle for ten minutes tell me",
+    "find the lease, pull out the pet rules and copy them",
+    "open my timetable file, pick out the friday classes and copy them",
 ]
 _WHEN = re.compile(r"\b(?:until|till|when|whenever|if|every|after|once|while|before|by)\b|\bat\s+\d", re.I)
+_CHAIN = re.compile(r"\b(?:find|open|read|get)\b.{3,}(?:,|\band\b|\bthen\b).{0,80}\b(?:copy|pull\s+out|pick\s+out|extract|send|tell)\b", re.I)
 _DO = re.compile(r"\b(?:tell|let\s+me\s+know|notify|remind|alert|warn|text|message|ping|close|open|turn|watch|report|summari[sz]e|read|check|keep\s+an\s+eye|look\s+out)\b", re.I)
 
 
@@ -53,4 +56,4 @@ def looks_like_task(rt: Any, text: str) -> bool:
                 return scores.get("task", 0.0) >= max(0.55, scores.get(NONE, 0.0))
         except Exception:
             logger.debug("compose gate failed", exc_info=True)
-    return bool(_WHEN.search(t) and _DO.search(t))
+    return bool(_CHAIN.search(t) or (_WHEN.search(t) and _DO.search(t)))

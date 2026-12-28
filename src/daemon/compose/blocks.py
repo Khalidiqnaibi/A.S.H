@@ -55,7 +55,7 @@ class Block:
     def unavailable(self, rt: Any) -> Optional[str]:
         return self.needs(rt) if self.needs else None
 
-    def check_params(self, params: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    def check_params(self, params: Dict[str, Any], named: Sequence[str] = ()) -> Tuple[Dict[str, Any], List[str]]:
         out: Dict[str, Any] = {}
         errs: List[str] = []
         known = {p.name: p for p in self.params}
@@ -85,7 +85,7 @@ class Block:
                     errs.append(f"{self.name}: {p.name} is too long")
                     continue
                 for tok in re.findall(r"\{(\w*)\}", v):
-                    if tok not in TEMPLATE_VARS:
+                    if tok not in TEMPLATE_VARS and tok not in named:
                         errs.append(f"{self.name}: unknown placeholder {{{tok}}} (allowed: {', '.join(TEMPLATE_VARS)})")
             out[p.name] = v
         return out, errs

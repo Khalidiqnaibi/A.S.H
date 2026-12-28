@@ -11,6 +11,7 @@ from __future__ import annotations
 import collections
 import logging
 import os
+import re
 import statistics
 import time
 from typing import Any, Dict, List, Optional
@@ -331,6 +332,36 @@ def _report(ctx: Ctx, params, st, now):
     return {"text": ctx.obs.say(t0, t1, srcs), "ok": True}
 
 
+def _find_file(ctx: Ctx, params, st, now):
+    hits = ctx._pipe().find_files(params["query"])
+    if not hits:
+        return {"text": f"I couldn't find a file for {params['query']}.", "ok": False}
+    return {"text": str(hits[0]), "ok": True}
+
+
+def _read_file(ctx: Ctx, params, st, now):
+    body = str(ctx._pipe().read_file(params["path"]) or "")
+    return {"text": body, "ok": True} if body.strip() else {"text": "I couldn't read any text from that file.", "ok": False}
+
+
+def _pick_lines(ctx: Ctx, params, st, now):
+    """The lines that mention what was asked for, each with the two that follow it (a heading says little by itself)."""
+    words = [w[:5] for w in re.findall(r"[a-z0-9]{3,}", params["about"].lower())]
+    lines = [l.strip() for l in params["text"].splitlines() if l.strip()]
+    keep = set()
+    for i, line in enumerate(lines):
+        if any(re.search(r"\b" + re.escape(w), line.lower()) for w in words):
+            keep.update(range(i, min(i + 3, len(lines))))
+    if not keep:
+        return {"text": f"Nothing there mentions {params['about']}.", "ok": False}
+    return {"text": "\n".join(lines[i] for i in sorted(keep))[:4000], "ok": True}
+
+
+def _copy_text(ctx: Ctx, params, st, now):
+    ok = bool(ctx._pipe().copy(params["text"]))
+    return {"text": "Copied it to the clipboard." if ok else "I couldn't copy it.", "ok": ok}
+
+
 def register(reg: Registry) -> None:
     A = reg.add
     A(Block("camera_people", "source", "Watches the camera and notices someone ASH does not know (when presence recognition is on), movement in front of the camera, and when the person comes back.",
@@ -352,6 +383,14 @@ def register(reg: Registry) -> None:
             None, _folder_poll))
     A(Block("file_changed", "source", "Notices when a particular file is changed.", ("tell me when report.docx changes",), (Param("path", "text", True, "the file"),), ("changed",), "read", "",
             "{path} changes", None, _file_poll))
+    A(Block("find_file", "step", "Finds a file on this computer by what it is about and gives its path.", ("find the lease", "where is my contract"),
+            (Param("query", "text", True, "what the file is"),), (), "read", "", "find the file for \u201c{query}\u201d", _private, None, _find_file))
+    A(Block("read_file", "step", "Reads the text of a file.", ("open the document and read it",),
+            (Param("path", "text", True, "the path, usually a find_file result"),), (), "read", "", "read it", _private, None, _read_file))
+    A(Block("pick_lines", "step", "Keeps only the parts of a text that are about something.", ("pull out the pet rules", "extract the part about payments"),
+            (Param("text", "text", True, "usually a read_file result"), Param("about", "text", True, "the subject")), (), "read", "", "pick out what it says about {about}", None, None, _pick_lines))
+    A(Block("copy_text", "step", "Puts a text on the clipboard.", ("and copy it", "put that on my clipboard"),
+            (Param("text", "text", True, "what to copy"),), (), "act", "", "copy it to the clipboard", _private, None, _copy_text))
     A(Block("say", "step", "Tells the person something, aloud or on screen.", ("tell me", "let me know"), (Param("text", "text", True, "what to say"),), (), "say", "", "tell you \u201c{text}\u201d", None, None, _say))
     A(Block("notify_phone", "step", "Sends a message to the person's phone.", ("message my phone", "text me"), (Param("text", "text", True, "the message"),), (), "say", "", "message your phone \u201c{text}\u201d",
             _needs_phone, None, _notify))

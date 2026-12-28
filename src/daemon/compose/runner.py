@@ -178,10 +178,17 @@ class Runner:
         vars_ = {"what": str(ev.get("what", "")), "value": ("" if ev.get("value") is None else f"{float(ev['value']):g}"), "time": hm(now), "kind": str(ev.get("kind", "")), "last": "", "rule": ""}
         outs: List[str] = []
         delivered = False
-        for s in steps:
+        failed: set = set()                    # names that never got a value
+        broken = False
+        for i, s in enumerate(steps):
             blk = self.reg.get(s.block)
             if blk is None or blk.call is None:
                 continue
+            used = {tok for v in s.params.values() if isinstance(v, str) for tok in re.findall(r"\{(\w+)\}", v)}
+            if used & failed or (broken and (blk.effect == "act" or "last" in used)):
+                if s.out:
+                    failed.add(s.out)
+                continue                       # what it needs is not there, or something before it went wrong: nothing is acted on
             params = {k: (_fill(v, vars_) if isinstance(v, str) else v) for k, v in s.params.items()}
             sst = st["step"].setdefault(s.block, {})
             try:
@@ -191,11 +198,19 @@ class Runner:
                 res = {"text": "", "ok": False}
             last = str(res.get("text", "") or "")
             vars_["last"] = last
+            ok = bool(res.get("ok", True))
+            broken = broken or not ok
+            if s.out:
+                if ok:
+                    vars_[s.out] = last
+                else:
+                    failed.add(s.out)
+            fed_on = ok and s.out and any("{" + s.out + "}" in str(v) for later in steps[i + 1:] for v in later.params.values())
             if blk.effect in ("act", "say"):
                 ctx.obs.record("ash", "action", f"{s.block}: {last[:100]}" + ("" if res.get("ok", True) else " (failed)"), t=now)
             if blk.effect == "say":
                 delivered = delivered or bool(res.get("ok", True))
-            elif last:
+            elif last and not fed_on:          # a file read in order to be searched is not read out as well
                 outs.append(last)
         if deliver and outs and not delivered:
             ctx.say(" ".join(outs))                           # produced, but nothing said it: say it

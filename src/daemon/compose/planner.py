@@ -39,7 +39,7 @@ A trigger is exactly one of:
   {"value": {"block": "<numeric source block>", "params": {...}}, "op": "<", "than": 20}          fires when a number crosses (op is one of < <= > >= == !=)
   {"every": "+30m"}                                                                                repeatedly
   {"at": "HH:MM"}                                                                                  once, at that time
-A step is {"block": "<step block>", "params": {...}}. In a step's text you may use {what} {value} {time} {kind} {last} (what happened, the number, the time, the kind of event, the previous step's output).
+A step is {"block": "<step block>", "params": {...}, "as": "<name, optional>"}. Later steps in the same list may use {<name>} for what that step produced. If a step fails, steps that need it are skipped. In a step's text you may use {what} {value} {time} {kind} {last} (what happened, the number, the time, the kind of event, the previous step's output).
 Rules:
 - Use only the listed blocks and only their parameters; never invent one. "A report of what was recorded" is the ledger_report step.
 - NOW is given. A clock time means the next time the clock shows it: at 16:00, "till 7" is "19:00". Use "back" for "until I'm back". Use null when nothing says how long.
@@ -49,7 +49,9 @@ Examples (of the format only):
 Request: tell me when my battery drops below 15% in the next 3 hours
 {"compose": true, "summary": "Tell you if the battery drops below 15% during the next 3 hours", "window": {"until": "+3h", "end_when_back": false}, "rules": [{"when": {"value": {"block": "battery_percent", "params": {}}, "op": "<", "than": 15}, "do": [{"block": "say", "params": {"text": "{what}"}}], "record": true}]}
 Request: every 45 minutes until 6pm remind me to stand up
-{"compose": true, "summary": "Remind you to stand up every 45 minutes until 18:00", "window": {"until": "18:00", "end_when_back": false}, "rules": [{"when": {"every": "+45m"}, "do": [{"block": "say", "params": {"text": "Time to stand up and stretch."}}], "record": false}]}"""
+{"compose": true, "summary": "Remind you to stand up every 45 minutes until 18:00", "window": {"until": "18:00", "end_when_back": false}, "rules": [{"when": {"every": "+45m"}, "do": [{"block": "say", "params": {"text": "Time to stand up and stretch."}}], "record": false}]}
+Request: find the lease, pull out the pet rules and copy them
+{"compose": true, "summary": "Copy the pet rules from your lease", "now": [{"block": "find_file", "params": {"query": "lease"}, "as": "file"}, {"block": "read_file", "params": {"path": "{file}"}, "as": "body"}, {"block": "pick_lines", "params": {"text": "{body}", "about": "pet"}, "as": "rules"}, {"block": "copy_text", "params": {"text": "{rules}"}}]}"""
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
 

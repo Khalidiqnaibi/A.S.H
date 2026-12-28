@@ -41,6 +41,7 @@ class _Safe(dict):
 class Step:
     block: str
     params: Dict[str, Any] = field(default_factory=dict)
+    out: str = ""                               # "as": the name later steps use for what this one produced
 
 
 @dataclass
@@ -74,14 +75,14 @@ class Plan:
         return bool(self.rules)
 
     def to_json(self) -> Dict[str, Any]:
-        st = lambda ss: [{"block": s.block, "params": s.params} for s in ss]
+        st = lambda ss: [{"block": s.block, "params": s.params, **({"as": s.out} if s.out else {})} for s in ss]
         return {"summary": self.summary, "until": self.until, "until_back": self.until_back, "acts": self.acts, "now": st(self.now_steps), "finally": st(self.finally_steps),
                 "rules": [{"kind": r.kind, "source": r.source, "params": r.params, "kinds": r.kinds, "op": r.op, "than": r.than, "every_s": r.every_s, "at_ts": r.at_ts, "do": st(r.do), "record": r.record}
                           for r in self.rules]}
 
     @classmethod
     def from_json(cls, d: Dict[str, Any]) -> "Plan":
-        ss = lambda xs: [Step(x["block"], dict(x.get("params") or {})) for x in (xs or [])]
+        ss = lambda xs: [Step(x["block"], dict(x.get("params") or {}), str(x.get("as") or "")) for x in (xs or [])]
         return cls(str(d.get("summary", "")), float(d.get("until", 0.0)), bool(d.get("until_back")), ss(d.get("now")),
                    [Rule(r["kind"], r.get("source", ""), dict(r.get("params") or {}), list(r.get("kinds") or []), r.get("op", ""), float(r.get("than", 0.0)), float(r.get("every_s", 0.0)),
                          float(r.get("at_ts", 0.0)), ss(r.get("do")), bool(r.get("record", True))) for r in (d.get("rules") or [])],
@@ -89,7 +90,7 @@ class Plan:
 
 
 # ---- validation -----------------------------------------------------------------------------------------------------------------------------------------------
-def _step(raw: Any, where: str, reg, rt, errors: List[str], in_every: bool = False) -> Optional[Step]:
+def _step(raw: Any, where: str, reg, rt, errors: List[str], in_every: bool = False, named: Optional[Set[str]] = None) -> Optional[Step]:
     if not isinstance(raw, dict):
         errors.append(f"{where}: a step is an object with 'block' and 'params'")
         return None
@@ -98,18 +99,28 @@ def _step(raw: Any, where: str, reg, rt, errors: List[str], in_every: bool = Fal
         errors.append(f"{where}: {raw.get('block')!r} is not a step block")
         return None
     p = raw.get("params")
-    params, errs = blk.check_params(p if isinstance(p, dict) else {})
+    named = named if named is not None else set()
+    params, errs = blk.check_params(p if isinstance(p, dict) else {}, named)
     errors.extend(f"{where}: {e}" for e in errs)
     why = blk.unavailable(rt)
     if why:
         errors.append(f"{where}: {blk.name} can't be used now: {why}")
+    # words read out of a file or a page are data: they never become a command
+    if blk.name == "do_command" and any("{" + n + "}" in str(v) for v in params.values() for n in named | {"last"}):
+        errors.append(f"{where}: a command can't be built from what an earlier step produced")
+    out = str(raw.get("as") or "")
+    if out and (not re.fullmatch(r"[a-z_]\w{0,30}", out) or out in blocks.TEMPLATE_VARS):
+        errors.append(f"{where}: 'as' must be a new short lower-case name")
+        out = ""
     if blk.check and not errs:
         bad = blk.check(rt, params)
         if bad:
             errors.append(f"{where}: {bad}")
     if blk.effect == "act" and in_every:
         errors.append(f"{where}: commands are not allowed in a repeating rule")
-    return Step(blk.name, params)
+    if out:
+        named.add(out)
+    return Step(blk.name, params, out)
 
 
 def _steps(raw: Any, where: str, reg, rt, errors: List[str], limit: int = MAX_STEPS, in_every: bool = False) -> List[Step]:
@@ -120,7 +131,8 @@ def _steps(raw: Any, where: str, reg, rt, errors: List[str], limit: int = MAX_ST
         return []
     if len(raw) > limit:
         errors.append(f"{where} has more than {limit} steps")
-    out = [_step(s, f"{where}[{i}]", reg, rt, errors, in_every) for i, s in enumerate(raw[:limit])]
+    named: Set[str] = set()                    # names are known only to later steps of the same list
+    out = [_step(s, f"{where}[{i}]", reg, rt, errors, in_every, named) for i, s in enumerate(raw[:limit])]
     return [s for s in out if s is not None]
 
 
