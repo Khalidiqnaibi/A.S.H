@@ -691,6 +691,14 @@ class Control:
     def waiting(self) -> bool:
         return self._pending is not None
 
+    gate = None                         # label -> why it must not be clicked, or "" (set by the runtime: reasoner.py)
+
+    def _refusal(self, label: str) -> str:
+        why = self.gate(label) if self.gate is not None else ""
+        if why:
+            self.stats["refused"] += 1
+        return why
+
     def _on_page(self) -> bool:
         """Is the window in front a browser page ASH may read? Only then does the page go before the screen."""
         source = getattr(self.ex, "model", None)
@@ -859,6 +867,9 @@ class Control:
             if not 1 <= n <= len(self._numbered):
                 return f"There are only {len(self._numbered)} numbered."
             t, x, y = self._numbered[n - 1]
+            why = self._refusal(t)
+            if why:
+                return why
             ok = self.ex.click("click", (x, y))
             self._numbered = []                       # the screen has changed: a list is for one pick (8 Dec: "Clicked number 1" from a list minutes old)
             a.say = f"Clicked {t}."
@@ -878,9 +889,15 @@ class Control:
             if not 1 <= n <= len(titles):
                 return f"I only see {len(titles)} titles on the screen."
             t, x, y = titles[n - 1]
+            why = self._refusal(t)
+            if why:
+                return why
             ok = self.ex.click("click", (x, y))
             a.say = f"Clicked number {n}: {t[:70]}."
         elif a.kind == "find_click":
+            why = self._refusal(str(a.arg))
+            if why:
+                return why
             many = self.ex.find_all(str(a.arg)) if hasattr(self.ex, "find_all") else None
             if many and len(many) >= 2:
                 # two places say it: never guess -- number them and ask which (voice-access style)

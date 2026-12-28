@@ -650,6 +650,82 @@ class PlanningMixin:
             return say(lg.say_follows())
         return False
 
+    _CAN_SEE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?can\s+you\s+(?:see|read)\s+(?:my|the)\s+screen(?:\s+(?:right\s+)?now)?\W*$", re.I)
+    _WHY_NOT = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?why\s+(?:didn't|did\s+you\s+not|can't|couldn't|won't)\s+(?:you\s+)?(?:click|press|do)\b.{0,60}$", re.I)
+    _CLAUSE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:add\s+)?rule\s*:|remember\s*:?)\s*(?P<c>[\w~\s]+\(.*->.*\))\s*\.?$", re.I)
+
+    def _reasoner(self):
+        """The built-in rules and the person's own, with what the sensors say right now."""
+        from ..companion import reasoner as rz
+        from src.senses.screen import is_private_content
+        e = rz.Reasoner(rz.BASE_RULES + [c for c in (rz.parse_clause(t) for t in self.logic.clauses) if c], clock=lambda: self.clock())
+        sensors = getattr(getattr(self, "periphery", None), "sensors", {}) or {}
+        shot, aw = sensors.get("screenshot"), sensors.get("active_window")
+        installed = getattr(getattr(getattr(self, "control", None), "ex", None), "reader_installed", lambda: True)
+        e.tell("reader", "screen", value=bool(shot is not None and hasattr(shot, "look_now") and installed()))
+        e.tell("paused", "privacy", value=bool(self.privacy.paused))
+        title, proc = aw.current() if aw is not None and hasattr(aw, "current") else ("", "")
+        e.tell("blocked", "window", value=bool(aw.is_blocked(title)) if title else None)      # no title: unknown, not "fine"
+        e.tell("private", "window", value=bool(is_private_content(title, proc)) if title else None)
+        if proc:
+            e.tell("front_app", proc.lower())
+        e.tell("hour", time.strftime("%H", time.localtime(self.clock())))
+        return e
+
+    def _click_refusal(self, label: str) -> str:
+        """Why `label` must not be clicked ('' when nothing says so: unknown never blocks). What the screen says can only forbid, never allow."""
+        try:
+            e = self._reasoner()
+            name = " ".join(str(label).lower().split())
+            shot = self.periphery.sensors.get("screenshot")
+            source = getattr(shot, "structured", None)
+            screen = source() if source is not None and not self.privacy.paused else None
+            found = screen.find(name) if screen is not None else []
+            if found and all("disabled" in n.states for n in found):       # one enabled match and it may be the one meant
+                e.tell("disabled", name)
+            value, facts = e.ask("may_click", name)
+            if value not in (False, "conflict"):
+                return ""
+            from ..companion import reasoner as rz
+            line = f"I haven't clicked “{label}”, because " + " and ".join(rz.say_fact(f) for f in facts) + "."
+            self._last_refusal = (line, self.clock())
+            return line
+        except Exception:
+            logger.exception("Could not check the click against the rules")
+            return ""
+
+    def _reason_request(self, ev, now: float) -> bool:
+        """"Can you see my screen?", "why didn't you click that?" and typed predicate rules, answered from facts and rules (reasoner.py), no model."""
+        text = str(getattr(ev, "text", "") or "").strip()
+        if not text or len(text) > 300 or not self._meant_for_ash(ev):
+            return False
+        from ..companion import reasoner as rz
+
+        def say(line: str) -> bool:
+            self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
+            return True
+        m = self._CLAUSE.match(text)
+        if m:
+            if rz.parse_clause(m.group("c")) is None:
+                return say("I couldn't read that rule. Write it like: front_app(X) & is_private(X) -> may_not_read(X).")
+            if m.group("c") not in self.logic.clauses:
+                self.logic.clauses.append(m.group("c"))
+                self.logic.save()
+            return say(f"Kept the rule {m.group('c')}.")
+        if self._CAN_SEE.match(text):
+            e = self._reasoner()
+            value, facts = e.ask("can", "see_screen")
+            if value is True:
+                return say("Yes: " + ", ".join(rz.say_fact(f) for f in facts) + ".")
+            if value is None:
+                return say("I don't know. I can't confirm that " + " or that ".join(rz.say_fact(a) for a in e.missing("can", "see_screen")) + ".")
+            why = [rz.say_fact(f) for f in facts] or ["a rule says so"]
+            return say("No, because " + " and ".join(why) + ".")
+        last = getattr(self, "_last_refusal", None)
+        if last is not None and now - last[1] <= 300.0 and self._WHY_NOT.match(text):
+            return say(last[0])
+        return False
+
     def _thinking_request(self, ev, now: float) -> bool:
         """Thinking out loud (thinking.py): 'let me think out loud' starts it; until it ends ASH keeps what is said and answers nothing; 'summarise that' gives three points and the open questions,
         'note that as an idea' keeps the last stretch, 'I'm done thinking' ends it. A line that starts with ASH's name is still a request to ASH."""

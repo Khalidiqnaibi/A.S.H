@@ -86,6 +86,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_reexplain_reply_step", NOT_GUEST),                # the answer to "when should I use X?", while that question is open (route_tuner.reexplain_reply)
     Route("_resolve_step"),                                  # then the line is rewritten against working memory (what is left of the old inline block)
     Route("_dictation_step"),
+    Route("_reason_request", NOT_GUEST, NOT_LOOSE, USER_SOURCE),
     Route("_method_request"),
     Route("_language_request"),
     Route("_tem_request", NOT_LOOSE),

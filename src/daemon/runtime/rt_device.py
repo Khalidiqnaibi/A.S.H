@@ -698,6 +698,7 @@ class DeviceMixin:
             c.ex.model = None if self.privacy.paused else getattr(shot, "structured", None)
         except Exception:
             logger.debug("no screen model", exc_info=True)
+        c.gate = self._click_refusal
         if not dictating and not self._meant_for_ash(ev) and not (c.waiting and self._may_confirm(ev, now)):
             return False                         # overheard speech (a video saying "click here") never presses anything
         title, blocked = self._front_title(), False

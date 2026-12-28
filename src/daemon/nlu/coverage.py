@@ -7,6 +7,7 @@ Every `_xxx_request` / step handler in ambient._rules is listed here as one of:
 """
 COVERAGE = {
     "_ustate_heard": "conversational", "_which_part_request": "conversational", "_role_statement": "conversational", "_remember_about_request": "conversational", "_how_sure_request": "conversational", "_where_was_i_request": "conversational", "_brain_scan_request": "conversational",
+    "_reason_request": "conversational",
     # reached by meaning (encoder + example sentences)
     "_kept_request": "meaning:intents", "_doctor_request": "meaning:doctor", "_selftest_request": "meaning:selftest", "_hygiene_request": "meaning:hygiene_check", "_proposals_request": "meaning:proposals", "_learned_request": "meaning:learned_list", "_logic_request": "meaning:logic_follows", "_study_request": "meaning:quiz", "_wish_request": "meaning:wish", "_constraints_request": "meaning:my_rules", "_lexicon_request": "meaning:lexicon_list", "_thinking_request": "meaning:think_start", "_maker_request": "meaning:maker_builds", "_videonotes_request": "meaning:video_notes", "_recommend_request": "meaning:recommend_video", "_projects_request": "meaning:project_list", "_memdesk_request": "meaning:memory_ask", "_manualdesk_request": "meaning:manual_find", "_planning_request": "meaning:plan_breakdown",
     "_listfolder_request": "meaning:listfolder", "_selfknow_request": "meaning:model", "_capability_request": "meaning:teach_how", "_selfmodel_request": "meaning:know_all",

@@ -39,6 +39,8 @@ def lit(phrase: str) -> str:
     """A phrase as a literal: lower-case, negation moved to a '~' in front."""
     t = _clean(phrase).lower()
     neg = False
+    t = re.sub(r"(\w)'s\s+(?:switched\s+|turned\s+)?(on|off)\b", r"\1 is \2", t)    # "camera's switched off" is "camera is off"
+    t = re.sub(r"\b(is|are)\s+(?:switched|turned)\s+(on|off)\b", r"\1 \2", t)
     m = _NEG_PREFIX.match(t)
     if m:
         t, neg = t[m.end():], True
@@ -91,10 +93,12 @@ class Logic:
         self.rules: List[Dict[str, Any]] = []
         self.facts: List[Dict[str, Any]] = []
         self.declined: List[str] = []
+        self.clauses: List[str] = []                 # predicate rules the person typed (reasoner.py)
         if path and os.path.exists(path):
             try:
                 d = json.load(open(path, encoding="utf-8"))
                 self.rules, self.facts, self.declined = d.get("rules", []), d.get("facts", []), d.get("declined", [])
+                self.clauses = d.get("clauses", [])
             except (OSError, ValueError):
                 pass
 
@@ -104,7 +108,7 @@ class Logic:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
             tmp = self.path + ".tmp"
-            json.dump({"rules": self.rules, "facts": self.facts, "declined": self.declined}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+            json.dump({"rules": self.rules, "facts": self.facts, "declined": self.declined, "clauses": self.clauses}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError:
             pass
