@@ -34,3 +34,9 @@
 {"t": 1798286929.2, "family": "conversation", "env": "conversation:2026-12-26", "action": "new_topic", "expected": "connect", "actual": "small model", "hit": false, "why": "~new_topic, new_topic, new_topic"}
 {"t": 1798295305.3, "family": "conversation", "env": "conversation:2026-12-26", "action": "new_topic", "expected": "number", "actual": "wrong", "hit": false, "why": "~new_topic, new_topic, new_topic"}
 {"t": 1798296914.9, "family": "conversation", "env": "conversation:2026-12-26", "action": "new_topic", "expected": "offer dismissed", "actual": "linda", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798447734.6, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "right arrow", "actual": "asked", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798449561.5, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "asked", "actual": "recipes", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798451204.5, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "asked", "actual": "volume", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798452639.6, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "volume", "actual": "brother", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798454958.3, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "brother", "actual": "next video", "hit": false, "why": "~new_topic, new_topic, new_topic"}
+{"t": 1798456414.6, "family": "conversation", "env": "conversation:2026-12-28", "action": "new_topic", "expected": "brother", "actual": "next video", "hit": false, "why": "~new_topic, new_topic, new_topic"}

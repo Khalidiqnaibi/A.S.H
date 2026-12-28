@@ -243,7 +243,11 @@ class BrowserTabSensor(Sensor):
             for it in (rep.get("items") or [])[:80]:
                 if isinstance(it, dict) and it.get("label"):
                     items.append({"n": int(it.get("n", len(items))), "id": str(it.get("id") or "")[:12], "kind": str(it.get("kind", ""))[:12], "label": re.sub(r"\s+", " ", str(it["label"]))[:60]})
-            rep = {"items": items, "ok": bool(rep.get("ok", True)), "note": str(rep.get("note", ""))[:80]}
+            icons = [{"n": int(i.get("n", 0)), "hint": re.sub(r"\s+", " ", str(i.get("hint", "")))[:40], "w": int(i.get("w", 0)), "h": int(i.get("h", 0))}
+                     for i in (rep.get("icons") or [])[:40] if isinstance(i, dict)]
+            scrolls = [{"n": int(s.get("n", 0)), "name": re.sub(r"\s+", " ", str(s.get("name", "")))[:40], "below": int(s.get("below", 0))}
+                       for s in (rep.get("scrolls") or [])[:12] if isinstance(s, dict)]
+            rep = {"items": items, "ok": bool(rep.get("ok", True)), "note": str(rep.get("note", ""))[:80], "icons": icons, "scrolls": scrolls, "host": str(rep.get("host", ""))[:80]}
         with self._page_cv:
             self._page_res = rep
             self._page_cv.notify_all()
@@ -273,6 +277,18 @@ class BrowserTabSensor(Sensor):
                 a = self.ask_page({"act": {"n": it["n"], "id": it.get("id", ""), "do": "click"}})
                 return bool(a and a.get("ok"))
         return False
+
+    def page_areas(self) -> Optional[Dict[str, Any]]:
+        """The icons with no label of their own and the parts of the page in front that scroll on their own (names, sizes and hints: never page text). None: no page access."""
+        r = self.ask_page({"areas": True})
+        if r is None or r.get("blocked") or not r.get("ok", True):
+            return r
+        return r
+
+    def page_scroll(self, n: int, dy: int) -> bool:
+        """Scroll area number `n` (from page_areas) by `dy` pixels. Nothing is clicked."""
+        r = self.ask_page({"scroll": {"n": int(n), "dy": int(dy)}})
+        return bool(r and r.get("ok"))
 
     def page_type(self, field: str, text: str) -> Optional[bool]:
         """Type `text` into the field called `field` (a label, placeholder or name; never a password field)."""

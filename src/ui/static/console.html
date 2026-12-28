@@ -404,6 +404,9 @@ textarea::placeholder { color: var(--muted); }
       <button type="button" class="btn" id="muteBtn" aria-pressed="false" title="Stop ASH volunteering remarks and offers">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span>Mute</span></button>
+      <button type="button" class="btn" id="voiceBtn" aria-pressed="false" title="Turn ASH's spoken voice off: replies still show as text">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+        <span>Voice</span></button>
       <button type="button" class="btn" id="statusBtn" aria-expanded="false" aria-controls="drawer" title="What ASH is up to, and settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
         <span>Status</span></button>
@@ -725,6 +728,8 @@ function applyStatus(s) {
   pb.querySelector("span").textContent = s.paused ? "Resume" : "Pause";
   const mb = $("muteBtn"); mb.setAttribute("aria-pressed", String(!!s.muted));
   mb.querySelector("span").textContent = s.muted ? "Unmute" : "Mute";
+  const vb = $("voiceBtn"); vb.setAttribute("aria-pressed", String(!!s.voice_off));
+  vb.querySelector("span").textContent = s.voice_off ? "Voice off" : "Voice";
   applyWaiting(s.waiting);
   if (!$("drawer").hidden) renderUpTo();
   updateStatePill();
@@ -836,6 +841,7 @@ $("drawerClose").onclick = () => { openDrawer(false); $("statusBtn").focus(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) { openDrawer(false); $("statusBtn").focus(); } });
 $("pauseBtn").onclick = () => post("/api/control", { cmd: status && status.paused ? "resume" : "pause" });
 $("muteBtn").onclick = () => post("/api/control", { cmd: status && status.muted ? "unmute" : "mute" });
+$("voiceBtn").onclick = () => post("/api/control", { cmd: status && status.voice_off ? "voice_on" : "voice_off" });
 
 // ---- composer ------------------------------------------------------------
 const input = $("input"), sendBtn = $("send");

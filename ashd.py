@@ -308,6 +308,12 @@ def main() -> int:
             from tools import TTSEngine
             tts = TTSEngine(model_path=find_model_file("kokoro-v1.0.onnx"),
                             voices_path=find_model_file("voices-v1.0.bin"))
+            try:                                    # recorded voices: clips kept next to the (git-ignored) models; spoken by a local cloning model once one is attached (tools/qwen_clone.py)
+                from tools.qwen_clone import QwenCloneEngine
+                from tools.voices import VoiceLibrary
+                tts.attach_clones(VoiceLibrary(os.path.join(os.path.dirname(os.path.abspath(find_model_file("kokoro-v1.0.onnx"))), "recorded_voices"), builtin=tts.voices), QwenCloneEngine())
+            except Exception:
+                logger.debug("recorded voices not set up", exc_info=True)
         except Exception as e:
             logger.warning("TTS unavailable; speech actuator will be inert -- %s: %s",
                           type(e).__name__, e, exc_info=args.verbose)

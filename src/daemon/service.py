@@ -673,6 +673,12 @@ class ControlServer:
         if cmd == "unmute":
             rt.gate.mute(False)
             return {"ok": True, "muted": False}
+        if cmd in ("voice_off", "voice_on"):
+            sp = rt._speaker() if hasattr(rt, "_speaker") else None
+            if sp is None or not hasattr(sp, "set_voice_off"):
+                return {"ok": False, "error": "there is no voice to turn off"}
+            sp.set_voice_off(cmd == "voice_off")
+            return {"ok": True, "voice_off": cmd == "voice_off"}
         if cmd == "say":
             if rt.alive():
                 # Through the loop, as a person typing would: not the brain called from this thread, past every rule.
@@ -834,7 +840,7 @@ class ControlServer:
                 threading.Thread(target=rt.stop, daemon=True).start()
             return {"ok": True, "stopping": True}
         return {"ok": False, "error": f"unknown command {cmd!r}",
-                "commands": ["status", "pause", "resume", "mute", "unmute", "say",
+                "commands": ["status", "pause", "resume", "mute", "unmute", "voice_off", "voice_on", "say",
                              "why", "history", "sleep", "rollup", "sensors", "hud", "face", "wonders", "wonder", "activity", "profile", "game", "vision", "asks", "followups", "corrections", "routines", "briefing", "watches", "review",
                              "enable", "disable", "simulate", "unrouted", "shutdown"]}
 

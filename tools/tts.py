@@ -188,6 +188,21 @@ class TTSEngine:
         logger.error("Kokoro failed on a %d-char span; skipped", len(span))
         return None, None
 
+    def attach_clones(self, library, clone) -> None:
+        """Recorded voices (tools/voices.VoiceLibrary) spoken by `clone` (tools/qwen_clone.QwenCloneEngine). A name in the library goes there; every other name is Kokoro's, as before."""
+        self.library, self.clone = library, clone
+
+    def _clone_say(self, text: str, voice: str, speed: float):
+        got = self.library.get(voice)
+        try:
+            if got is not None and self.clone.available():
+                wav = self.clone.speak(clean_for_speech(text), got[0], got[1].get("transcript", ""), speed)
+                if wav:
+                    return wav
+        except Exception:
+            logger.warning("Recorded voice %r failed; using the usual one", voice, exc_info=True)
+        return self.synthesize(text, voice="af_heart", speed=speed) if self.engine else None
+
     def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.0):
         """The whole reply as one WAV, or None if there is nothing to say.
 
@@ -195,6 +210,10 @@ class TTSEngine:
         the WAV is written -- the seam is inside one continuous stream of
         audio rather than between two separate playbacks.
         """
+        lib, clone = getattr(self, "library", None), getattr(self, "clone", None)
+        if voice and lib is not None and clone is not None and lib.has(voice):
+            return self._clone_say(text, voice, speed)
+
         if not self.engine:
             return None
 

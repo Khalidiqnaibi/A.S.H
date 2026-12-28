@@ -681,6 +681,7 @@ class Control:
         self.web = None                                         # the browser extension (browsertabs): click and type by the page's own names when the screen has no text for it
         self._type_after = None                                 # text waiting for a numbered field to be picked
         self._recent: List[float] = []
+        self.recorder = None                                    # macros.Macros.note while the person has a macro recording: told of every key press and typed text, before it is done
         self.looker = None                                      # actlook.Looker: look at the screen after an action and say what was seen (None: no look)
         self.last: Optional[Dict[str, Any]] = None              # the last thing done, for "why did you do that" / "that was wrong" (ctlmore.py)
         self._unchanged: Tuple[Any, float, int] = ((), 0.0, 0)  # (keys, when, how many times running they were seen to do nothing)
@@ -811,6 +812,11 @@ class Control:
         if not self._rate_ok(now):
             self.stats["refused"] += 1
             return "That's a lot of key presses in a minute -- I've stopped for a moment in case I misheard something."
+        if self.recorder is not None and a.kind in ("keys", "type"):
+            try:
+                self.recorder(a, title)
+            except Exception:
+                logger.debug("macro recorder failed", exc_info=True)
         ok = False
         _before = self.looker.before(a) if self.looker is not None else None          # act, then look (actlook.py)
         if a.kind == "keys":

@@ -217,6 +217,11 @@ def attach_ui(runtime, bus, opener: Optional[Callable[[], Any]] = None,
             _end_conversation()
         elif cmd == "unmute":
             runtime.gate.mute(False)
+        elif cmd in ("voice_off", "voice_on"):
+            sp = runtime.periphery.actuators.get("speak")
+            if sp is None or not hasattr(sp, "set_voice_off"):
+                return {"ok": False, "error": "there is no voice to turn off"}
+            sp.set_voice_off(cmd == "voice_off")
         elif cmd == "face":
             face = getattr(runtime, "face", None)
             if face is None:
@@ -292,6 +297,8 @@ _CONTROL_TEXT = {
     "resume": "Resumed -- sensors are back on.",
     "mute": "Muted -- ASH won't volunteer anything until you unmute.",
     "unmute": "Unmuted -- ASH may speak up again.",
+    "voice_off": "Voice off -- replies show as text only.",
+    "voice_on": "Voice on -- ASH speaks its replies again.",
     "enable": "Turned on {arg}.",
     "disable": "Turned off {arg}.",
 }
@@ -436,6 +443,7 @@ def _status(runtime) -> Dict[str, Any]:
         "sensors": sensors, "actuators": acts,
         "paused": bool(getattr(runtime.privacy, "paused", False)),
         "muted": bool(getattr(gate, "muted", False)),
+        "voice_off": bool(getattr(p.actuators.get("speak"), "voice_off", False)),
         "mood": _mood(runtime),
         "headsup": _headsup(runtime),
         "learning": _learning(runtime),

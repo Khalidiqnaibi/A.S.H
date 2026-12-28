@@ -318,6 +318,34 @@ def _run_skill(ctx: Ctx, params, st, now):
     return {"text": sk.outcome_line(name, res, {}), "ok": bool(res["ok"])}
 
 
+def _needs_macros(rt: Any) -> Optional[str]:
+    why = _private(rt)
+    if why:
+        return why
+    names = getattr(rt, "_macro_names", None)
+    return None if callable(names) and names() else "no macro has been saved yet"
+
+
+def _check_macro(rt: Any, params: Dict[str, Any]) -> Optional[str]:
+    names = getattr(rt, "_macro_names", None)
+    from ..devices.macros import key_of
+    return None if callable(names) and key_of(params.get("name", "")) in names() else f"{params.get('name')!r} is not a macro I have"
+
+
+def _macro_listing(rt: Any) -> str:
+    names = getattr(rt, "_macro_names", None)
+    got = names()[:30] if callable(names) else []
+    return "Macros run_macro can use (exact names): " + "; ".join(got) if got else ""
+
+
+def _run_macro(ctx: Ctx, params, st, now):
+    why = _needs_macros(ctx.rt)                                    # asked again at run time
+    if why:
+        return {"text": f"I didn't run {params['name']}: {why}.", "ok": False}
+    ok, text = ctx.rt._macro_run(params["name"], now, wait=True)
+    return {"text": text, "ok": bool(ok)}
+
+
 def _report(ctx: Ctx, params, st, now):
     what = params.get("what") or "everything"
     if what == "everything":
@@ -404,6 +432,9 @@ def register(reg: Registry) -> None:
     A(Block("run_skill", "step", "Does something the person taught ASH, by the skill's name.", ("do my morning setup",),
             (Param("name", "text", True, "the skill's exact name"),), (), "act", "", "do what you taught me: {name}", _needs_skills, None, _run_skill,
             check=_check_skill, listing=_skill_listing))
+    A(Block("run_macro", "step", "Replays a saved macro: key presses and typed text the person had ASH record, by the macro's name.", ("run my export macro",),
+            (Param("name", "text", True, "the macro's exact name"),), (), "act", "", "run the macro: {name}", _needs_macros, None, _run_macro,
+            check=_check_macro, listing=_macro_listing))
     A(Block("ledger_report", "step", "Reads out what was recorded by the watching blocks (the camera, the microphone) in a stretch of time, including how much of that time they were on. Also answers 'did anything happen while I was out'.",
             ("give me a while-you-were-away report", "who came in last night"),
             (Param("what", "choice", False, "which sensor", ("camera", "microphone", "everything"), "everything"), Param("from", "text", False, "start | now | HH:MM | -2h; default: when this task started"),

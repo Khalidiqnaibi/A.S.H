@@ -24,6 +24,7 @@ from ..voice.speech import wants_cancel
 from ..voice.speech import wants_short
 from ..voice.speech import wants_stop
 from .rt_common import NO_MODEL_TEXT
+from .rt_macros import MacroMixin
 from typing import Any
 from typing import Dict
 from ..companion import digest as digest_mod
@@ -31,7 +32,7 @@ from ..companion import digest as digest_mod
 logger = logging.getLogger("ash.daemon.ambient")
 
 
-class DeviceMixin:
+class DeviceMixin(MacroMixin):
     def _sensor_paused(self, name: str) -> None:
         """A sensor failed five times in a row and was paused (29 Nov: the camera, from 11:26, retried every two minutes and never said so). Said once per sensor per run, quietly."""
         said = self.__dict__.setdefault("_paused_said", set())

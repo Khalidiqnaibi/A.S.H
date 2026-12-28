@@ -97,8 +97,14 @@ class SpeakActuator(Actuator):
         self.speaking = False
         self.ended_at = 0.0                # when ASH last went quiet (wall clock)
         self.default_voice = None          # a voice the person chose ("use the voice bm_george"); a line with its own voice still wins
+        self.voice_off = False             # the person turned the voice off: replies are still shown as text, nothing is synthesised or played (not the same as the gate's mute, which stops ASH volunteering)
         self.speed = 1.0                   # how fast it talks; the daemon follows the emotion state with it (slower when low, brisker when keen)
         super().__init__(**kw)
+
+    def set_voice_off(self, on: bool) -> None:
+        self.voice_off = bool(on)
+        if on:
+            self.stop()                    # whatever is being said is cut off now
 
     def stop(self) -> bool:
         """Cut ASH off mid-sentence. True if it was saying something."""
@@ -124,6 +130,8 @@ class SpeakActuator(Actuator):
         else:
             text = args if isinstance(args, str) else str(args)
         voice = voice or self.default_voice
+        if self.voice_off:
+            return {"ok": True, "result": "voice is off: shown as text"}
         if self.tts is None or getattr(self.tts, "engine", True) is None:
             return {"ok": False, "error": "no TTS engine attached"}
         text = speakable(text)

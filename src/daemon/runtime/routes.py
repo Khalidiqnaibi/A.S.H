@@ -127,6 +127,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_planning_request", NOT_LOOSE),
     Route("_learned_request", NOT_LOOSE),
     Route("_kept_request", NOT_LOOSE),
+    Route("_macro_request", NOT_LOOSE),                         # record / run / stop macros; icons and scroll areas of the page in front (devices/macros.py, uilabels.py)
     Route("_voice_command"),
     Route("_summons_request", NOT_LOOSE),
     Route("_devicehelp_request"),

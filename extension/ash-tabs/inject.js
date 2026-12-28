@@ -113,3 +113,42 @@ globalThis.ashWatch = function () {
   soon();
 };
 
+
+// Icons with no label of their own, and the parts of the page that scroll on their own (for "which icons are on this page", "scroll the sidebar down"). Like ashEnumerate this reads
+// no page text and no field contents: an icon is a size, a position and a short hint taken from its own markup (an svg title, a test id, an icon class name); a scroll area is a name from
+// its aria-label, id or role and how much is left to scroll. Nothing here clicks anything.
+globalThis.ashAreas = function () {
+  const vis = el => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 2 && r.height > 2 && cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const squash = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const hintOf = el => {
+    const t = el.querySelector("svg title");
+    const cls = [...el.classList, ...(el.firstElementChild ? [...el.firstElementChild.classList] : [])].find(c => /^(icon|ico|fa|mdi|bi|lucide|material)[-_]/i.test(c));
+    return squash((t && t.textContent) || el.getAttribute("data-testid") || el.getAttribute("data-icon") || cls || "");
+  };
+  const icons = [];
+  for (const el of document.querySelectorAll("a[href], button, [role=button], [role=link]")) {
+    if (icons.length >= 40) break;
+    if (!vis(el)) continue;
+    const named = el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("alt") || (el.innerText || "").trim() || el.value;
+    if (named) continue;
+    const r = el.getBoundingClientRect();
+    icons.push({ el, hint: hintOf(el), w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top) });
+  }
+  const scrolls = [];
+  const doc = document.scrollingElement;
+  if (doc && doc.scrollHeight > doc.clientHeight + 8) scrolls.push({ el: doc, name: "page", below: doc.scrollHeight - doc.clientHeight - doc.scrollTop });
+  let seen = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    if (++seen > 5000 || scrolls.length >= 12) break;
+    if (el.clientHeight < 60 || el.scrollHeight <= el.clientHeight + 8) continue;
+    const oy = getComputedStyle(el).overflowY;
+    if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") continue;
+    if (!vis(el)) continue;
+    scrolls.push({ el, name: squash(el.getAttribute("aria-label") || el.id || el.getAttribute("role") || el.tagName.toLowerCase()), below: el.scrollHeight - el.clientHeight - el.scrollTop });
+  }
+  return { icons, scrolls };
+};

@@ -94,6 +94,37 @@ async function outline(tabId) {
   return res && res[0] ? res[0].result : null;
 }
 
+async function areas(tabId) {
+  await inject(tabId);
+  const res = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const a = globalThis.ashAreas();
+      return {
+        host: location.hostname,
+        icons: a.icons.map((e, n) => ({ n, hint: e.hint, w: e.w, h: e.h, x: e.x, y: e.y })),
+        scrolls: a.scrolls.map((e, n) => ({ n, name: e.name, below: e.below })),
+      };
+    },
+  });
+  return res && res[0] ? res[0].result : null;
+}
+
+async function scrollArea(tabId, s) {
+  await inject(tabId);
+  const res = await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [s],
+    func: (s) => {
+      const t = globalThis.ashAreas().scrolls[s.n];
+      if (!t) return false;
+      t.el.scrollBy({ top: Math.max(-1000, Math.min(1000, Number(s.dy) || 0)), behavior: "smooth" });
+      return true;
+    },
+  });
+  return !!(res && res[0] && res[0].result);
+}
+
 async function act(tabId, a) {
   await inject(tabId);
   const res = await chrome.scripting.executeScript({
@@ -184,6 +215,11 @@ async function pollCommands() {
           } else if (cmd.outline) {
             const o = await outline(tab.id);
             out = o ? { ok: true, url: o.url, title: o.title, items: o.items } : { ok: false };
+          } else if (cmd.areas) {
+            const o = await areas(tab.id);
+            out = o ? { ok: true, url: tab.url, title: tab.title || "", host: o.host, icons: o.icons, scrolls: o.scrolls } : { ok: false };
+          } else if (cmd.scroll) {
+            out = { ok: await scrollArea(tab.id, cmd.scroll) };
           } else if (cmd.act) {
             out = { ok: await act(tab.id, cmd.act) };
           }
