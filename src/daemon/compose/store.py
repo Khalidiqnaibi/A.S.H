@@ -70,6 +70,11 @@ class PlanStore:
             final[r["request"]] = r                          # a later row for the same request overrides an earlier one
         return [r for r in final.values() if r.get("status") == "accepted" and isinstance(r.get("plan"), dict)]
 
+    def exact(self, request: str) -> Optional[Dict[str, Any]]:
+        """The plan that last worked for these very words, or None."""
+        want = " ".join((request or "").lower().split()).strip(" .?!")
+        return next((r["plan"] for r in reversed(self._good()) if " ".join(r["request"].lower().split()).strip(" .?!") == want), None)
+
     def similar(self, request: str, embed: Optional[Callable] = None, k: int = 2) -> List[Dict[str, Any]]:
         good = self._good()
         if not good:

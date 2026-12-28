@@ -50,6 +50,8 @@ Request: tell me when my battery drops below 15% in the next 3 hours
 {"compose": true, "summary": "Tell you if the battery drops below 15% during the next 3 hours", "window": {"until": "+3h", "end_when_back": false}, "rules": [{"when": {"value": {"block": "battery_percent", "params": {}}, "op": "<", "than": 15}, "do": [{"block": "say", "params": {"text": "{what}"}}], "record": true}]}
 Request: every 45 minutes until 6pm remind me to stand up
 {"compose": true, "summary": "Remind you to stand up every 45 minutes until 18:00", "window": {"until": "18:00", "end_when_back": false}, "rules": [{"when": {"every": "+45m"}, "do": [{"block": "say", "params": {"text": "Time to stand up and stretch."}}], "record": false}]}
+Request: copy the total from this page into my notes
+{"compose": true, "summary": "Note the total on this page", "now": [{"block": "read_page", "params": {}, "as": "page"}, {"block": "find_value", "params": {"text": "{page}", "label": "Total"}, "as": "total"}, {"block": "append_note", "params": {"text": "Total: {total}"}}]}
 Request: find the lease, pull out the pet rules and copy them
 {"compose": true, "summary": "Copy the pet rules from your lease", "now": [{"block": "find_file", "params": {"query": "lease"}, "as": "file"}, {"block": "read_file", "params": {"path": "{file}"}, "as": "body"}, {"block": "pick_lines", "params": {"text": "{body}", "about": "pet"}, "as": "rules"}, {"block": "copy_text", "params": {"text": "{rules}"}}]}"""
 

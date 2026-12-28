@@ -390,6 +390,56 @@ def _copy_text(ctx: Ctx, params, st, now):
     return {"text": "Copied it to the clipboard." if ok else "I couldn't copy it.", "ok": ok}
 
 
+def _read_page(ctx: Ctx, params, st, now):
+    """What is in front, line by line: the structured screen when it is switched on, else the page or the screen reader."""
+    shot = getattr(getattr(ctx.rt, "periphery", None), "sensors", {}).get("screenshot")
+    source = getattr(shot, "structured", None)
+    screen = source() if source is not None else None
+    body = "\n".join(t for t, _x, _y in screen.lines()) if screen is not None else ""
+    if not body:
+        pipe = ctx._pipe()
+        body = str(pipe.read_page() or pipe.read_screen() or "")
+    return {"text": body[:20000], "ok": True} if body.strip() else {"text": "I couldn't read the page in front.", "ok": False}
+
+
+_AMOUNT = re.compile(r"[$€£₪]\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?(?:\s?(?:[$€£₪]|USD|EUR|GBP|ILS|JOD|NIS)\b)?")
+
+
+def _find_value(ctx: Ctx, params, st, now):
+    """The number beside a label ("Total"), on its line or the next. Two different ones are asked about, never guessed between."""
+    label = re.compile(r"\b" + re.escape(params["label"]) + r"\b", re.I)
+    lines = [l.strip() for l in params["text"].splitlines() if l.strip()]
+    found: Dict[str, str] = {}
+    for i, line in enumerate(lines):
+        m = label.search(line)
+        if not m:
+            continue
+        v = _AMOUNT.search(line, m.end()) or (_AMOUNT.search(lines[i + 1]) if i + 1 < len(lines) else None)
+        if v:
+            found.setdefault(v.group(0).strip(), line[:60])
+    if not found:
+        return {"text": f"I couldn't find a value for {params['label']}.", "ok": False}
+    if len(found) > 1:
+        options = list(found)[:5]
+        return {"text": f"I see more than one {params['label']}: " + "; ".join(f"{n}. {v}" for n, v in enumerate(options, 1)) + ". Which one?", "ok": False, "ask": options}
+    return {"text": next(iter(found)), "ok": True}
+
+
+def _can_note(rt: Any, params) -> Optional[str]:
+    return None if getattr(rt, "notes", None) is not None else "Notes aren't set up."
+
+
+def _append_note(ctx: Ctx, params, st, now):
+    ok = bool(ctx._pipe().note(params["text"]))
+    return {"text": f"Added to your notes: {params['text'][:200]}" if ok else "I couldn't add that to your notes.", "ok": ok}
+
+
+def _noted(ctx: Ctx, params, res) -> Optional[str]:
+    """Read the note back."""
+    items = getattr(getattr(ctx.rt, "notes", None), "items", None) or []
+    return None if items and items[-1].said == params["text"][:600] else "I added the note but couldn't read it back."
+
+
 def register(reg: Registry) -> None:
     A = reg.add
     A(Block("camera_people", "source", "Watches the camera and notices someone ASH does not know (when presence recognition is on), movement in front of the camera, and when the person comes back.",
@@ -419,6 +469,12 @@ def register(reg: Registry) -> None:
             (Param("text", "text", True, "usually a read_file result"), Param("about", "text", True, "the subject")), (), "read", "", "pick out what it says about {about}", None, None, _pick_lines))
     A(Block("copy_text", "step", "Puts a text on the clipboard.", ("and copy it", "put that on my clipboard"),
             (Param("text", "text", True, "what to copy"),), (), "act", "", "copy it to the clipboard", _private, None, _copy_text))
+    A(Block("read_page", "step", "Reads the page or window in front.", ("from this page", "on this screen"),
+            (), (), "read", "", "read the page", _private, None, _read_page))
+    A(Block("find_value", "step", "Finds the number or amount beside a label in a text.", ("the total", "what is the price"),
+            (Param("text", "text", True, "usually a read_page result"), Param("label", "text", True, "the label, such as Total")), (), "read", "", "find the {label}", None, None, _find_value))
+    A(Block("append_note", "step", "Adds a line to the person's notes.", ("put it in my notes", "note that down"),
+            (Param("text", "text", True, "what to note"),), (), "act", "", "add it to your notes", _private, None, _append_note, requires=_can_note, verify=_noted))
     A(Block("say", "step", "Tells the person something, aloud or on screen.", ("tell me", "let me know"), (Param("text", "text", True, "what to say"),), (), "say", "", "tell you \u201c{text}\u201d", None, None, _say))
     A(Block("notify_phone", "step", "Sends a message to the person's phone.", ("message my phone", "text me"), (Param("text", "text", True, "the message"),), (), "say", "", "message your phone \u201c{text}\u201d",
             _needs_phone, None, _notify))

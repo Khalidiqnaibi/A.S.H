@@ -87,6 +87,11 @@ class ComposeMixin:
         from ..compose import gate, plan as plan_mod, planner
         if not gate.looks_like_task(self, text):
             return False
+        kept = self._compose_store().exact(text)
+        if kept is not None:
+            old, _errors = plan_mod.validate(kept, self, now)          # checked again: what was possible then may not be now
+            if old is not None:
+                return self._compose_go(ev, old, kept, text, now)
         llm = self._compose_llm()
         if llm is None:
             return False
@@ -96,14 +101,74 @@ class ComposeMixin:
                 self._compose_store().note_missing(text, res.missing)
                 return self._say_plain(ev, "I can't build that out of what I can do yet. I'd need: " + "; ".join(res.missing[:3]) + ".")
             return False                                                   # not a task, or no usable plan: the line goes on as it would have
-        p = res.plan
+        return self._compose_go(ev, res.plan, res.raw, text, now)
+
+    # -- the loop: check, act, verify, adjust, keep -----------------------------------------------------------------------------------------------------------------------
+    MAX_REPLANS = 2
+
+    def _compose_go(self, ev, p, raw, request: str, now: float, attempt: int = 0) -> bool:
+        """A valid plan: run at once when it only reads, else read back and wait for a yes."""
+        from ..compose import plan as plan_mod
         if not p.rules and not p.finally_steps and p.now_steps and not p.acts:
-            return self._say_plain(ev, runner.run_now(self, p, now) or "I looked, and there was nothing to report.")
-        self.__dict__["_compose_pending"] = {"plan": p, "raw": res.raw, "request": text, "t": now}
+            return self._compose_run(ev, p, raw, request, now, attempt)
+        self.__dict__["_compose_pending"] = {"plan": p, "raw": raw, "request": request, "t": now, "attempt": attempt}
         return self._say_plain(ev, plan_mod.describe(p, now))
+
+    def _compose_run(self, ev, p, raw, request: str, now: float, attempt: int = 0) -> bool:
+        from ..compose import planner
+        runner = self._runner()
+        out = runner.run_now(self, p, now)
+        last = runner.last
+        if last.get("ask"):
+            self.__dict__["_compose_choice"] = {"raw": raw, "request": request, "t": now, "attempt": attempt, **last["ask"]}
+            return self._say_plain(ev, out)
+        failures = last.get("failures") or []
+        if not failures:
+            self._compose_store().record(request, raw, "accepted")            # kept only once it has worked
+            return self._say_plain(ev, out or "Done.")
+        self._compose_store().record(request, raw, "failed")
+        llm = self._compose_llm()
+        if llm is None or attempt >= self.MAX_REPLANS or last.get("acted"):      # something was already changed: doing it over could do it twice
+            return self._say_plain(ev, out or "That didn't work.")
+        told = f"{request}\n(A first plan was tried and failed: {'; '.join(failures[:3])}. Use a different way, or answer compose=false.)"
+        res = planner.plan_request(self, told, now, llm, store=self._compose_store(), embed=getattr(self.cfg, "chooser_embed", None))
+        if not res.ok:
+            if res.reason == "missing":
+                self._compose_store().note_missing(request, res.missing)
+            return self._say_plain(ev, out or "That didn't work.")
+        if res.raw == raw or res.plan.rules:
+            return self._say_plain(ev, out or "That didn't work.")
+        return self._compose_go(ev, res.plan, res.raw, request, now, attempt + 1)
+
+    def _compose_chosen(self, ev, now: float) -> bool:
+        """The answer to "which one?": the plan goes on with that value in place of the step that could not decide."""
+        ch = self.__dict__.pop("_compose_choice", None)
+        if not ch or now - ch["t"] > 180.0 or not self._user_source(ev):
+            return False
+        from ..compose import plan as plan_mod
+        said = str(getattr(ev, "text", "") or "").strip().lower().strip(" .!")
+        words = {"first": 1, "the first one": 1, "second": 2, "the second one": 2, "third": 3, "the third one": 3}
+        n = words.get(said) or (int(said) if said.isdigit() else 0)
+        options = ch["options"]
+        value = options[n - 1] if 0 < n <= len(options) else next((o for o in options if o.lower() == said), None)
+        if value is None:
+            return False                                         # some other line: the question is dropped
+        raw = dict(ch["raw"])
+        steps = [dict(s) for i, s in enumerate(raw.get("now") or []) if i != ch["step"]]
+        for s in steps:
+            s["params"] = {k: v.replace("{" + ch["out"] + "}", value) if ch["out"] and isinstance(v, str) else v for k, v in (s.get("params") or {}).items()}
+        raw["now"] = steps
+        p, _errors = plan_mod.validate(raw, self, now)
+        if p is None:
+            return self._say_plain(ev, "I couldn't carry on with that one.")
+        # the person has just picked the value, and had already said yes to the plan. Not remembered: next time the page may differ.
+        runner = self._runner()
+        return self._say_plain(ev, runner.run_now(self, p, now) or "Done.")
 
     def _compose_reply_step(self, ev, now: float) -> bool:
         """The yes or no to a plan just read back. Any other line cancels it, so a later "yes" cannot start it."""
+        if self.__dict__.get("_compose_choice") and self._compose_chosen(ev, now):
+            return True
         pend = self.__dict__.get("_compose_pending")
         if not pend:
             return False
@@ -116,12 +181,12 @@ class ComposeMixin:
         text = str(getattr(ev, "text", "") or "").strip()
         if yesno.is_yes(text):
             self.__dict__["_compose_pending"] = None
-            self._compose_store().record(pend["request"], pend["raw"], "accepted")
             p = pend["plan"]
             if p.rules:
+                self._compose_store().record(pend["request"], pend["raw"], "accepted")
                 t = self._runner().add(p, pend["request"], now)
                 return self._say_plain(ev, f"Okay, running until {time.strftime('%H:%M', time.localtime(t['until']))}.")
-            return self._say_plain(ev, self._runner().run_now(self, p, now) or "Done.")
+            return self._compose_run(ev, p, pend["raw"], pend["request"], now, pend.get("attempt", 0))
         if yesno.is_no(text):
             self.__dict__["_compose_pending"] = None
             self._compose_store().record(pend["request"], pend["raw"], "declined")

@@ -39,6 +39,7 @@ class Runner:
         self.path, self.clock = path, clock
         self.reg = reg or blocks.default()
         self.tasks: List[Dict[str, Any]] = []
+        self.last: Dict[str, Any] = {}          # how the last run_now went: failures, whether anything was changed, what to ask
         self._plans: Dict[str, plan_mod.Plan] = {}
         self._state: Dict[str, Dict[str, Any]] = {}
         self._load()
@@ -102,6 +103,7 @@ class Runner:
     def run_now(self, rt, plan: plan_mod.Plan, now: float) -> str:
         ctx = blocks.Ctx(rt, rt.obs, start=now)
         st: Dict[str, Any] = {"step": {}}
+        self.last = {"failures": [], "acted": False, "ask": None}
         outs, _delivered = self._run_steps(ctx, plan.now_steps, {"kind": "now", "what": "", "t": now}, now, st, deliver=False)
         return " ".join(o for o in outs if o)
 
@@ -192,10 +194,25 @@ class Runner:
             params = {k: (_fill(v, vars_) if isinstance(v, str) else v) for k, v in s.params.items()}
             sst = st["step"].setdefault(s.block, {})
             try:
-                res = blk.call(ctx, params, sst, now)
+                facts = ctx.facts()
+                why = blk.requires(ctx.rt, params) if blk.requires else None
+                if why is None and facts.ask("may_run", blk.name)[0] in (False, "conflict"):      # "... -> not may_run(append_note)"
+                    why = f"A rule of yours says I mustn't run {blk.name}."
+                res = {"text": why, "ok": False} if why else blk.call(ctx, params, sst, now)
+                if res.get("ok", True) and blk.verify:
+                    why = blk.verify(ctx, params, res)
+                    if why:
+                        res = {"text": why, "ok": False}
+                facts.tell("done" if res.get("ok", True) else "failed", blk.name, ttl=600.0)
             except Exception:
                 logger.exception("A step failed: %s", s.block)
                 res = {"text": "", "ok": False}
+            if not res.get("ok", True):
+                self.last.setdefault("failures", []).append(f"{blk.name}: {str(res.get('text', ''))[:160] or 'it did not work'}")
+                if res.get("ask"):
+                    self.last["ask"] = {"step": i, "out": s.out, "options": list(res["ask"])}
+            elif blk.effect == "act":
+                self.last["acted"] = True
             last = str(res.get("text", "") or "")
             vars_["last"] = last
             ok = bool(res.get("ok", True))

@@ -57,3 +57,4 @@ extension/ash-tabs/config.json
 
 # themes you made yourself (the ones in themes/builtin ship with ASH)
 /themes/user/
+state.zip

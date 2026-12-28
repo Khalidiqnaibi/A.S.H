@@ -52,6 +52,9 @@ class Block:
     check: Optional[Callable[[Any, Dict[str, Any]], Optional[str]]] = None     # why these parameter values can't be used, or None
     listing: Optional[Callable[[Any], str]] = None                             # what the planner must know that only the runtime does
 
+    requires: Optional[Callable[[Any, Dict[str, Any]], Optional[str]]] = None      # before a step: why it isn't possible now, or None
+    verify: Optional[Callable[[Any, Dict[str, Any], Dict[str, Any]], Optional[str]]] = None    # after it: why the expected result isn't there, or None
+
     def unavailable(self, rt: Any) -> Optional[str]:
         return self.needs(rt) if self.needs else None
 
@@ -160,10 +163,22 @@ class Ctx:
 
     def __init__(self, rt: Any, obs: Any, probe: Any = None, start: float = 0.0):
         self.rt, self.obs, self.start = rt, obs, start
+        self._facts: Any = None
         if probe is None:
             from .builtin import probe_of
             probe = probe_of(rt)
         self.probe = probe
+
+    def facts(self):
+        """The one fact list of this run (companion/reasoner.py): sensors fill it, the person's rules read it, step results are added to it."""
+        if self._facts is None:
+            make = getattr(self.rt, "_reasoner", None)
+            if callable(make):
+                self._facts = make()
+            else:
+                from ..companion.reasoner import Reasoner
+                self._facts = Reasoner(clock=self.clock)
+        return self._facts
 
     def clock(self) -> float:
         return self.rt.clock()
