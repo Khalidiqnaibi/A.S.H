@@ -276,7 +276,6 @@ class Calendar:
             self.stats["fetched"] += 1
         except Exception as e:
             self.stats["errors"] += 1
-            logger.info("Calendar feed failed: %s", type(e).__name__)
             # why, never the link itself: a calendar's secret address is as good as its password
             logger.warning("Calendar feed failed: %s", "the link opens a web page, not an .ics calendar" if str(e) == "not a calendar" else type(e).__name__)
 
