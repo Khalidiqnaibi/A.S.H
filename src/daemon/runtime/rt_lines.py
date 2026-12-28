@@ -745,6 +745,8 @@ class LinesMixin:
                     q = f"Did you mean “{route.phrase}”" + (f" or “{route.runner_phrase}”?" if route.runner_phrase and route.runner_up else "?")
                     self._wonder_say(ev, type("R", (), {"say": q, "outcome": "desktop"})())
                     return True
+            if route is None and self._ask_detail(ev, text, now):
+                return True
             near = cm.nearest(text)
         except Exception:
             logger.exception("Loose command matching failed")
@@ -839,8 +841,54 @@ class LinesMixin:
             ev.meta["address"] = dict(addr, likely=False, reasons=list(addr.get("reasons") or ()) + ["no rule took it"])
             self.stats["instructions_overheard"] = self.stats.get("instructions_overheard", 0) + 1
 
+    def _ask_detail(self, ev, text: str, now: float) -> bool:
+        """The meaning is clear and a detail is missing: ask for it instead of declining. Only for a line meant for ASH."""
+        from ..nlu import meaning
+        if not self._meant_for_ash(ev):
+            return False
+        ch = self.chooser("meaning", meaning.make_seeds(), accept=0.5, margin=0.04)
+        label = meaning.missing_detail(ch, text)
+        if label is None or not self._ask_ok("detail:" + label):
+            return False
+        self._asked("detail:" + label)
+        self._detail = (label, text, now)
+        self.stats["detail_asked"] = self.stats.get("detail_asked", 0) + 1
+        self._wonder_say(ev, type("R", (), {"say": meaning.ASK_DETAIL[label][0], "outcome": "followup"})())
+        return True
+
+    def _detail_answer(self, ev, now: float) -> bool:
+        """The answer to that question. Anything that is a request of its own, or does not fill the gap, is left to be read as a new line."""
+        pending = getattr(self, "_detail", None)
+        if pending is None or not self._user_source(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        label, said, at = pending
+        self._detail = None
+        from ..nlu import meaning
+        from ..nlu.commands import Commands, clean
+        answer = clean(str(getattr(ev, "text", "") or ""))
+        if now - at > self.DYM_SECONDS or not answer or len(answer.split()) > 8:
+            return False
+        if Commands.NO.match(answer) or re.match(r"^\W*(?:never\s*mind|cancel|forget\s+it)\W*$", answer, re.I):
+            self._wonder_say(ev, type("R", (), {"say": "Okay, never mind.", "outcome": "desktop"})())
+            return True
+        if self._meaning_route(answer) is not None:
+            return False
+        phrase = meaning.build_with(label, said, answer)
+        if not phrase:
+            return False
+        if label in meaning.ALWAYS_ASK:
+            self._dym = (phrase, now, said, label)
+            self._wonder_say(ev, type("R", (), {"say": f"Did you mean “{phrase}”?", "outcome": "followup"})())
+            return True
+        if not self._rules(self._as_said(ev, phrase, "detail"), now):
+            return False
+        self._teach_meaning(said, label)
+        return True
+
     def _did_you_mean_step(self, ev, now: float) -> bool:
         """The answer to "Did you mean ...?": yes runs it, no drops it; anything else is a new line."""
+        if self._detail_answer(ev, now):
+            return True
         pending = getattr(self, "_dym", None)
         if pending is None or not self._user_source(ev):
             return False

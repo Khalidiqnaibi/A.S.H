@@ -1,0 +1,6 @@
+{
+  "volume": ["make it half as loud as max, 50", "I need the sound at thirty", "set how loud you are"],
+  "reminder": ["nudge me about the laundry", "I mustn't forget the bins tonight"],
+  "rule_forget": ["bin the second rule", "rule 4 was a mistake, remove it"],
+  "search": ["find out about black holes for me", "can you google something"]
+}

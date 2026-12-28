@@ -346,6 +346,52 @@ BUILD: Dict[str, Callable[[str], Optional[str]]] = {
     "music_pause": _fixed("pause the music"), "music_play": _fixed("resume the music"), "music_next": _fixed("next song"), "music_prev": _fixed("previous song"),
     "music_up": _fixed("turn the volume up"), "music_down": _fixed("turn the volume down"),
 }
+_ORDINALS = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
+
+
+def _forget_rule(text: str) -> Optional[str]:
+    low = (text or "").lower()
+    n = next((i for w, i in _ORDINALS.items() if re.search(rf"\b{w}\b", low)), None) or number(low)
+    return f"forget rule {n}" if n else None
+
+
+SEEDS["rule_forget"] = ["get rid of the second rule", "I don't want rule 3 anymore", "scrap that logic rule, number two", "take rule 1 off your list", "that first rule is wrong, throw it out"]
+BUILD["rule_forget"] = _forget_rule
+# Deletes something: asked about however sure the match is.
+ALWAYS_ASK = {"rule_forget"}
+# The feature is clear but a detail its builder needs was not said: (what to ask, the line to build from once answered).
+ASK_DETAIL: Dict[str, tuple] = {
+    "volume": ("What volume, from 0 to 100?", "volume to {a}"),
+    "rule_forget": ("Which rule number?", "forget rule {a}"),
+    "awake": ("For how long?", "{said} for {a}"),
+    "quiet": ("For how long?", "quiet for {a}"),
+    "reminder": ("When?", "{said} {a}"),
+    "calendar": ("What day and time?", "{said} {a}"),
+    "search": ("Look up what?", "look up {a}"),
+    "note": ("Remember what?", "remember that {a}"),
+    "listfolder": ("Which folder?", "list the files in my {a}"),
+    "filesearch": ("Which file?", "where is {a}"),
+}
+
+
+def missing_detail(chooser, text: str) -> Optional[str]:
+    """The label of a clearly meant feature whose builder cannot fill its slots from `text`; None otherwise."""
+    if chooser is None or not getattr(chooser, "ready", False):
+        return None
+    v = chooser.classify(text)
+    if v.label not in ASK_DETAIL or v.score < chooser.accept + 0.1:
+        return None
+    others = [s for k, s in v.scores.items() if k != v.label]
+    if others and v.score - max(others) < chooser.margin:
+        return None
+    return None if BUILD[v.label](text) else v.label
+
+
+def build_with(label: str, said: str, answer: str) -> Optional[str]:
+    """The canonical phrase once the missing detail has been said."""
+    return BUILD[label](ASK_DETAIL[label][1].format(said=said.strip(" .?!"), a=answer.strip(" .?!")))
+
+
 # Things that change something are confirmed when the match is not certain; these only look or say.
 EFFECT = {"awake", "calendar", "downloads", "mic_off", "mic_on", "quiet", "volume", "note", "reminder", "music_pause", "music_play", "music_next", "music_prev", "music_up", "music_down"}
 # Features about the same stretch of time are easily confused: close scores between them are asked about, not guessed.
@@ -442,6 +488,8 @@ def classify(chooser, text: str) -> Optional[Route]:
     if chooser is None or not getattr(chooser, "ready", False):
         return None
     r = _classify(chooser, text, text)
+    if r is not None and r.label in ALWAYS_ASK:
+        r.sure = False
     if r is None:
         words = (text or "").split()
         if len(words) > 5:
