@@ -61,7 +61,6 @@ _RECALL = re.compile(r"(?:what|which)\s+(?:did|have|do|has)\s+(?:you|your|u)\s+(
 _WORDS = re.compile(r"[a-z']+")
 _ME = re.compile(r"\b(?:you|your|yours|ash|yourself|u)\b", re.I)
 _ASKING = re.compile(r"\b(?:can|could|will|would|do|does|did|how|what|which|able|possible|should|is\s+it|are\s+you|ways?)\b", re.I)
-_DENY = re.compile(r"\b(?:can(?:'?t|not)|can\s+not|don'?t|do\s+not|unable|not\s+able|isn'?t\s+possible|no\s+way|doesn'?t|am\s+not)\b", re.I)
 
 
 _CAN_FORM = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|ok(?:ay)?|but)[,\s]+)*(?:can|could|will|would|do|does|are|is|am|may|should)\b", re.I)
@@ -126,15 +125,24 @@ def closest(text: str) -> Optional[Capability]:
     return best if best_score >= 2 else None
 
 
+# ASH saying that ASH can't. Not any "don't" anywhere in the reply: 26 Dec good answers (a list of new abilities, two about the calendar) were thrown away because they had a
+# negative word in one place and a word like "learn" or "remind" in another. "I can't find / see / tell ..." is about this one thing, not about what ASH is able to do.
+_I_CANT = re.compile(r"\b(?:i\s+(?:\w+ly\s+)?(?:can'?t|cannot|can\s+not)(?!\s+(?:\w+ly\s+)?(?:find|see|tell|say|think|be|remember|recall|confirm|verify|help\s+but)\b)"
+                     r"|i(?:\s+am|'?m)\s+(?:unable|not\s+able)\b"
+                     r"|i\s+(?:\w+ly\s+)?(?:don'?t|do\s+not)\s+(?:\w+ly\s+)?(?:learn|support|know\s+how|have\s+(?:the\s+|a\s+|an\s+|any\s+)?(?:\w+\s+)?(?:ability|way|access|capability|capabilities|feature|means))\b"
+                     r"|you\s+(?:can'?t|cannot|can\s+not)\s+\w+\s+me\b"
+                     r"|(?:isn'?t|not)\s+possible\s+for\s+me\b)", re.I)
+_CLAUSE_END = re.compile(r"[,;:.!?\n]|\s--\s|\s[\u2013\u2014]\s|\b(?:but|until|unless|because|while)\b", re.I)
+
+
 def denies(reply: str) -> Optional[Capability]:
-    """A model answer that says ASH can't (or doesn't) do what it does: "You can't teach me new concepts; I don't learn". The capability it denied, else None."""
-    r = reply or ""
-    if not _DENY.search(r):
-        return None
-    toks = _tokens(r)
-    for c in CAPS:
-        if c.name == "privacy":
-            continue
-        if toks & _HEADS[c.name] and _DENY.search(r) and _ME.search(r) and re.search(r"\b(?:i|me|my)\b", r, re.I):
-            return c
+    """A model answer that says ASH can't (or doesn't) do what it does: "You can't teach me new concepts; I don't learn". The capability it denied, else None.
+    The thing denied has to be in the same clause as the "can't"."""
+    r = (reply or "").replace("\u2019", "'")
+    for m in _I_CANT.finditer(r):
+        end = _CLAUSE_END.search(r, m.end())
+        toks = _tokens(r[m.start():end.start() if end else len(r)])
+        for c in CAPS:
+            if c.name != "privacy" and toks & _HEADS[c.name]:
+                return c
     return None

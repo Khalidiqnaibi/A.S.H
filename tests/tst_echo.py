@@ -68,8 +68,11 @@ def e2_user_heard():
                                                                              heard_at=2005.0, duration=1.5))
     check("its words, long after: the user quoting it", not g.is_echo("my current status is warm and upbeat",
                                                                       heard_at=2100.0, duration=3.0))
-    check("a near-exact repeat a little late (slow transcription) still is",
-          g.is_echo("My current status is warm and upbeat", heard_at=2030.0, duration=3.0))
+    g.done(2012.0)
+    check("its last words, ending just after it stopped, still are", g.is_echo("My current status is warm and upbeat", heard_at=2012.4, duration=3.0))
+    check("the same words seconds after it stopped: the user saying them back",
+          not g.is_echo("My current status is warm and upbeat", heard_at=2018.0, duration=3.0)
+          and not g.is_echo("My current status is warm and upbeat", heard_at=2030.0, duration=3.0))
     check("but a short one that late is not", not g.is_echo("Immortal", heard_at=2030.0, duration=1.0))
     check("nothing said: nothing is an echo", not rig().is_echo("hello there", heard_at=1000.0))
     check("empty: no", not g.is_echo("", heard_at=2005.0))
@@ -109,6 +112,7 @@ def e4_mic():
     g.said("Do you want me to install the screen reader? Say yes or no.", start=3000.0, seconds=5.0)
     check("Yes. after the question is the user", not g.is_echo("Yes.", heard_at=3007.5, duration=0.6))
     check("No. after the question is the user", not g.is_echo("No.", heard_at=3009.0, duration=0.5))
+    check("...and so is a Yes. over the end of it", not g.is_echo("Yes.", heard_at=3005.0, duration=1.0))
     g = rig()
     g.said("Yes.", start=3100.0, seconds=1.0)
     check("ASH saying just Yes. is still its echo", g.is_echo("Yes.", heard_at=3101.5, duration=0.6))

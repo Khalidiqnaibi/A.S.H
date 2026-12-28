@@ -809,6 +809,10 @@ class Taste:
                    r"(?:when|while|whenever)\s+(?:i'?m\s+|i\s+am\s+|i\s+|feeling\s+)?(?P<occ>[a-z]{3,14})\s*\??\W*$",
                    re.I),
     ]
+    # "What's my favorite color?" -- 26 Dec: answered from the web, from a document, and with a guess ("purple"), with "My favorite color is blue" on record.
+    _FAV = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|but|ok(?:ay)?)[,\s]+)?(?:do\s+you\s+(?:know|remember)\s+|(?:(?:can|could)\s+you\s+)?tell\s+me\s+)?"
+                      r"(?:what|who|which)(?:\s*['\u2019]?s|\s+is|\s+was|\s+are)?\s+my\s+(?:all[- ]time\s+|current\s+)?(?:favou?rite|fave)\s+(?P<k>[a-z][a-z \-]{1,24}?)"
+                      r"(?:\s+(?:is|again))?(?:\s*,?\s*ash)?\s*[?.!]*\s*$", re.I)
     _OCC_VERBS = {"code": "coding", "work": "working", "study": "studying", "game": "gaming", "read": "reading",
                   "write": "writing", "cook": "cooking", "drive": "driving", "design": "designing",
                   "run": "running", "clean": "cleaning", "train": "training", "exercise": "exercising"}
@@ -827,6 +831,10 @@ class Taste:
         t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:based|best|going|bass)\s+on\s+what\s+you\s+know(?:\s+about\s+me)?[,\s]+", "", t, flags=re.I)
         t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+you\s+(?:think|reckon|guess)\s+i\s+(like|love|enjoy|hate|dislike)\b", r"what do I \1", t, flags=re.I)
         t = re.sub(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?what\s+do\s+you\s+know\s+about\s+my\s+(tastes?|likes|preferences)\W*$", r"what are my \1", t, flags=re.I)
+        m = self._FAV.match(t)
+        if m:
+            what = re.sub(r"\s+", " ", m.group("k").lower()).strip()
+            return {"who": "", "pol": "1", "kind": self._KIND_CANON.get(what, ""), "obj": "", "fav": what}
         for rx in self._ASK:
             m = rx.match(t)
             if not m:
@@ -861,6 +869,8 @@ class Taste:
         if q is None or not self.cfg.enabled:
             return None
         pol, kind = int(q["pol"]), q["kind"]
+        if q.get("fav"):
+            return self._favourite(q["fav"], kind)
         if q.get("occ"):
             return self._during(q["occ"], kind)
         if q["obj"]:
@@ -885,6 +895,23 @@ class Taste:
             return (f"You haven't told me what you {what}{of} yet. Say \"I love Interstellar\" or \"I can't stand "
                     f"horror films\" and I'll remember it.")
         return f"I don't have anything on what {who} {what}s{of} yet."
+
+    def _favourite(self, what: str, kind: str) -> str:
+        """"What's my favorite color?": what they said it is; else what they love of that kind, said as that; else that they never told ASH. Never a guess."""
+        def plain(s: str) -> str:
+            return re.sub(r"\b(?:favourite|fave)\b", "favorite", re.sub(r"\bcolour\b", "color", norm(s)))
+        want = plain("favorite " + what)
+        with self.kb._lock:
+            told = [(plain(k), str(v)) for k, v in (getattr(self.kb, "facts", None) or {}).items()]
+            told += [("about " + plain(k), str((v or {}).get("definition") or "")) for k, v in (getattr(self.kb, "terms", None) or {}).items()]
+        for key, value in told:
+            if key in ("about " + want, "about my " + want) and value.strip():
+                m = re.match(r"^\W*(?:my|your)\s+(?:all[- ]time\s+|current\s+)?(?:favou?rite|fave)\s+.{2,25}?\s+(?:is|was|are)\s+(?P<o>.+?)[\s.!]*$", value, re.I)
+                return f"Your favorite {what} is {m.group('o')}." if m else f"You told me about your favorite {what}: \u201c{value.strip()}\u201d."
+        loved = self.items(self.user_key, 1, kind, 3) if kind else []
+        if loved:
+            return f"You haven't said which {what} is your favorite, but you like {self._list(loved)}."
+        return f"You haven't told me your favorite {what} yet. Say \"my favorite {what} is ...\" and I'll remember it."
 
     def _from_habit(self, key: str, pol: int, kind: str) -> str:
         """Nothing said, nothing strong -- but 65 songs were listened to. 'You haven't told me' was the answer to 'what do I like?'

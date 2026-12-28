@@ -14,6 +14,17 @@ import re
 logger = logging.getLogger("ash.daemon.ambient")
 
 _LEAD = r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:ok(?:ay)?|so|please)[,\s]+)*"
+# The same question the way it was really asked, 22-28 Dec: "What features do you recommend adding to Ash that are not there?", "Recommend stuff to add to Ash.", "Recommend features to
+# attach.", "Ash suggests 10 additions to your features.", "What can we add into your capabilities to make you better, Ash?". Each went to the model and took one to four minutes.
+_ADD_WHAT = r"(?:features?|additions?|improvements?|abilit(?:y|ies)|capabilit(?:y|ies)|skills?|things?|stuff|ideas?)"
+_ADD_TO = r"\s+(?:to|into|for)\s+(?:you|yourself|ash|your\s+(?:features?|capabilit(?:y|ies)|abilit(?:y|ies)|skills?))"
+_ADD_REST = (r"(?:\s*,?\s*(?:to\s+make\s+you\s+\w+(?:\s+\w+)?|that\s+(?:are|is)(?:n'?t|\s+not)\s+(?:already\s+)?there(?:\s+yet)?|that\s+you\s+(?:don'?t|do\s+not)\s+have(?:\s+yet)?))?"
+             r"(?:\s*,?\s*ash)?")
+_ADD_MORE = (r"what\s+(?:(?:other|new|more|else)\s+)*" + _ADD_WHAT + r"\s+(?:do|would|can|could)\s+you\s+(?:recommend|suggest)\s+(?:adding|attaching|(?:(?:we|i|to)\s+)?(?:add|attach))(?:" + _ADD_TO + r")?" + _ADD_REST + r"|"
+             r"what\s+(?:else\s+)?(?:do|would|can|could)\s+you\s+(?:recommend|suggest)\s+(?:adding|attaching|(?:(?:we|i|to)\s+)?(?:add|attach))" + _ADD_TO + _ADD_REST + r"|"
+             r"what\s+(?:(?:other|new|more|else)\s+)*(?:" + _ADD_WHAT + r"\s+)?(?:(?:can|could|should)\s+(?:we|i)|(?:we|i)\s+(?:can|could|should))\s+(?:add|attach)" + _ADD_TO + _ADD_REST + r"|"
+             r"(?:suggests?|recommends?)\s+(?:me\s+)?(?:(?:some|a\s+few|\d{1,2}|two|three|five|ten)\s+)?(?:(?:new|more|other)\s+)*" + _ADD_WHAT
+             + r"(?:\s+to\s+(?:add|attach)(?:" + _ADD_TO + r")?|" + _ADD_TO + r")" + _ADD_REST)
 _NUM = {"one": 1, "two": 2, "three": 3, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 
 
@@ -21,7 +32,7 @@ class SuggestMixin:
     _SUG_ADD = re.compile(_LEAD + r"(?:what\s+(?:features?|abilities|skills|things)\s+(?:should|could|would)\s+(?:you|i|we)\s+(?:add|get|have|learn|teach\s+you)|"
                           r"what\s+(?:should|could)\s+(?:i|we)\s+(?:add|teach\s+you)(?:\s+to\s+you)?|what\s+(?:should|could)\s+you\s+(?:learn|add|be\s+able\s+to\s+do)(?:\s+next)?|"
                           r"(?:suggest|recommend)\s+(?:me\s+)?(?:(?:some|a\s+few)\s+)?(?:(?:new|current|more)\s+)*(?:features?|additions?|improvements?|abilit(?:y|ies)|skills|things)"
-                          r"(?:\s+to\s+(?:add|teach|give))?(?:\s+(?:for|to)\s+(?:you|yourself|ash))?|what\s+are\s+you\s+missing)\W*$", re.I)
+                          r"(?:\s+to\s+(?:add|teach|give))?(?:\s+(?:for|to)\s+(?:you|yourself|ash))?|what\s+are\s+you\s+missing|" + _ADD_MORE + r")\W*$", re.I)
     _SUG_NEXT = re.compile(_LEAD + r"(?:what(?:'s|\s+is)\s+the\s+next\s+step|what\s+(?:should|do)\s+(?:i|we)\s+do\s+next|next\s+steps?|what\s+step\s+(?:is\s+)?next)"
                            r"(?:\s+(?:for|on|in|towards?|to)\s+(?P<g>[^,.?!]{3,120}))?(?P<rest>.*)$", re.I)
     _SUG_STEPSTO = re.compile(_LEAD + r"(?:give\s+me\s+|list\s+)?(?:the\s+)?steps\s+(?:to|for)\s+(?P<g>[^?!]{3,120}?)\W*$", re.I)
@@ -44,14 +55,14 @@ class SuggestMixin:
             s = self.__dict__["_suggest_fb"] = FeedbackStore(os.path.join(os.path.dirname(os.path.abspath(base)), "recommender.jsonl") if base else None, clock=lambda: self.clock())
         return s
 
-    def _suggest_llm(self):
+    def _suggest_llm(self, query: str = ""):
         """The local model when the machine can spare it; None otherwise, and the answer is the evidence as recorded. Never the network."""
         try:
             if float(self._memory_percent()) >= 90.0:
                 return None
         except Exception:
             pass
-        return self._compose_llm()
+        return self._compose_llm(query)
 
     def _suggest_say(self, ev, line: str) -> bool:
         self._wonder_say(ev, type("R", (), {"say": line, "outcome": "answered"})())
@@ -118,7 +129,9 @@ class SuggestMixin:
         else:
             evidence, have = K.steps_state(self, goal, done, broken)
         down = self._suggest_store().turned_down(kind_name)
-        res = engine.run(kind, goal, evidence, have, down, self._suggest_llm())
+        res = engine.run(kind, goal, evidence, have, down, self._suggest_llm(str(getattr(ev, "text", "") or "")))
+        if self._compose_was_dropped():
+            return True                                                    # "stop" while it was being worked out: nothing said
         if not res.items:
             self._suggest_pending = None
             if kind_name == "additions":

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 import time
 
 logger = logging.getLogger("ash.daemon.ambient")
@@ -53,12 +54,43 @@ class ComposeMixin:
             s = self.__dict__["_compose_plans"] = PlanStore(os.path.join(d, "plans.jsonl") if d else None, os.path.join(d, "missing.jsonl") if d else None, clock=lambda: self.clock())
         return s
 
-    def _compose_llm(self):
+    def _compose_llm(self, query: str = ""):
+        """The model, for a plan or a list of suggestions. Asked the way an answer is: a word after a few seconds, "Still working on it" at half a minute, and "stop" drops it.
+        26 Dec 15:49: "Recommend features to add to Ash." and then almost four minutes with nothing said and nothing heard -- only an answer had those lines, a plan did not."""
         s2 = getattr(getattr(self, "brain", None), "system2", None)
         call = getattr(s2, "_call_llm", None)
         if call is None or getattr(s2, "llm", None) is None:
             return None
-        return lambda prompt, system="": call(prompt, system=system)
+        self.__dict__["_compose_dropped"] = False
+        if getattr(self, "_cancel_lock", None) is None:
+            return lambda prompt, system="": call(prompt, system=system)
+
+        def ask(prompt, system=""):
+            if self.__dict__.get("_compose_dropped"):
+                return ""                                                  # dropped during the first try: no second one
+            with self._cancel_lock:
+                self._resume_model()                                       # (a block left by an earlier "stop" must not outlive it)
+                before = (self._think_started, self._respond_thread)
+                self._thinking += 1
+                self._cancelled = False
+            self._think_started, self._think_query, self._respond_thread = time.time(), query[:80], threading.current_thread()
+            cue = self._thinking_cue(True)
+            try:
+                return call(prompt, system=system)
+            finally:
+                if cue is not None:
+                    cue.cancel()
+                with self._cancel_lock:
+                    self.__dict__["_compose_dropped"] = bool(self._cancelled)
+                    self._thinking -= 1
+                    self._think_started, self._respond_thread = before
+                    self._cancelled = False
+                    self._resume_model()
+        return ask
+
+    def _compose_was_dropped(self) -> bool:
+        """Was the last plan cut off by a "stop"? Then the line is finished with: nothing is said, and it does not go on to the model."""
+        return bool(self.__dict__.pop("_compose_dropped", False))
 
     def _say_plain(self, ev, line: str) -> bool:
         self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())
@@ -92,10 +124,12 @@ class ComposeMixin:
             old, _errors = plan_mod.validate(kept, self, now)          # checked again: what was possible then may not be now
             if old is not None:
                 return self._compose_go(ev, old, kept, text, now)
-        llm = self._compose_llm()
+        llm = self._compose_llm(text)
         if llm is None:
             return False
         res = planner.plan_request(self, text, now, llm, store=self._compose_store(), embed=getattr(self.cfg, "chooser_embed", None))
+        if self._compose_was_dropped():
+            return True
         if not res.ok:
             if res.reason == "missing":
                 self._compose_store().note_missing(text, res.missing)
@@ -127,11 +161,13 @@ class ComposeMixin:
             self._compose_store().record(request, raw, "accepted")            # kept only once it has worked
             return self._say_plain(ev, out or "Done.")
         self._compose_store().record(request, raw, "failed")
-        llm = self._compose_llm()
+        llm = self._compose_llm(request)
         if llm is None or attempt >= self.MAX_REPLANS or last.get("acted"):      # something was already changed: doing it over could do it twice
             return self._say_plain(ev, out or "That didn't work.")
         told = f"{request}\n(A first plan was tried and failed: {'; '.join(failures[:3])}. Use a different way, or answer compose=false.)"
         res = planner.plan_request(self, told, now, llm, store=self._compose_store(), embed=getattr(self.cfg, "chooser_embed", None))
+        if self._compose_was_dropped():
+            return True
         if not res.ok:
             if res.reason == "missing":
                 self._compose_store().note_missing(request, res.missing)

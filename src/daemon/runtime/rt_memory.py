@@ -901,7 +901,7 @@ class MemoryMixin:
         if nt is None or not self._user_source(ev) or not self._meant_for_ash(ev)                 or bool((getattr(ev, "meta", None) or {}).get("guest")):
             return False
         text = str(getattr(ev, "text", "") or "")
-        if self._taste_asked(text):
+        if self._taste_asked(text) and not self.taste.wants(text).get("fav"):      # ("my favorite number is 4242, remember that" is a note: a favourite is looked for here first)
             return False                          # "what do you know about my tastes": the taste ledger's (_taste_request), not the notes'
         try:
             body = nt.wants_note(text)
@@ -919,6 +919,24 @@ class MemoryMixin:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         self._last_why = {"kind": "notes"}
         return True
+
+    _KIN_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:so|and|but|ok(?:ay)?)[,\s]+)?(?:do\s+you\s+know\s+)?(?:who(?:['\u2019]s|\s+is|\s+are|\s+was)|whos|what(?:['\u2019]s|\s+is)|tell\s+me\s+about)\s+(?:in\s+)?"
+                        r"(?:(?:the\s+)?(?P<r>[a-z]{3,12})\s+of\s+(?P<x>[A-Za-z][\w -]{1,28}?)|(?P<x2>[A-Za-z][\w -]{1,28}?)['\u2019]s\s+(?P<r2>[a-z]{3,12}))(?:\s*,\s*ash)?\W*$", re.I)
+
+    def _kin_asked(self, text: str):
+        """(the person, the word) for "who is the brother of Linda" / "who's Linda's family" about somebody ASH was told about, else None. Those are never a public page: 22, 26 and
+        28 Dec Wikipedia answered them."""
+        m = self._KIN_Q.match(str(text or ""))
+        kb = getattr(getattr(self, "wonder", None), "kb", None)
+        if m is None or kb is None:
+            return None
+        who, word = (m.group("x") or m.group("x2")).strip(), (m.group("r") or m.group("r2")).lower()
+        try:
+            if (word in ("family", "relatives", "parents", "siblings", "children", "kids") or word in remembering.ROLE_CANON) and kb.person_known(who):
+                return who, word
+        except Exception:
+            logger.debug("kin question check failed", exc_info=True)
+        return None
 
     def _who_options(self, subject: str, text: str):
         """Every place "who is <subject>" could be answered from, each with how well it fits (cheap checks only; the one source that
@@ -982,7 +1000,7 @@ class MemoryMixin:
         f = self.facts
         if f is not None and f.enabled:
             from ..agenda.facts import topic_of
-            if topic_of(text) is not None:
+            if topic_of(text) is not None and not self._kin_asked(text):
                 proper = any(w[:1].isupper() for w in subject.split()) or len(subject.split()) >= 2
                 opts.append(Option("wikipedia", 0.6 if proper else 0.4, "a public name" if proper else "could be a public name",
                                    lambda t=text: f.hear(t)))

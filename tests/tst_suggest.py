@@ -70,7 +70,12 @@ def test_store():
 def test_triggers():
     A, N, X, F, Kp = SuggestMixin._SUG_ADD, SuggestMixin._SUG_NEXT, SuggestMixin._SUG_STEPSTO, SuggestMixin._SUG_FIX, SuggestMixin._SUG_KEEP
     check("add phrases", all(A.match(t) for t in ("What should you add?", "Ash, what could you learn next", "suggest some features for you", "what are you missing")))
+    check("add, as it was really asked", all(A.match(t) for t in (
+        "What features do you recommend adding to Ash that are not there?", "What do you recommend to add to Ash?", "Recommend stuff to add to Ash.", "Recommend features to attach.",
+        "Recommend me new abilities to add to Ash.", "Ash suggests 10 additions to your features.", "What can we add into your capabilities to make you better, Ash?",
+        "Ash, what other stuff we can add to you to make you better.", "What should we add to you?")))
     check("add does not take wish list", not A.match("What have I asked you to add"))
+    check("add does not take other recommendations", not any(A.match(t) for t in ("recommend stuff to watch", "recommend some things to add to my salad", "what can we add to the list")))
     check("next step", N.match("What's the next step for the report?").group("g") == "the report" and N.match("what should I do next"))
     check("steps to", X.match("give me the steps to set up the router").group("g") == "set up the router")
     check("fix", F.match("step two failed").group("s") == "two")

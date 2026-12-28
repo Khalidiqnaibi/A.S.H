@@ -182,6 +182,7 @@ def parse(text: str) -> Optional[Command]:
         return None
     from ..nlu.numwords import digits
     t = digits(t)
+    t = re.sub(r"\bmute\s*((?:the\s+|your\s+)?)mi(?:ke|c)\b", r"mute \1mic", t, flags=re.I)      # 22 Dec "Mutemike for 10 minutes": the timed form was missed, and the mic went off with no way back
     seconds = 0.0
     m = _DUR.search(t)
     if m:

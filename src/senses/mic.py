@@ -445,6 +445,7 @@ class MicrophoneSensor(Sensor):
                     continue                  # the words so far stop on "to" / "the" / "'s": give the rest of the sentence a moment
                 if silence >= self.silence_frames or too_long:
                     speaking = False
+                    self._closed_at = time.time()      # when they stopped talking: the words may be ready seconds later (the echo check needs this one)
                     if len(buf) >= self.min_speech_frames:
                         audio = np.concatenate(buf)
                         text = self._early_result(early) if early is not None else None
@@ -517,6 +518,7 @@ class MicrophoneSensor(Sensor):
     def _finish(self, audio, text: Optional[str] = None):
         """One complete utterance: transcribe (unless the early transcription already did) and queue it."""
         duration = len(audio) / SAMPLE_RATE
+        closed_at = self.__dict__.pop("_closed_at", None) or time.time()
         if text is None:
             try:
                 from .echo import guard as _g
@@ -544,7 +546,7 @@ class MicrophoneSensor(Sensor):
         # ASH's own voice, coming back through the speakers: not the user.
         try:
             from .echo import guard
-            if guard.is_echo(text, time.time(), duration):
+            if guard.is_echo(text, closed_at, duration):
                 logger.info("Mic: ignored ASH's own voice (%.2fs): %r", duration, text)
                 return
         except Exception:

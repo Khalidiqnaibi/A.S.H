@@ -230,7 +230,7 @@ class DeviceMixin(MacroMixin):
             return []
 
     # 22: a big model on a squeezed machine -- say so, once a day, with the way out; "use the small model" / "switch to qwen2.5:3b" does it.
-    _USE_SMALL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:use|switch\s+to|go\s+(?:back\s+)?to|change\s+to)\s+(?:the\s+)?(?:small(?:er)?|light|fast(?:er)?|little)\s+model\W*$", re.I)
+    _USE_SMALL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:use|switch\s+to|go\s+(?:back\s+)?to|change\s+to)\s+(?:(?:the|a)\s+)?(?:small(?:er)?|light(?:er)?|fast(?:er)?|little)\s+model\W*$", re.I)
 
     _USE_MODEL = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:please\s+)?(?:use|switch\s+to|change\s+(?:the\s+)?model\s+to|go\s+(?:back\s+)?to)\s+(?:the\s+model\s+)?"
                             r"(?P<m>[A-Za-z][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?)\W*$", re.I)
@@ -244,9 +244,12 @@ class DeviceMixin(MacroMixin):
         return 7.0 if base in ("mistral", "llama2", "llama3", "mixtral", "deepseek-r1", "gemma2", "qwen3", "phi4") else 3.0
 
     def _small_model(self) -> str:
+        """The biggest model of 4.5B or less that answers straight away. Not one that thinks first (qwen3, deepseek-r1): the model layer refuses those and goes back to the big
+        one, so from 22 to 28 Dec "use the smaller model" said it had switched and mistral kept answering."""
         try:
             from src.ui import settings as st
-            names = [n for n in st.choices(self, "llm.model") if "embed" not in n.lower()]
+            from tools.LLM import is_reasoning_model
+            names = [n for n in st.choices(self, "llm.model") if "embed" not in n.lower() and not is_reasoning_model(n)]
         except Exception:
             names = []
         small = sorted((self._model_params_b(n), n) for n in names if self._model_params_b(n) <= 4.5)
@@ -280,7 +283,9 @@ class DeviceMixin(MacroMixin):
         if small:
             name = self._small_model()
             if not name:
-                return "I don't see a smaller model installed -- pull one with Ollama first."
+                return "I don't see a smaller model installed that I can use -- pull one with Ollama first (qwen2.5:3b works well)."
+            if name == str(getattr(getattr(getattr(self, "ash", None), "llm", None), "_ollama_model", "") or ""):
+                return f"I'm already on {name}, the small one."
         else:
             name = next((n for n in have if n.lower() == m.group("m").lower() or n.lower().split(":")[0] == m.group("m").lower()), "")
             if not name:

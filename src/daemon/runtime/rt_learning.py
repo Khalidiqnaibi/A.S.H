@@ -133,6 +133,10 @@ class LearningMixin:
 
     _TEM_POSS_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:who(?:'s|\s+is)|whos|what(?:'s|\s+is))\s+(?P<x>[A-Za-z][\w -]{1,28}?)'s\s+(?P<r>[a-z]{3,12})\W*$", re.I)
 
+    # "Who is the brother of Linda?" is the same question the other way round (28 Dec: looked up on Wikipedia twice, with Hadi on record).
+    _TEM_OF_Q = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?(?:do\s+you\s+know\s+)?(?:who(?:['\u2019]s|\s+is)|whos|what(?:['\u2019]s|\s+is))\s+(?:the\s+)?(?P<r>[a-z]{3,12})\s+of\s+"
+                           r"(?P<x>[A-Za-z][\w -]{1,28}?)(?:\s*,\s*ash)?\W*$", re.I)
+
     _TEM_POSS_S = re.compile(r"^\W*(?P<x>[A-Za-z][\w -]{1,28}?)'s\s+(?P<r>[a-z]{3,12})\s+is\s+(?P<y>[A-Za-z][\w -]{1,28}?)\W*$", re.I)
 
     # "Where were we?" is the topic stack's (it says the subjects still open); this is the one before the current one.
@@ -189,7 +193,7 @@ class LearningMixin:
                 return False
             lk.last_guess["at"] = now
             return out(line, "I worked it out from the relations you told me, by rules I learned for how families fit together")
-        m = self._TEM_POSS_Q.match(text)
+        m = self._TEM_POSS_Q.match(text) or self._TEM_OF_Q.match(text)
         if m:
             if self.wonder is not None:
                 lk.sync_people(self.wonder.kb)
@@ -947,8 +951,8 @@ class LearningMixin:
         from ..memory import kept
         from ..learn import learnweb
         text = str(getattr(ev, "text", "") or "").strip()
-        if not text:
-            return False
+        if not text or self._taste_asked(text):
+            return False                                          # "what's my favorite color": what they said about themselves, not a lesson of that name (26 Dec: the web's page on favourite colours)
 
         def say(line: str) -> bool:
             self._wonder_say(ev, type("R", (), {"say": line, "outcome": "desktop"})())

@@ -29,7 +29,7 @@ import os
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger("ash.daemon.voice.speech")
 
@@ -102,6 +102,13 @@ def words(text: str) -> int:
 
 
 _ITEM = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+(?P<item>\S.*)$")
+
+
+def list_lines(text: str) -> List[str]:
+    """The lines of a list in `text` when it has one (two items or more), else []. For whatever cuts an answer down to a sentence or two: 28 Dec, fifteen recipes were
+    cut to "Here are fifteen I found: 1." because the full stop of "1." was taken for the end of a sentence."""
+    found = [ln for ln in (text or "").split("\n") if _ITEM.match(ln)]
+    return found if len(found) >= 2 else []
 
 
 def fold_list(text: str, n: int = 3) -> str:

@@ -54,10 +54,13 @@ class Context:
         return ("[Context: " + " ".join(bits) + "]") if bits else ""
 
     def trim(self, text: str) -> str:
-        """`brief` applied: the first two sentences of a longer reply."""
+        """`brief` applied: the first two sentences of a longer reply. A list stays whole: it is the answer, not padding."""
         if not self.brief or not text:
             return text
-        parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p]
+        from ..voice.speech import list_lines
+        if list_lines(text):
+            return text
+        parts = [p for p in re.split(r"(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)\s+", text.strip()) if p]      # "1." and "12." are markers, not sentences
         return " ".join(parts[:2]) if len(parts) > 2 else text
 
     def trace(self) -> str:

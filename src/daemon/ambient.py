@@ -1028,6 +1028,13 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
         if text and _lp is not None and getattr(_lp, "mode", None):
             text = _lp.weave(text)                   # "speak Japanese with me": a reply that opens with yes / thanks / hello opens with the learned word (langlearn.py)
         _raw, _steps = text, []                      # what the model wrote, and each correction made to it: [(what was wrong, say it to the person)]
+        _looked = bool(str(getattr(getattr(self, "brain", None), "learned_note", "") or ""))      # something was looked up for this very line (knowing.py): "I found it online" is true then
+        if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
+                and not getattr(self, "_last_tool_used", False) and not _looked and honest.own_words(text) != text):
+            # "Here are fifteen I found:" over a list the model wrote from its head: the list is kept, "I found" is not.
+            logger.info("Model said it had looked something up -- reworded: %r", text[:120])
+            text = honest.own_words(text)
+            _steps.append(("said I had found what I only know", False))
         if (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
                 and voicectl.claimed_action(text)):
             # The model said it turned something off, went to sleep... It
@@ -1043,7 +1050,7 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
             text = fixed
             _steps.append(("stated a device state that is not so", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
-                and not getattr(self, "_last_tool_used", False) and honest.claimed_unperformed(text)):
+                and not getattr(self, "_last_tool_used", False) and honest.claimed_unperformed(text, looked_up=_looked)):
             # "I've sent the email": nothing was sent. A tool that really ran is exempt.
             logger.info("Model claimed something it did not do -- replaced: %r", text[:120])
             text = honest.NOT_DONE
@@ -1104,7 +1111,8 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
                     # ASH's own lines are not what it was handed: the brain puts this very reply in working memory ("ash: ...") before it reaches here, and
                     # 6 Dec (live run) every chat reply -- "You sound exhausted ...", "A stack is a data structure ..." -- was found to be a copy of itself.
                     _handed = "\n".join(ln for ln in _given.splitlines() if not ln.startswith("ash: "))
-                    if _gc.is_echo(clean, _handed, self._recent_user[-1] if self._recent_user else ""):
+                    # (what ASH says about its own abilities is in that list word for word: put there by the step above, it is not the model repeating it)
+                    if not any(w == "denied something I can do" for w, _t in _steps) and _gc.is_echo(clean, _handed, self._recent_user[-1] if self._recent_user else ""):
                         logger.info("The model repeated what it was handed instead of answering: %r", clean[:100])
                         self.stats["echoed"] = self.stats.get("echoed", 0) + 1
                         clean = "I don't have a good answer to that one -- can you put it another way?"

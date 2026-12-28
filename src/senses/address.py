@@ -194,6 +194,7 @@ _HUMAN_ERRAND = re.compile(
 # "set the timer on the oven for me" is for a person, "remind me in an hour to check the oven" is for ASH.
 _OTHER_DEVICE = re.compile(r"\b(?:oven|stove|microwave|kettle|washer|washing\s+machine|dryer|dishwasher|toaster|fridge)\b", re.I)
 CAP_OTHERS = 0.30        # just under "probably for ASH": heard, not acted on
+OTHERS_S = 120.0         # how long after a line to someone else by name the next ones are taken to be for them too
 
 # Hooks that let the daemon say "that is a command one of my handlers understands" (daemon/nlu/grammar.py). Returns
 # 0..1; it lifts the confidence to at least that, never above it, so a recognised command is "probably" for ASH.
@@ -259,6 +260,23 @@ class Conversation:
         self._ash_spoke: float = 0.0
         self._user_turn: float = 0.0
         self._asked: bool = False
+        self._other_at: float = 0.0            # when the speaker last said something to another person by name
+
+    def note_other(self, ts: Optional[float] = None) -> None:
+        """A line was said to somebody else in the room ("Linda, look at this")."""
+        with self._lock:
+            self._other_at = ts or time.time()
+
+    def clear_other(self) -> None:
+        """ASH was called by name: the speaker has turned back to it."""
+        with self._lock:
+            self._other_at = 0.0
+
+    def with_someone(self, now: Optional[float] = None, window: float = OTHERS_S) -> bool:
+        """The speaker was talking to another person a moment ago, and has not said ASH's name since."""
+        now = now or time.time()
+        with self._lock:
+            return bool(self._other_at) and 0.0 <= now - self._other_at <= window
 
     def note_ash_spoke(self, ts: Optional[float] = None, asked: bool = False) -> None:
         """`asked` is whether what ASH said invites an answer -- a question,
@@ -288,7 +306,7 @@ class Conversation:
     def close(self) -> None:
         """The exchange is over (muted, paused, or told to stop)."""
         with self._lock:
-            self._ash_spoke = self._user_turn = 0.0
+            self._ash_spoke = self._user_turn = self._other_at = 0.0
             self._asked = False
 
     def openness(self, now: Optional[float] = None) -> float:
@@ -343,6 +361,7 @@ def score(text: str, now: Optional[float] = None,
 
     other = spoken_to_someone_else(raw)
     if other:
+        convo.note_other(now)
         return AddressVerdict(0.0, [f"said to {other}"])
 
     second = bool(_SECOND_PERSON.search(raw))
@@ -354,6 +373,8 @@ def score(text: str, now: Optional[float] = None,
         # "I told Linda about ash." (the name closes the sentence) and "Ash is slow today." (it opens it) have the vocative's shape and
         # are about ASH, not to it: they scored 0.95 'named' because the vocative was checked first and the veto only ran after.
         vocative = False
+    if vocative:
+        convo.clear_other()
     open_now = convo.openness(now)
 
     # ---- a noise made to show someone is listening -----------------------
@@ -463,6 +484,14 @@ def score(text: str, now: Optional[float] = None,
         if conf > CAP_OTHERS:
             conf = CAP_OTHERS
             reasons.append("said to someone else")
+
+    # ---- in the middle of talking to another person ---------------------
+    # 26 Dec: "Hello, Linda." was left alone, then "Love?" and "Alright, you like it?" were answered a minute and a half late, out loud: only the first line had her name in it.
+    # For two minutes after a line to someone by name, a line without ASH's name is taken to be for them -- unless it is a command ASH knows, or the answer to what ASH just asked.
+    if (conf > CAP_OTHERS and g == 0 and not vocative and not answering and convo.with_someone(now)
+            and not _NAME_ANYWHERE.search(raw)):
+        conf = CAP_OTHERS
+        reasons.append("you were talking to someone else")
 
     conf = max(0.0, min(1.0, conf))
     return AddressVerdict(conf, reasons)

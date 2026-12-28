@@ -1577,6 +1577,13 @@ class PlanningMixin:
         f = self.facts
         if f is None or not f.enabled or not self._user_source(ev) or not self._meant_for_ash(ev):
             return False
+        kin = self._kin_asked(str(getattr(ev, "text", "") or ""))
+        if kin and not bool((getattr(ev, "meta", None) or {}).get("guest")):
+            who, word = kin[0][:1].upper() + kin[0][1:], kin[1]           # nothing that holds people had the answer: said so, and never looked up
+            tell = f"“{who}'s brother is ...”" if word in ("family", "relatives", "parents", "siblings", "children", "kids") else f"“{who}'s {word} is ...”"
+            self._wonder_say(ev, type("R", (), {"say": f"I don't know {who}'s {word} yet. Say {tell} and I'll keep it.", "outcome": "desktop"})())
+            self._last_why = {"kind": "memory"}
+            return True
         near = self._sounds_like_someone_known(str(getattr(ev, "text", "") or ""))
         if near:
             self._wonder_say(ev, type("R", (), {"say": near, "outcome": "desktop"})())

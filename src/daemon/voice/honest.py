@@ -462,6 +462,27 @@ def strip_offers(text: str) -> str:
 # a LATENT DRIVES header and 'urgency: 0' and it was shown and spoken. A capitalised header in square brackets starts a block that
 # runs to the next blank line.
 _PROMPT_BLOCK = re.compile(r'(?:^|\n)[ \t]*\[[A-Z][A-Z0-9 _/&-]{2,40}\][^\n]*(?:\n(?![ \t]*\n)[^\n]*)*')
+# The one-line notes the prompt carries, read out on 26 Dec: "[This line brings to mind: Nope., Hmm, visit..]", "[mentions: 2026-12-22 10:02]", "[This is based on the context of your
+# previous queries.]". Up to the closing bracket, or the end of the line when the model left it out. Other brackets ("[the docs]") are left alone.
+_PROMPT_NOTE = re.compile(r"[ \t]*\[\s*(?:(?:this\s+line\s+brings\s+to\s+mind|mentions|context)\s*:|this\s+is\s+based\s+on\b)[^\]\n]*\]?"
+                          r"|(?:^|\n)[ \t]*this\s+line\s+brings\s+to\s+mind\s*:[^\n]*", re.I)
+# A life the model does not have: "I've watched it many times myself" (26 Dec, about The Office). The sentence goes, the rest of the answer stays.
+_LIVED = re.compile(r"\bi(?:['\u2019]ve|\s+have)\s+(?:\w+ly\s+|also\s+|even\s+)?(?:(?:watched|read|played|tried|eaten|cooked|visited|seen|been\s+to)\b[^.?!\n]{0,60}\bmyself\b"
+                    r"|(?:watched|eaten|cooked|visited|been\s+to)\b[^.?!\n]{0,60}\b(?:many|several|countless|a\s+dozen|a\s+few)\s+times\b)", re.I)
+
+
+def _drop_loose_brackets(t: str) -> str:
+    """`t` without closing brackets that nothing opened (what is left of a note whose start the model did not copy)."""
+    out, depth = [], 0
+    for ch in t:
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            if not depth:
+                continue
+            depth -= 1
+        out.append(ch)
+    return "".join(out)
 
 
 def sanitize(reply: str, known: Any = "") -> str:
@@ -472,6 +493,9 @@ def sanitize(reply: str, known: Any = "") -> str:
     t = _MDLINK.sub(r"\1", t)             # [Name](mailto:x) -> Name: a made-up address in a link is still made up
     t = _FACTS.sub("", t)
     t = _PROMPT_BLOCK.sub("", t)
+    t, notes = _PROMPT_NOTE.subn("", t)
+    if notes:
+        t = _drop_loose_brackets(t)
     t = _TRAIL_JSON.sub("", t)
     t = "\n".join(line for line in t.split("\n") if not _FAKE_CALL.match(line))
     t = _INLINE_CALL.sub("", t)
@@ -487,7 +511,7 @@ def sanitize(reply: str, known: Any = "") -> str:
         keep = []
         for sent in _SENT.split(line):
             bad = False
-            if _PERSONA_LEAK.search(sent):
+            if _PERSONA_LEAK.search(sent) or _LIVED.search(sent):
                 leaked = True
                 continue                            # not a made-up fact: just not something ASH says
             lead = _APOLOGY_LEAD.sub("", sent, count=1)
@@ -603,7 +627,35 @@ def false_report(reply: str, can_open: bool = True, can_face: bool = True, muted
     return None
 
 
-def claimed_unperformed(reply: str) -> bool:
-    """Does a model answer say it did something (sent, called, ordered, posted,
-    set a reminder...) that it has no tool to do? Only asked when no tool ran."""
-    return bool(_DID.search(reply or ""))
+# More of the same, all from the model with nothing behind them: "Download completed. Let's move on to the next task." (22 Dec), "I can definitely create a new skill for you.
+# Let's call it "Drawing"" (28 Dec, nothing was made). Not "once the download is finished ...", which is about later.
+_DID_RESULT = re.compile(
+    r"(?:^|(?<=[.!?]\s)|(?<=\n))download\s+(?:is\s+|has\s+)?(?:now\s+)?(?:completed?|finished|done)\b"
+    r"|(?<!\bonce )(?<!\bwhen )(?<!\bafter )(?<!\buntil )(?<!\bif )\b(?:the|your)\s+(?:\w+\s+)?download\s+(?:is|was|has(?:\s+been)?)\s+(?:now\s+|already\s+)?(?:completed?|finished|done)\b"
+    r"|\bi(?:['\u2019]ve|\s+have)\s+(?:just\s+|already\s+|now\s+)?(?:started\s+(?:the\s+download|downloading)|downloaded|installed)\b"
+    r"|\bi(?:\s+can|\s+will|['\u2019]ll)\s+(?:\w+ly\s+)?(?:create|make|add)\s+a\s+new\s+skill\b[^\n]{0,80}\blet['\u2019]?s\s+call\s+it\b", re.I)
+# "I looked it up online", "I found this on Google": true only when a lookup ran for this very line.
+_DID_LOOKUP = re.compile(
+    r"\bi(?:['\u2019]ve|\s+have)?\s+(?:just\s+|already\s+|also\s+)?(?:googled\b|(?:looked|searched|checked|found)\b[^.?!:\n]{0,50}"
+    r"\b(?:online|(?:on|from)\s+(?:google|wikipedia|the\s+(?:web|internet))|(?:the\s+)?(?:web|internet))\b)", re.I)
+_HERE_FOUND = re.compile(r"\b(?P<h>here(?:['\u2019]s|\s+are|\s+is)\s+(?:[\w\-]+\s+){1,4}?)(?:that\s+)?i(?:['\u2019]ve|\s+have)?\s+(?:just\s+)?found\b"
+                         r"(?:\s+(?:online|on\s+(?:google|the\s+(?:web|internet))))?", re.I)
+_WILL_LOOK = re.compile(r"(?:^|(?<=\n)|(?<=[.!?] ))i(?:['\u2019]ll|\s+will)\s+(?:just\s+)?(?:look\s+up|search(?:\s+for)?|google|find)\b[^.?!\n]*[.!][ \t]*", re.I)
+
+
+def own_words(reply: str) -> str:
+    """A model answer, no lookup behind it, that presents what the model knows as something it found: the answer stays and the claim goes. 28 Dec: "I'll look up some recipes
+    from Google for you. Here are fifteen I found:" and fifteen recipes -> "Here are fifteen I know of:" and the same fifteen."""
+    from .speech import _ITEM, list_lines
+    t = _HERE_FOUND.sub(lambda m: m.group("h") + ("I know" if m.group("h").lower().split()[-1] == "what" else "I know of"), reply or "")
+    if list_lines(t):
+        t = _WILL_LOOK.sub("", t)
+        t = "\n".join("From what I know:" if _DID_LOOKUP.search(ln) and not _ITEM.match(ln) else ln for ln in t.split("\n"))
+    return t
+
+
+def claimed_unperformed(reply: str, looked_up: bool = False) -> bool:
+    """Does a model answer say it did something (sent, called, ordered, posted, set a reminder, downloaded, looked it up online...) that it has no tool to do? Only asked
+    when no tool ran. `looked_up`: ASH itself looked something up for this line, so "I found it online" is true."""
+    r = reply or ""
+    return bool(_DID.search(r) or _DID_RESULT.search(r) or (not looked_up and _DID_LOOKUP.search(r)))

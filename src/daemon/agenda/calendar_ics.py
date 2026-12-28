@@ -277,6 +277,8 @@ class Calendar:
         except Exception as e:
             self.stats["errors"] += 1
             logger.info("Calendar feed failed: %s", type(e).__name__)
+            # why, never the link itself: a calendar's secret address is as good as its password
+            logger.warning("Calendar feed failed: %s", "the link opens a web page, not an .ics calendar" if str(e) == "not a calendar" else type(e).__name__)
 
     def events_on(self, day: date) -> List[Event]:
         frm = datetime(day.year, day.month, day.day)
@@ -320,6 +322,10 @@ class Calendar:
 
     NOT_SET_UP = ("I'm not connected to a calendar yet. Add your calendar's .ics file or link in the console's "
                   "settings (calendar.files or calendar.urls) and I'll read it out.")
+    CANT_READ = ("I couldn't read your calendar, so I can't say what's on it. Check calendar.urls or calendar.files in the console's "
+                 "settings: the link has to be the .ics one. In Google Calendar that is Settings, your calendar, Integrate calendar, "
+                 "\u201cSecret address in iCal format\u201d.")
+    STILL_READING = "I'm still fetching your calendar -- ask me again in a moment."
 
     def hear(self, text: str, now: Optional[float] = None) -> Optional[str]:
         if not self.cfg.enabled:
@@ -331,6 +337,10 @@ class Calendar:
             return self.NOT_SET_UP       # said plainly, not handed to a model that would make up a schedule
         now = self.clock() if now is None else now
         self.refresh(now)
+        with self._lock:
+            loaded = bool(self._texts)
+        if not loaded:                       # no calendar was ever read: that is not an empty day
+            return self.STILL_READING if self.cfg.urls and not self.stats["errors"] else self.CANT_READ
         when = (m.group("when") or m.group("when2") or "today").lower()
         d = datetime.fromtimestamp(now).date() + (timedelta(days=1) if when == "tomorrow" else timedelta(0))
         ev = self.events_on(d)

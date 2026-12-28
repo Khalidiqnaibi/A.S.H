@@ -166,8 +166,15 @@ def strip_feelings(text: str) -> str:
 
 
 def shorten(text: str) -> str:
-    """The reply while repair mode is on: the first sentence that is an answer -- no feelings talk, no offers, no question back. Nothing left: NOTHING."""
-    parts = [x.strip() for x in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if x.strip()]
+    """The reply while repair mode is on: the first sentence that is an answer -- no feelings talk, no offers, no question back. Nothing left: NOTHING.
+    A list is the answer, so it is kept whole, under its own heading (26 Dec: of the three laws of robotics only the first was said)."""
+    from .voice.speech import list_lines
+    items = list_lines(text)
+    if items:
+        before = [ln.strip() for ln in text.split(items[0], 1)[0].split("\n") if ln.strip()]
+        head = before[-1] if before and not before[-1].endswith("?") and not _FLUFF.search(before[-1]) else ""
+        return "\n".join(([head] if head else []) + [ln.strip() for ln in items])
+    parts = [x.strip() for x in re.split(r"(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)\s+", (text or "").strip()) if x.strip()]
     keep = [x for x in parts if not x.endswith("?") and not _FLUFF.search(x)]
     return keep[0] if keep else NOTHING
 

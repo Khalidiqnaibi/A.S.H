@@ -285,6 +285,10 @@ def where_from(kb, text: str, last_name: str = "", now: float = 0.0) -> Optional
 _WHO_IS = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:but|so|and|ok(?:ay)?)\s+)?(?:please\s+)?(?:do\s+you\s+(?:know|remember)\s+)?"
                      r"(?:who\s*(?:is|was|'s|’s)|what\s+do\s+you\s+(?:know|remember)\s+about|tell\s+me\s+(?:about|more\s+about)|"
                      r"(?:do\s+you\s+)?know\s+(?:about|who\s+is))\s+(?P<n>" + _NAME + r")(?:\s*,?\s*ash)?\s*[.!?]*\s*$", re.I)
+# "Who is the family of Linda?" / "who's Linda's family?": the same record, asked for its ties. 22 and 26 Dec it was looked up on Wikipedia.
+_FAMILY_Q = re.compile(r"^\s*(?:(?:hey\s+)?ash[,\s]+)?(?:(?:but|so|and|ok(?:ay)?)\s+)?(?:please\s+)?(?:do\s+you\s+(?:know|remember)\s+)?"
+                       r"(?:who\s*(?:is|are|was|'s|’s)|tell\s+me\s+(?:more\s+)?about)\s+(?:(?:in\s+)?(?:the\s+)?(?:family|relatives)\s+of\s+(?P<n>" + _NAME + r")|"
+                       r"(?:in\s+)?(?P<p>[a-z][a-z\-]{1,19})['’]s\s+(?:family|relatives))(?:\s*,?\s*ash)?\s*[.!?]*\s*$", re.I)
 
 
 def who_is(kb, text: str, user: str = "") -> Optional[str]:
@@ -293,19 +297,23 @@ def who_is(kb, text: str, user: str = "") -> Optional[str]:
     said = role_is(kb, text)
     if said:
         return said
-    m = _WHO_IS.match(text or "")
+    family = _FAMILY_Q.match(text or "")
+    m = family or _WHO_IS.match(text or "")
     if m is None or kb is None:
         return None
-    name = m.group("n").strip()
+    name = (m.group("n") or m.groupdict().get("p") or "").strip()
     if not _ok_name(name):
         return None
     try:
         with kb._lock:
             p = dict(kb.people.get(norm(name)) or {})
-            if not p and " " not in name.strip():                 # "Linda" for "Linda Iqnaibi", when only one person has it
-                hits = [v for k, v in kb.people.items() if k.split()[:1] == [norm(name)]]
+            if " " not in name.strip():                           # "Linda" for "Linda Iqnaibi", when only one person has it
+                hits = [v for k, v in kb.people.items() if k.split()[:1] == [norm(name)] and k != norm(name)]
                 if len(hits) == 1:
-                    p = dict(hits[0])
+                    if not p:
+                        p = dict(hits[0])
+                    elif not p.get("relation"):                   # kept twice: the tie to a brother under "Linda", "your sister" under the full name
+                        p["relation"] = hits[0].get("relation") or ""
     except Exception:
         return None
     if not p:
@@ -319,7 +327,7 @@ def who_is(kb, text: str, user: str = "") -> Optional[str]:
         bits.append(f"{shown} is your {rel}")
     if desc:
         bits.append(desc if bits else f"{shown}: {desc}")
-    for other, label in list(between.items())[:2]:
+    for other, label in list(between.items())[:6 if family else 2]:
         bits.append(str(label))
     if not bits:
         return None

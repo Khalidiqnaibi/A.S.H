@@ -596,6 +596,8 @@ class LinesMixin:
         text = str(getattr(ev, "text", "") or "").strip()
         if not text or len(text.split()) > 30 or text.endswith("...") or self.privacy.paused:
             return False
+        if self._taste_asked(text) or self._kin_asked(text):
+            return False   # 26 Dec 16:27: "What is my favorite color?" was looked up on the web; what is theirs is never research
         if "?" not in text and not re.search(r"\b(?:what|who|whom|whose|why|how|when|where|which|can|could|do|does|did|is|are|was|were|tell|explain|define|describe|compare|learn|teach|show|give|list|about|difference|meaning|mean)\b", text, re.I):
             return False   # a bare statement ("Good luck.", "Not in class, so.") asks for nothing: nothing to look up
         if re.search(r"\b(?:click|press|tap|hit|type|scroll|switch\s+to|open|close|launch|until|untill|then\s+(?:click|press|hit))\b", text, re.I) and not text.rstrip().endswith("?"):

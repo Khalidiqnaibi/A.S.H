@@ -54,7 +54,10 @@ CORRECTION_S = 90.0            # a "no" this soon after a route's answer is abou
 VETO_SIM = 0.85                # how close a line must be to a vetoed one to be kept from the route
 MIN_ACC, MAX_ACC = 0.5, 0.85
 REPLAY_ROWS = 1500
-_NEG2 = re.compile(r"^\s*(?:that\s+(?:was|is)\s+(?:wrong|not\s+(?:right|it|what\s+i\s+wanted))|(?:wrong|not\s+the\s+right)\s+(?:one|thing|answer)|(?:stop|don'?t)\s+(?:doing\s+)?that|why\s+did\s+you\s+(?:do|say|open|switch|press)\b)", re.I)
+_NEG2 = re.compile(r"^\s*(?:that\s+(?:was|is)\s+(?:wrong|not\s+(?:right|it|what\s+i\s+wanted))|(?:wrong|not\s+the\s+right)\s+(?:one|thing|answer)|(?:stop|don'?t)\s+(?:doing\s+)?that|why\s+did\s+you\s+(?:do|open|switch|press)\b)", re.I)
+# What counts against a route. The same line again, or the same request in other words, is written to the log but blocks nothing: 26 and 28 Dec "What's on my calendar tomorrow?" after
+# "What's on my calendar?", and a second "Who is the brother of Linda?", each switched the right route off for half an hour.
+BLOCKING = ("corrected", "undone", "angry")
 
 _NEG = re.compile(r"^\s*(?:no+|nope|nah|wrong|that'?s\s+(?:not\s+(?:right|what\s+i\s+(?:asked|meant|said))|wrong|incorrect)|not\s+that|"
                   r"i\s+(?:didn'?t|did\s+not)\s+(?:ask|mean|say)\s+that|undo(?:\s+that)?|cancel\s+that)\b", re.I)
@@ -182,7 +185,8 @@ def _unlearn(rt, lines: Sequence[str], from_label: str, to_label: str) -> None:
 # ---- a correction after a route's answer ----------------------------------------------------------------------------------------------------------------
 def note_followup(rt, text: str, now: float) -> None:
     """Called for every line before it is routed: when it says the route that just answered was not it -- a "no" or "that's wrong", an undo, anger, the same line again, or the same request in
-    other words, within CORRECTION_S -- that is written to the decision log against the route, and the route is kept from answering that line for the next half hour (session_veto)."""
+    other words, within CORRECTION_S -- that is written to the decision log. Only the first three (BLOCKING) count against the route and keep it from answering that line for the next half hour
+    (session_veto)."""
     last = rt.__dict__.get("_route_last")
     if not last or not text:
         return
@@ -191,15 +195,33 @@ def note_followup(rt, text: str, now: float) -> None:
         return
     if taker not in OFFER_ROUTES and str(getattr(rt, "_last_out", "") or "").rstrip().endswith("?"):
         return                                                 # a "no" to a question the route asked is its answer, not a correction
+    if _answers_an_offer(rt, text, now - ts):
+        return                                                 # so is a "no" to "Say “no” to drop it", which has no question mark
     signal = "corrected" if (_NEG.match(text) or _NEG2.match(text)) else _reaction(rt, text, prev, now - ts)
     if not signal:
         return
     from . import routes as R
     R._decision_log(rt).add({"ts": round(now, 1), "event": "corrected", "route": taker, "text": prev, "said": text[:60], "signal": signal})
-    session_veto(rt, taker, prev, now)
-    if signal in ("rephrased", "repeated"):
-        session_veto(rt, taker, text, now)
+    if signal in BLOCKING:
+        session_veto(rt, taker, prev, now)
     rt.__dict__["_route_last"] = None
+
+
+def _answers_an_offer(rt, text: str, gap: float) -> bool:
+    """A bare yes or no while something ASH offered with its last answer is still waiting for one (dialogue.pending)."""
+    try:
+        from ..nlu import dialogue, yesno
+        if not (yesno.is_yes(text) or yesno.is_no(text)):
+            return False
+        return any(p.get("options") and float(p.get("age", 1e9)) <= gap + 5.0 for p in dialogue.pending(rt, rt.clock()))
+    except Exception:
+        logger.debug("offer check failed", exc_info=True)
+        return False
+
+
+def _is_correction(row: Dict[str, Any]) -> bool:
+    """A logged follow-up that counts against its route. Rows from before the signal was written down were all plain corrections."""
+    return row.get("event") == "corrected" and str(row.get("signal") or "corrected") in BLOCKING
 
 
 # ---- reading the log ----------------------------------------------------------------------------------------------------------------------------------
@@ -228,6 +250,8 @@ def analyse(rows: Sequence[Dict[str, Any]]):
         ts = float(r.get("ts", 0) or 0)
         day = int(ts // 86400)
         if r.get("event") == "corrected":
+            if not _is_correction(r):
+                continue                                       # said again or reworded: no evidence against the route
             s = per[str(r.get("route", ""))]
             s["corrected"] += 1
             s["cor_lines"].append(str(r.get("text", "")))
@@ -438,7 +462,7 @@ def _canaries(rt, ov: Overlay, rows: Sequence[Dict[str, Any]], now: float) -> in
         if ch.get("status") != "canary" or now - ch["at"] < CANARY_DAYS * 86400:
             continue
         taken = sum(1 for r in rows if r.get("taker") == ch["route"] and float(r.get("ts", 0)) > ch["at"])
-        cor = sum(1 for r in rows if r.get("event") == "corrected" and r.get("route") == ch["route"] and float(r.get("ts", 0)) > ch["at"])
+        cor = sum(1 for r in rows if _is_correction(r) and r.get("route") == ch["route"] and float(r.get("ts", 0)) > ch["at"])
         if taken < CANARY_MIN and ch["kind"] != "retire":
             continue
         rate = cor / max(1, taken)
