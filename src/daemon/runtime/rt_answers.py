@@ -67,6 +67,11 @@ class AnswersMixin:
             try:
                 if name == "privacy_on":
                     self.privacy.resume()
+                elif name == "voice_off":
+                    sp = self._speaker()
+                    if sp is not None and hasattr(sp, "set_voice_off"):
+                        sp.set_voice_off(False)
+                        logger.info("Timed voice_off is over: back on")
                 else:
                     sensor = {"mic_off": "microphone", "camera_off": "camera", "screen_off": "screenshot"}[name]
                     ok, why = self.set_sensor(sensor, True)
@@ -310,7 +315,7 @@ class AnswersMixin:
         # and "tell me what you suggest" 3 minutes late with "I don't have eyes". A kept question is answered only if nothing has happened since:
         # not if the person has said anything else to ASH in the meantime, and never one that is about what is in front of them.
         moved_on = float(getattr(self, "_last_said_t", 0.0) or 0.0) > float(d["at"]) + 5.0
-        about_now = bool(re.search(r"\b(?:screen|see|look(?:ing)?|watch(?:ing)?|diagram|window|camera|this|here|now|suggest|code)\b", d["text"], re.I))
+        about_now = bool(self._ABOUT_NOW.search(d["text"]))            # (rt_device.py: such a line is no longer kept in the first place)
         if moved_on or about_now:
             try:
                 self.response_sink(f"I couldn't get to “{d['text'][:80]}” in time, and you've moved on, so I won't answer it late. Ask it again if you still want it.",

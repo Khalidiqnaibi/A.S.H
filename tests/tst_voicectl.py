@@ -40,6 +40,8 @@ def v1_parse():
         "privacy mode": "privacy_on", "Go to privacy mode.": "privacy_on", "Go to privacy mode ash": "privacy_on",
         "go private": "privacy_on", "privacy off": "privacy_off", "resume": "privacy_off",
         "Turn off mic": "mic_off", "stop listening": "mic_off", "turn on the mic": "mic_on",
+        "Ash, mute your voice.": "voice_off", "turn off your voice": "voice_off", "voice on": "voice_on", "unmute your voice": "voice_on",
+        "Newt mic for five minutes.": "mic_off", "mute your voice for five minutes": "voice_off",
         "activate camera": "camera_on", "turn the camera off": "camera_off",
         "Turn on the screen capture": "screen_on", "turn off screen capture": "screen_off",
         "Go to sleep ash": "sleep", "quiet mode": "sleep", "wake up": "wake",

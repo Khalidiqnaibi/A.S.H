@@ -55,7 +55,8 @@ APPS: Dict[str, Tuple[str, str]] = {
     "vs code": ("code", "code.exe"), "vscode": ("code", "code.exe"), "visual studio code": ("code", "code.exe"),
     "file explorer": ("explorer", "explorer.exe"), "explorer": ("explorer", "explorer.exe"),
     "terminal": ("wt", "windowsterminal.exe"), "paint": ("mspaint", "mspaint.exe"),
-    "whatsapp": ("whatsapp:", "whatsapp.exe"), "telegram": ("tg:", "telegram.exe"),
+    "whatsapp": ("whatsapp:", "whatsapp.root.exe|whatsapp.exe"),          # the Store app runs as WhatsApp.Root.exe (29 Dec: open, and "I don't see it running yet")
+    "telegram": ("tg:", "telegram.exe"),
     "obsidian": ("obsidian:", "obsidian.exe"), "pycharm": ("pycharm64", "pycharm64.exe"),
     # Windows' own tools (4 Dec: "Open Task Manager." went to the language model)
     "task manager": ("taskmgr", "taskmgr.exe"), "settings": ("ms-settings:", "systemsettings.exe"), "control panel": ("control", "control.exe"),

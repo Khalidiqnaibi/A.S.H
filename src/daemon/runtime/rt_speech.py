@@ -857,6 +857,14 @@ class SpeechMixin:
             say = toggle("camera", name == "camera_on", "camera")
         elif name in ("screen_on", "screen_off"):
             say = toggle("screenshot", name == "screen_on", "screen capture")
+        elif name in ("voice_off", "voice_on"):
+            sp = self._speaker()                 # the same switch as the console's voice button (service.py)
+            if sp is None or not hasattr(sp, "set_voice_off"):
+                say = "There's no voice to turn off here -- my replies are text already."
+            else:
+                sp.set_voice_off(name == "voice_off")
+                say = ("Voice off -- my replies show as text only. Say \u201cvoice on\u201d to bring it back." if name == "voice_off"
+                       else "Voice on -- I'm speaking my replies again.")
         elif name == "sleep":
             already = bool(getattr(self.gate, "muted", False))          # done already: said, not done again (175 in ideas-2026-12-06-more.md)
             self.gate.mute(True)
@@ -928,7 +936,7 @@ class SpeechMixin:
             self._timed_back = [x for x in getattr(self, "_timed_back", []) if x[1] != name] + [(now + cmd.seconds, name)]
             mins = cmd.seconds / 60.0
             span = f"{int(round(mins))} minute{'s' if round(mins) != 1 else ''}" if mins >= 1 else f"{int(cmd.seconds)} seconds"
-            say = say.split(" Use its button")[0].split(" Type")[0].rstrip(".") + f". I'll turn it back on in {span}."
+            say = say.split(" Use its button")[0].split(" Type")[0].split(" Say \u201cvoice on")[0].rstrip(".") + f". I'll turn it back on in {span}."
         self.stats["voice_commands"] = self.stats.get("voice_commands", 0) + 1
         return self._control_say(ev, say)
 

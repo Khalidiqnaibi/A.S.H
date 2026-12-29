@@ -22,7 +22,9 @@ _WISH = [
     re.compile(_LEAD + r"(?:i\s+(?:want|need|would\s+like|'d\s+like)\s+(?:you|ash)\s+to\s+be\s+able\s+to|(?:you|ash)\s+(?:should|ought\s+to|must)\s+(?:also\s+)?be\s+able\s+to|(?:i\s+)?wish\s+(?:you|ash)\s+could|it\s+would\s+be\s+(?:great|nice|cool|useful|good)\s+if\s+(?:you|ash)\s+could|(?:you|ash)\s+should\s+(?:also\s+)?learn\s+to)\s+(?P<w>.{4,200})$", re.I),
     re.compile(_LEAD + r"(?:add|build|make)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:feature|ability|skill|capability)\s+(?:to|for|that|so\s+that|where)\s+(?P<w>.{4,200})$", re.I),
 ]
-_LIST = re.compile(_LEAD + r"(?:what\s+(?:have\s+i|did\s+i)\s+asked?\s+you\s+to\s+add|what(?:'s|\s+is)\s+on\s+(?:my|the)\s+wish\s*list|show\s+(?:me\s+)?(?:my|the)\s+wish\s*list|what\s+features\s+have\s+i\s+(?:asked|wished)\s+for)\W*$", re.I)
+# 29 Dec: "What are the things I told you to add?" was answered from a research paper.
+_LIST = re.compile(_LEAD + r"(?:what\s+(?:(?:are|were)\s+(?:all\s+)?the\s+(?:things|features)\s+(?:that\s+)?)?(?:have\s+i|did\s+i|i(?:['\u2019]ve|\s+have)?)\s+(?:ask(?:ed)?|tell|told)\s+(?:you|ash)\s+to\s+add"
+                   r"(?:\s+to\s+(?:you|yourself|ash))?|(?:tell|show|read|give)\s+(?:me\s+)?(?:all\s+)?(?:the|my)\s+wishes|list\s+(?:all\s+)?(?:the\s+|my\s+)?wishes|what\s+are\s+(?:all\s+)?(?:the|my)\s+wishes|what(?:'s|\s+is)\s+on\s+(?:my|the)\s+wish\s*list|show\s+(?:me\s+)?(?:my|the)\s+wish\s*list|what\s+features\s+have\s+i\s+(?:asked|wished)\s+for)\W*$", re.I)
 _FORGET_MANY = re.compile(_LEAD + r"(?:forget|drop|remove|delete|cancel)\s+(?:wish(?:es)?\s+)?(?:numbers?\s+)?(?P<ns>\d{1,3}(?:\s*(?:,|and|&|to|-|through)\s*\d{1,3})+)\W*$", re.I)
 _FORGET_BARE = re.compile(_LEAD + r"(?:forget|drop|remove|delete|cancel)\s+(?P<ns>\d{1,3}(?:\s*(?:,|and|&|to|-|through)\s*\d{1,3})*)\W*$", re.I)
 _FORGET_ALL = re.compile(_LEAD + r"(?:forget|drop|remove|delete|clear)\s+(?:all|every)\s+(?:of\s+)?(?:the\s+|my\s+)?wish(?:es)?\W*$", re.I)

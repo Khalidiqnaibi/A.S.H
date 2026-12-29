@@ -64,6 +64,7 @@ def t1_reading():
         ("I'm a huge fan of Hans Zimmer", "Hans Zimmer", 1),
         ("My favourite band is Radiohead", "Radiohead", 1),
         ("My favorite movie is Inception", "Inception", 1),
+        ("Adventure Time is my favorite show", "Adventure Time", 1),
         ("Interstellar is amazing", "Interstellar", 1),
         ("The Boys is so good", "The Boys", 1),
         ("Honestly I love rock and roll", "rock and roll", 1),

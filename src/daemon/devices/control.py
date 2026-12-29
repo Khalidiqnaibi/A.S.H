@@ -162,6 +162,9 @@ def pick_number(text: str):
 
 
 _WIN_MISHEARD = re.compile(r"(\b(?:click|press|hit|tap)\s+(?:the\s+)?win(?:dows?|d)?(?:\s+(?:and|plus|then|them))?\s+)(?:hub|hop|op|app)\b", re.I)
+# 29 Dec: "Click Windows End up." is "and" heard as "end" (the End key is not what was asked), and "Windows and up." / "Windows up." is the same shortcut with no "press" in front.
+_WIN_END = re.compile(r"(\b(?:click|press|hit|tap)\s+(?:the\s+)?win(?:dows?|d)?)\s+end\s+(?=(?:up|down|left|right|hub|hop|op|app)\b)", re.I)
+_WIN_BARE = re.compile(r"^\W*(?:(?:hey\s+)?ash[,\s]+)?win(?:dows?)?[,\s]+(?:(?:and|end|plus|then|them)\s+)?(?P<k>up|down|left|right|hub|hop)\W*$", re.I)
 
 
 def parse(text: str, title: str = "") -> Optional[Action]:
@@ -171,7 +174,12 @@ def parse(text: str, title: str = "") -> Optional[Action]:
         return None
     if "," in t and re.match(r"^\W*(?:hey\s+)?ash\W+(?:click|press)\b", t, re.I) and not re.search(r"\b(?:then|and|after)\b", t, re.I):
         t = re.sub(r"\s*,\s*", " ", t)                       # the recogniser puts commas between spoken words: "Ash, click, youtube." (8 Dec 14:55: "I don't know.")
-    t = _WIN_MISHEARD.sub(r"\1up", t)                        # "click Windows and Hub" is Windows+Up, said to a recogniser that heard "up" as "hub"
+    wb = _WIN_BARE.match(t)
+    if wb:
+        k = wb.group("k").lower()
+        t = "press windows and " + ("up" if k in ("hub", "hop") else k)
+    t = _WIN_END.sub(r"\1 and ", t)
+    t = _WIN_MISHEARD.sub(r"\1up", t)                       # "click Windows and Hub" is Windows+Up, said to a recogniser that heard "up" as "hub"
     bare = _BARE_KEY.match(t)
     if bare:
         # 3 Dec 11:25: "uparrow" and "up arrow" said alone went to the model ("That arrow just points nowhere..."); "click up arrow" a minute later worked.

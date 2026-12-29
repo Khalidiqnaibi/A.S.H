@@ -109,6 +109,10 @@ _MAIN = [(re.compile(_LEAD + _SUBJ + r"\s*" + _BE + _ADV + r"(?P<v>" + v + r")\s
 _FAVOURITE = re.compile(
     _LEAD + r"(?:(?:my)|" + _NAME + r"(?:'s|’s)|(?P<pro>his|her))\s+(?:all[- ]time\s+|current\s+)?"
     r"(?:favou?rite|fave)\s+(?P<k>[a-z][a-z \-]{1,24}?)\s+(?:is|was|are|has been)\s+(?P<obj>.+?)" + _END, re.I)
+# "Adventure Time is my favorite show": the same thing said the other way round (29 Dec: not kept as the favorite).
+_FAVOURITE_REV = re.compile(
+    _LEAD + r"(?:i\s+(?:think|guess|believe)\s+(?:that\s+)?)?(?P<obj>[^,.!?;]{2,60}?)\s+(?:is|are|has\s+been)\s+(?:(?:still|probably|definitely|really|actually|always|by\s+far)\s+)?"
+    r"my\s+(?:all[- ]time\s+|current\s+|absolute\s+)?(?:favou?rite|fave)\s+(?P<k>[a-z][a-z \-]{1,24}?)(?:\s+(?:ever|of\s+all\s+time|right\s+now|these\s+days|i\s+think))?" + _END, re.I)
 
 # "Interstellar is amazing" / "the new Dune was terrible": a taste about a named thing.
 _GOOD = (r"(?:amazing|awesome|incredible|brilliant|fantastic|excellent|great|so\s+good|really\s+good|the\s+best|"
@@ -283,6 +287,7 @@ class Found:
     when: str = ""
     by: str = "said"        # said | opinion | habit | action
     pronoun: str = ""       # he / she, resolved by the caller
+    fav: str = ""           # "show": said to be THE favorite of that kind, not only liked
 
 
 def _when_of(sentence: str) -> str:
@@ -330,7 +335,7 @@ def _read_clause(s: str) -> List[Found]:
                                  pronoun=who.lower() if who.lower() in ("he", "she") else ""))
 
     # Favourite: the clearest thing anyone says about taste.
-    m = _FAVOURITE.search(s)
+    m = _FAVOURITE.search(s) or _FAVOURITE_REV.search(s)
     if m:
         kindword = (m.group("k") or "").lower()
         who = (m.groupdict().get("name") or "")
@@ -341,6 +346,8 @@ def _read_clause(s: str) -> List[Found]:
                 kind = _kind_of(item, kindword + " " + s)
                 out.append(Found(subject=who, item=item, kind=kind, strength=0.95,
                                  by="said", pronoun={"his": "he", "her": "she"}.get(pro, "")))
+        if len(out) == 1:
+            out[0].fav = kindword.strip()
         if out:
             return out
 
@@ -574,6 +581,10 @@ class Taste:
                     if not f.item or "[" in f.item:
                         continue
                 line = self.record(key, name, is_user, f, now)
+                if line and is_user and f.fav:
+                    # Where _favourite looks for "what's my favorite show?".
+                    k = re.sub(r"\bcolour\b", "color", norm(f.fav))
+                    self.kb.store_fact("about favorite " + k, f"My favorite {k} is {f.item}", 200)
                 if line:
                     learned.append(line)
         if learned:

@@ -140,7 +140,7 @@ _UNPRIV = re.compile(_A + r"(?:you\s+can\s+)?(?:look|watch|read)\s+(?:at\s+)?" +
 
 def parse(text: str) -> Optional[Tuple[str, dict]]:
     """('full'|'move'|'which'|'look'|'private'|'unprivate', {where..., what}) or None."""
-    t = (text or "").strip()
+    t = re.sub(r"\s*,\s*", " ", (text or "").strip())          # the recogniser's commas: "Move, Stremio to the other screen." matched nothing (29 Dec)
     if not t or len(t) > 140:
         return None
     for kind, rx in (("which", _WHICH), ("private", _PRIV), ("unprivate", _UNPRIV), ("look", _LOOK), ("full", _FULL2), ("full", _FULL), ("move", _MOVE)):
@@ -210,6 +210,11 @@ class Monitors:
         cur = self.of(fw, mons) if fw else None
         if kind == "which":
             return f"This is on screen {cur.idx} of {len(mons)}." if cur else "I can't tell which screen this is on."
+        what, win = where.get("what") or "this", fw
+        if kind in ("move", "full") and what not in ("this", "it", "that", "window"):
+            win = next((w for w in self.m.windows() if what in w.title.lower()), None)
+            if win is not None:
+                cur = self.of(win, mons)                # "the other screen" is the one the NAMED window is not on, whatever is in front
         target, why = self.pick(where, mons, cur)
         if kind in ("private", "unprivate"):
             if target is None:
@@ -228,12 +233,8 @@ class Monitors:
             return "That window is on the privacy blocklist, so I won't move it."
         if target is None:
             return why
-        what = where.get("what") or "this"
-        win = fw
-        if what not in ("this", "it", "that", "window"):
-            win = next((w for w in self.m.windows() if what in w.title.lower()), None)
-            if win is None:
-                return f"I can't find a {what} window to move."
+        if win is None and what not in ("this", "it", "that", "window"):
+            return f"I can't find a {what} window to move."
         if win is None:
             return "I can't find the window in front."
         if not self.m.move(win.title, target, maximise=(kind == "full")):

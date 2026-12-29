@@ -322,6 +322,9 @@ class DeviceMixin(MacroMixin):
         except Exception:
             return False
 
+    # A line about what is in front of the person right now: never answered late (_deferred_step, rt_answers.py), so never promised either.
+    _ABOUT_NOW = re.compile(r"\b(?:screen|see|look(?:ing)?|watch(?:ing)?|diagram|window|camera|this|here|now|suggest|code)\b", re.I)
+
     def _defer_for_memory(self, prompt: str, ev) -> Optional[str]:
         """With memory at or over `defer_mem_pct` (the daemon sets 92) a line that would go to the language model is not sent: 29 Nov, at 95% the model failed ("cancelled") after two minutes of
         "One sec" and "Still working on it". It is kept, and answered by `_deferred_step` when memory is back under; what to say now is returned (None: not deferred)."""
@@ -339,6 +342,9 @@ class DeviceMixin(MacroMixin):
         words = re.findall(r"[A-Za-z0-9']+", prompt)
         if len(words) < 4 and "?" not in prompt:
             return (f"Memory is at {used:.0f}%, too low to think about that right now, and it was too short for me to keep -- say it again in a little while.")
+        if self._ABOUT_NOW.search(prompt):
+            # 29 Dec: a question about the Wordle on the screen was "kept", then dropped when memory freed up.
+            return (f"Memory is at {used:.0f}%, too low to think about that right now. It's about what's in front of you, so I won't keep it for later -- ask me again in a little while.")
         q = self.__dict__.setdefault("_deferred", [])
         if len(q) >= 3:
             return (f"Memory is at {used:.0f}% and I'm already holding three questions for it -- ask again in a few minutes. Rules and memory still work: try “what can you do”.")

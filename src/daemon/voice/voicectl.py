@@ -10,6 +10,8 @@ Controlling ASH by voice -- what the console's buttons do, said out loud.
     turn off the mic / stop listening      just the microphone
     turn on / off the camera               (on only when said to ASH)
     turn on / off screen capture           (on only when said to ASH)
+    mute your voice / voice off            replies show as text only; "voice on"
+                                           brings the voice back
     go to sleep / quiet mode               nothing volunteered, sleepy face;
                                            "wake up" ends it
     turn off / shut down                   asks first, then stops the daemon
@@ -55,6 +57,11 @@ _RULES = [
     ("screen_off", r"(?:turn|switch)\s+off\s+(?:the\s+)?screen\s*(?:capture|shots?|reading)|(?:disable|stop)\s+(?:the\s+)?"
                    r"screen\s*(?:capture|shots?|reading)|(?:turn|switch)\s+(?:the\s+)?screen\s*(?:capture|shots?|reading)\s+off"
                    r"|screen\s*(?:capture|shots?)\s+off"),
+    # 29 Dec 08:45: "Ash, mute your voice." matched nothing here, went on to the nearest meaning, and the MICROPHONE was turned off. This is the console's own voice switch: replies become text only.
+    ("voice_off", r"mute\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)|(?:turn|switch|shut)\s+off\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)"
+                  r"|(?:turn|switch|shut)\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)\s+off|(?:your\s+)?voice\s+off"),
+    ("voice_on", r"un-?mute\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)|(?:turn|switch)\s+(?:back\s+)?on\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)"
+                 r"|(?:turn|switch)\s+(?:your|the)\s+(?:voice|speech|text\s+to\s+speech|tts)\s+(?:back\s+)?on|(?:your\s+)?voice\s+(?:back\s+)?on"),
     ("sleep", r"mute(?:\s+(?:yourself|ash))?|go\s+to\s+sleep|(?:time\s+to\s+)?sleep\s+now|take\s+a\s+nap|quiet\s+mode|do\s+not\s+disturb|"
               r"be\s+quiet\s+for\s+a\s+(?:while|bit)|stop\s+talking\s+for\s+a\s+while"),
     ("wake", r"wake\s+up|you\s+can\s+talk\s+again|un-?mute(?:\s+yourself)?|end\s+quiet\s+mode"),
@@ -164,7 +171,7 @@ class Command:
     @property
     def turns_on(self) -> bool:
         """Turning something on (or showing a face) needs a line meant for ASH."""
-        return self.name in ("privacy_off", "mic_on", "camera_on", "screen_on", "wake", "shutdown", "restart", "face", "faces", "face_mix",
+        return self.name in ("privacy_off", "mic_on", "camera_on", "screen_on", "voice_on", "wake", "shutdown", "restart", "face", "faces", "face_mix",
                              "status")
 
 
@@ -172,7 +179,7 @@ class Command:
 # switched back on by itself. Only the ones that make ASH more private take a time.
 _DUR = re.compile(r"[,\s]+(?:for|until|till|in)\s+(?:the\s+next\s+)?(?:(?P<a>an?|one)|(?P<n>\d+(?:\.\d+)?))\s*"
                   r"(?P<u>hours?|hrs?|minutes?|mins?|seconds?|secs?)\s*[.!?]*\s*$", re.I)
-TIMED = ("mic_off", "camera_off", "screen_off", "privacy_on")
+TIMED = ("mic_off", "camera_off", "screen_off", "privacy_on", "voice_off")
 
 _SHUTDOWN_WHY = re.compile(_A + r"(?:shut\s*down|shut\s+(?:yourself|ash)\s+down|turn\s+(?:yourself\s+)?off)[,.\s]+(?:because|since|so|i\s+need|need\s+to|we\s+need|i\s+have\s+to|to\s+\w+|for\s+\w+)\b[^?]*$", re.I)
 
@@ -182,7 +189,8 @@ def parse(text: str) -> Optional[Command]:
         return None
     from ..nlu.numwords import digits
     t = digits(t)
-    t = re.sub(r"\bmute\s*((?:the\s+|your\s+)?)mi(?:ke|c)\b", r"mute \1mic", t, flags=re.I)      # 22 Dec "Mutemike for 10 minutes": the timed form was missed, and the mic went off with no way back
+    # 22 Dec "Mutemike for 10 minutes": the timed form was missed, and the mic went off with no way back. 29 Dec "Newt mic for five minutes": the same command, "mute" heard as "newt".
+    t = re.sub(r"\b(?:mute|newt|moot|mewt)\s*((?:the\s+|your\s+)?)mi(?:crophone|ke|c)\b", r"mute \1mic", t, flags=re.I)
     seconds = 0.0
     m = _DUR.search(t)
     if m:
@@ -228,6 +236,20 @@ def claimed_action(reply: str) -> bool:
     """Does a model answer claim to have done (or be doing) something that
     only a voice command can do?"""
     return bool(_CLAIM.search(reply or ""))
+
+
+# 29 Dec, both from the model with no window touched: "You moved the display to another screen." and "Alright, I'll move Stremio to the other screen." Only monitors.py moves a window. Sentence starts
+# only, so "you can say: move it to the other screen" and "if you moved it to the other screen" are not claims.
+_CLAIM_MOVE = re.compile(r"(?:^|(?<=[.!?;:])\s+|\n)\s*(?:(?:all\s*right|okay|ok|sure|done|great|got\s+it|yes|and|now|so)\b[,.!]*\s+)*"
+                         r"(?:i(?:['\u2019]ve|\s+have)?\s+(?:just\s+|already\s+|now\s+)?moved|i(?:['\u2019]ll|\s+will)\s+(?:just\s+|now\s+)?move|i(?:['\u2019]m|\s+am)\s+(?:just\s+|now\s+)?moving"
+                         r"|you(?:['\u2019]ve|\s+have)?\s+(?:just\s+|already\s+)?moved|moved|moving)\s+[^.!?\n]{1,50}?\s+(?:on)?to\s+(?:the\s+|your\s+|my\s+)?"
+                         r"(?:(?:other|another|second|left|right|main|primary|first|external)\s+(?:screen|display|monitor)|(?:screen|display|monitor)\s+(?:\d|one|two|three))\b", re.I)
+NOT_MOVED = ("I haven't moved anything. Say it as a command -- \u201cmove Stremio to the other screen\u201d -- and I'll do it.")
+
+
+def claimed_move(reply: str) -> bool:
+    """Does a model answer say a window was, or is about to be, moved to another screen?"""
+    return bool(_CLAIM_MOVE.search(reply or ""))
 
 
 # A model answer that STATES whether a device is on: "Mic and camera are both already off." (said at 22:22 while the microphone was on -- it was

@@ -55,11 +55,12 @@ def main():
     rt = tm.rig()
     rt.cfg.defer_mem_pct = 92.0
     rt._memory_percent = lambda: 95.0
-    rt.say("tell me what you suggest for this diagram")
+    used, said = rt.say("tell me what you suggest for this diagram")
+    check("a question about what is in front of them is not promised an answer later", not used and said and "won't keep it" in said[-1] and not getattr(rt, "_deferred", []), f"{used} {said}")
     rt._memory_percent = lambda: 40.0
     n = len(rt.calls)
     rt._deferred_step(rt.clock())
-    check("a question about what is in front of them is never replayed against a later screen", len(rt.calls) == n and not rt._deferred, str(rt.calls[n:]))
+    check("and is never replayed against a later screen", len(rt.calls) == n and not getattr(rt, "_deferred", []), str(rt.calls[n:]))
     print("\n=== D2c. A fragment is not kept ===")
     rt = tm.rig()
     rt.cfg.defer_mem_pct = 92.0

@@ -1042,6 +1042,12 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
             logger.info("Model claimed an action it cannot do -- replaced: %r", text[:120])
             text = voicectl.HONEST
             _steps.append(("claimed an action only the voice commands can do", False))
+        elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow"
+                and not getattr(self, "_last_tool_used", False) and voicectl.claimed_move(text)):
+            # "Alright, I'll move Stremio to the other screen." (29 Dec): no window was touched, only the rule in monitors.py moves one.
+            logger.info("Model claimed a window move that did not happen -- replaced: %r", text[:120])
+            text = voicectl.NOT_MOVED
+            _steps.append(("claimed an action only the voice commands can do", False))
         elif (text and meta.get("addressed") and str(meta.get("pathway", "")).lower() == "slow" and self._device_claim_fixed(text)):
             # "Mic and camera are both already off", said while the microphone was on: the model cannot see the sensors, so what it says
             # about them is checked against what they are.

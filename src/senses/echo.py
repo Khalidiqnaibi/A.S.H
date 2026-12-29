@@ -37,6 +37,9 @@ OVERLAP = 0.6           # share of heard words found in what ASH said
 _STOP = {"the", "a", "an", "and", "or", "to", "of", "is", "it", "i", "you", "in", "on", "for", "that", "this"}
 _YES_NO = {"yes", "yeah", "yep", "no", "nope", "ok", "okay", "sure"}
 _INVITES = re.compile(r"\byes\s+or\s+no\b|\bsay\W{1,4}(?:yes|no|ok(?:ay)?)\b", re.I)      # 'Say "yes" and I will': a "Yes." said over the end of it is the answer
+# A line that asks for a repeat ("I'm not sure I heard “windows and up” right -- say it again"): the repeat is made of the same words, so only the asking part of the line gives an echo away.
+_AGAIN = re.compile(r"\bsay\s+(?:it|that|the\s+rest)\b|\brepeat\b|\bcome\s+again\b|\bone\s+more\s+time\b", re.I)
+_ASKING = {"sure", "heard", "again", "sorry", "caught", "repeat", "lost", "rest"}
 
 
 def words(text: str) -> List[str]:
@@ -61,7 +64,8 @@ class EchoGuard:
             if self._said and not self._said[-1]["done"]:      # a new line cuts off the one still being said
                 self._said[-1].update(end=max(self._said[-1]["start"], start), done=True)
             self._said.append({"words": ws, "start": start, "end": start + dur, "dur": dur, "done": False,
-                               "asked": (text or "").rstrip().endswith("?"), "invites": bool(_INVITES.search(text or ""))})
+                               "asked": (text or "").rstrip().endswith("?"), "invites": bool(_INVITES.search(text or "")),
+                               "again": bool(_AGAIN.search(text or ""))})
 
     def done(self, at: Optional[float] = None):
         """ASH stopped speaking (finished, or was cut off)."""
@@ -92,6 +96,12 @@ class EchoGuard:
                 # contains the word and it came after ASH finished; an echo only if ASH said just that
                 continue
             if s["invites"] and set(ws) <= _YES_NO:
+                continue
+            if s["again"] and not set(ws) & _ASKING:
+                continue                         # asked to say it again, and it was
+            if s["done"] and duration and s["end"] + TAIL_S - began < 0.5 * duration:
+                # ASH had stopped (finished, or was talked over) before half of this was said: the rest cannot be ASH's voice. 29 Dec: "Click Windows and up.", said over ASH reading it
+                # back, stopped ASH 0.2 s in -- and was then dropped as ASH's own words.
                 continue
             # Still being said, as far as anyone told us: the guess at its length may be short (and the first words take a moment to come out).
             end = s["end"] if s["done"] else max(s["end"], s["start"] + 1.5 * s["dur"] + 2.0)

@@ -49,6 +49,8 @@ def main():
     check("what's on my other screen lists the windows there", "Spotify Premium" in mo.hear("what's on my other screen"))
     check("don't look at screen 2 excludes it, and 'what's on' then refuses", "won't look at screen 2" in mo.hear("don't look at screen 2") and 2 in mo.excluded and "asked me not to" in mo.hear("what's on screen 2"))
     check("an ordinary sentence is not a monitor line", monitors.parse("the screen in the cinema was huge") is None and monitors.parse("I moved to another city") is None)
+    check("the recogniser's comma does not hide the command", (monitors.parse("Move, Stremio to the other screen.") or ("",))[0] == "move")
+    check("the other screen is the one the named window is not on", mo.hear("Move, Spotify to the other screen.") == "Moved it to screen 1." and fm.moved[-1][0] == "Spotify Premium", str(fm.moved[-1:]))
     one = monitors.Monitors(type("M", (FakeMachine,), {"__init__": lambda s: FakeMachine.__init__(s) or setattr(s, "mons", s.mons[:1])})())
     check("one screen only: says so", one.hear("move this to my other screen") == "I only see one screen.")
     print("\n=== S2. Music ===")

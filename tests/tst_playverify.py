@@ -32,6 +32,9 @@ def main():
     rt = with_np([])
     say = rt._verify_playing("Playing.", wait_s=0.3)
     check("nothing came on: said plainly, with what to do", say.startswith("I pressed play, but nothing seems to be playing"), say)
+    rt._front_title = lambda: "Stremio - Freedom to Stream"
+    say = rt._verify_playing("Playing.", wait_s=0.1)
+    check("Stremio in front: it can't tell, and says so", "can't tell from here whether the video is running" in say, say)
     rt = tm.rig()
     check("no sensor: the key press is said, not a claim", rt._verify_playing("Playing.", wait_s=0.1) == "Pressed play.")
     print("\n" + ("ALL PASS" if tw.OK else "FAILED"))

@@ -282,7 +282,8 @@ def forget_subject(name: str, kb=None, entities=None, wonderer=None, now: Option
                 gone.append("the routine")
             facts = getattr(kb, "facts", None)
             if facts:
-                for k in [k for k, v in facts.items() if n in norm(k).split() or n == norm(k) or n == norm(str(v))]:
+                for k in [k for k, v in facts.items() if n in norm(k).split() or n == norm(k) or n == norm(str(v))
+                          or (norm(k).startswith("about favorite ") and norm(str(v)).endswith(" is " + n))]:          # "My favorite show is X" goes when X is forgotten
                     del facts[k]
                     if "what it noted about them" not in gone:
                         gone.append("what it noted about them")
