@@ -49,7 +49,7 @@ import threading
 import types
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from src.senses import address
@@ -324,6 +324,9 @@ class AmbientConfig:
     knowing: bool = False                        # learn an unknown concept of a question before answering it (knowing.py); the daemon turns it on, a bare runtime (tests) leaves it off: it uses the network
     graph_path: Optional[str] = None             # state/graph.db: the relationship graph (graphstore.py); None = in memory
     network_cache_path: Optional[str] = None     # state/net_cache.json: a search or a requirements page asked twice in a day is sent once (net.cached)
+    study_local_files: bool = False                  # permission: read new/changed files in study_folders while away
+    study_online: bool = False                       # permission: look queued things up while away (being on Wi-Fi is not permission)
+    study_folders: List[str] = field(default_factory=list)
     network_path: Optional[str] = None           # state/network.jsonl: every request that left this computer (net.py)
     inventory_path: Optional[str] = None         # state/apps.json: the installed apps and games, read once a day (inventory.py)
     repair_path: Optional[str] = None            # where the lines that led to it are kept (state/failures.jsonl)
@@ -1610,7 +1613,7 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
             self._step("life", self._life_steps, now)
             self._step("skill triggers", self._skill_trigger_step, now)
             self._step("life presence", self._life_presence_step, now)
-            self._step("learning", self._learn_step, now)
+            self._step("study", self._study().tick, now, idle_s)
             self._step("scheduled pipes", self._pipe_schedule_step, now)
             self._step("deferred questions", self._deferred_step, now)
             self._step("tips", self._tip_step, now)

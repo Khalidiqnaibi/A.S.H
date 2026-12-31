@@ -287,6 +287,10 @@ textarea::placeholder { color: var(--muted); }
 .drawer ul.upto li { margin: 0 0 var(--s3); font-size: var(--fs-sm); }
 .drawer ul.upto b { display: block; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
 .drawer ul.upto span { display: block; color: var(--text); overflow-wrap: anywhere; }
+.drawer input.slider { appearance: none; width: 36px; height: 20px; border-radius: 10px; background: var(--muted); position: relative; cursor: pointer; flex: none; }
+.drawer input.slider::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.drawer input.slider:checked { background: var(--accent); }
+.drawer input.slider:checked::after { left: 18px; }
 .drawer .none { color: var(--muted); font-size: var(--fs-sm); }
 .drawer h3 { font-size: var(--fs-sm); margin: var(--s4) 0 var(--s2); color: var(--text); }
 .setrow { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); font-size: var(--fs-sm); flex-wrap: wrap; }
@@ -789,6 +793,7 @@ function renderSettings() {
     let inp;
     if (s.type === "bool") {
       inp = el("input"); inp.type = "checkbox"; inp.checked = !!s.value;
+      if (s.group === "Permissions") { inp.className = "slider"; inp.setAttribute("role", "switch"); }
       inp.onchange = () => changeSetting(s.key, inp.checked ? "on" : "off");
       row.append(lab, inp);
     } else if (s.type === "choice") {

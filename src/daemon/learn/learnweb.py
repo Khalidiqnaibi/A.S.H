@@ -891,11 +891,7 @@ def _save(store: Store, concept: str, summary: str, source: str, teach) -> None:
         store.queue.remove(concept)
     if teach is not None:
         try:
-            steps = howto_steps(summary) if procedural(concept) else []
-            if steps:                            # a how-to ASH can carry out: the steps themselves, run by the skill runner (first runs read back and need a yes)
-                store.items[concept]["steps"] = len(steps)
-                teach({"phrase": concept, "slots": [], "steps": steps})
-                return
+            # Web text never becomes a command: the skill is a fixed search for the words the person used, not steps taken from the page.
             teach({"phrase": concept, "slots": [], "steps": [{"do": "search", "engine": "google", "q": concept}, {"do": "click_first_result"}, {"do": "read_title"}]})
         except Exception:
             pass

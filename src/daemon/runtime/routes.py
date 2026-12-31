@@ -164,6 +164,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_play_step", NOT_LOOSE, HAS_PLAY),
     Route("_ask_followthrough"),
     Route("_ctlmore_request"),
+    Route("_study_request", NOT_LOOSE),
     Route("_backchannel_request", NOT_LOOSE),
     Route("_asks_request", NOT_LOOSE),
     Route("_redo_request", NOT_LOOSE),

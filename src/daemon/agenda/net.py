@@ -12,7 +12,8 @@ ends in exactly one of four ways, and the words ASH uses follow it:
     down      no network at all (no route, DNS, timeout before any answer) -- and only then "no connection" / "I'm offline"
 
 Every request is written to state/network.jsonl (when, host, why, the query -- never a body) so "what did you send out today?" is answered from the record:
-the promise that ASH only goes online when asked is checkable. `online()` is a cached TCP probe (nothing is sent).
+what left this computer is checkable. ASH goes online when asked, and -- only if the person switched
+on "permission: online" -- to study queued topics while they are away (those rows say "background study"). `online()` is a cached TCP probe (nothing is sent).
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
 _UA = "ASH-local-assistant/1.0"
 _lock = threading.Lock()
+_tag = threading.local()
 _state: Dict[str, Any] = {"log": None, "probe": None, "at": -1e18, "up": True, "clock": time.time, "cache": None, "mem": {}}
 
 
@@ -46,6 +49,17 @@ def configure(log_path: Optional[str] = None, probe: Optional[Callable[[], bool]
         _state["at"] = -1e18
     if clock is not None:
         _state["clock"] = clock
+
+
+@contextmanager
+def tagged(label: str):
+    """Requests made by this thread inside the block are recorded as `label: why`."""
+    old = getattr(_tag, "label", "")
+    _tag.label = label
+    try:
+        yield
+    finally:
+        _tag.label = old
 
 
 def _tcp_probe(timeout: float = 2.0) -> bool:
@@ -113,6 +127,9 @@ def _log(res: Result, url: str):
 def fetch(url: str, why: str, timeout: float = 6.0, headers: Optional[Dict[str, str]] = None, limit: int = 2_000_000,
           opener: Optional[Callable[..., Any]] = None) -> Result:
     """One GET. Never raises: the Result says what happened. `why` is the plain reason ("game requirements"), kept in the record."""
+    label = getattr(_tag, "label", "")
+    if label:
+        why = f"{label}: {why}"
     host = urllib.parse.urlparse(url).netloc
     req = urllib.request.Request(url, headers={"User-Agent": _UA, **(headers or {})})
     try:

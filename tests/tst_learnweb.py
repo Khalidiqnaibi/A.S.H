@@ -173,7 +173,7 @@ def main():
     check("in the runtime, offline: learned from the pack, by rule, no model", not used and rt._learn_store().items.get("use linux pipes", {}).get("source") == "my offline knowledge pack", f"{used} {said} {rt._learn_store().items}")
     from src.daemon import ambient
     src = inspect.getsource(ambient.AmbientRuntime._social_step)
-    check("the life-presence step is on the tick (it was shadowed by the camera step of the same name)", "_life_presence_step" in src and "_learn_step" in src)
+    check("the life-presence step is on the tick (it was shadowed by the camera step of the same name)", "_life_presence_step" in src and "_study().tick" in src)
     check("the two steps are different methods", ambient.AmbientRuntime._life_presence_step is not ambient.AmbientRuntime._presence_step)
 
     print("\n=== L9. Something to do is learned as steps, not a definition (5 Dec 23:13) ===")

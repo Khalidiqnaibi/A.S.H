@@ -35,6 +35,9 @@ PART = {
 
 # key -> (type, label, group). Types: bool, str, secret, list (comma separated).
 SETTINGS: Dict[str, Tuple[str, str, str]] = {
+    "permissions.local_files": ("bool", "Permission: local files (read the folders below while I'm away)", "Permissions"),
+    "permissions.online": ("bool", "Permission: online (look things up while I'm away; every request is logged)", "Permissions"),
+    "permissions.folders": ("folders", "Allowed folders, comma separated", "Permissions"),
     "identity.user_name": ("str", "Your name (what ASH calls you)", "You"),
     "wondering.enabled": ("bool", "Ask about things it doesn't know", "Talking"),
     "free_moments.enabled": ("bool", "Speak up at free moments", "Talking"),
@@ -214,6 +217,9 @@ def current(runtime, key: str, saved: Optional[Dict[str, Any]] = None) -> Any:
     name = _name(key)
     part = _part(runtime, key)
     val: Any = None
+    if key in PERMISSIONS:
+        v = getattr(getattr(runtime, "cfg", None), PERMISSIONS[key], None)
+        return list(v or []) if key == "permissions.folders" else bool(v)
     if key == "identity.user_name":
         return str(getattr(getattr(runtime, "ash", None), "user", "") or _saved(saved or {}, key) or "")
     if key == "search.engine":
@@ -259,6 +265,9 @@ def current(runtime, key: str, saved: Optional[Dict[str, Any]] = None) -> Any:
 def apply(runtime, key: str, value: Any) -> bool:
     """Change the running daemon. False if that part is not running (it will
     be after a restart)."""
+    if key in PERMISSIONS:
+        setattr(runtime.cfg, PERMISSIONS[key], list(value) if key == "permissions.folders" else bool(value))
+        return True
     if key == "llm.gpu":
         # Read on every call to the model, so it takes effect at once.
         if value:
@@ -367,11 +376,20 @@ def listing(runtime, path: Optional[str]) -> List[Dict[str, Any]]:
     return out
 
 
-LIVE = ("llm.gpu", "identity.user_name", "search.engine", "llm.model", "llm.threads", "mic.second_pass", "notifications.enabled")
+PERMISSIONS = {"permissions.local_files": "study_local_files", "permissions.online": "study_online", "permissions.folders": "study_folders"}
+
+LIVE = (*PERMISSIONS, "llm.gpu", "identity.user_name", "search.engine", "llm.model", "llm.threads", "mic.second_pass", "notifications.enabled")
 
 
 def apply_saved(runtime, saved: Dict[str, Any]) -> None:
     """At start: the saved values of the settings no part reads from daemon.json itself (the model, its threads, the second speech pass)."""
+    for key in PERMISSIONS:
+        v = _saved(saved or {}, key)
+        if v is not None:
+            try:
+                apply(runtime, key, parse(key, v))
+            except Exception:
+                logger.warning("could not apply the saved %s; it stays off", key, exc_info=True)
     for key in ("llm.model", "llm.threads", "mic.second_pass", "notifications.enabled"):
         v = _saved(saved or {}, key)
         if v is None or v == "":

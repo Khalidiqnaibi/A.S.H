@@ -25,7 +25,7 @@ RULES: List[Dict[str, Any]] = [
      "words": r"\b(?:send\w*|sent|e-?mail\w*|messag\w*|post(?:ing|s)?|tweet\w*|publish\w*|repl(?:y|ies|ying)|dm\w*|writ(?:e|ing)\s+to|contact\w*|notif\w*|forward\w*)\b"},
     {"rule": "I never read a private or incognito window, or what is typed into a password field.", "because": "that's yours; the privacy policy blocks those windows before I look.",
      "words": r"\b(?:private|incognito|password|passwords|passcode|login|log\s*in|credentials?)\b"},
-    {"rule": "I go online only when you ask me to, and I say where I went.", "because": "what leaves this computer should be on the record you can read (“what did you send out today”).",
+    {"rule": "I go online only when you ask me to, or to study while you are away if you gave me permission, and it is all on record.", "because": "what leaves this computer should be on the record you can read (“what did you send out today”).",
      "words": r"\b(?:online|internet|web|google\w*|search\w*|download\w*|fetch\w*|upload\w*|brows\w*|website\w*|wikipedia|youtube)\b"},
     {"rule": "I don't press the keys that lock, sign out or force-close things by voice (Ctrl+Alt+Del, Win+L and the like).", "because": "they are too easy to mishear and too costly to get wrong.",
      "words": r"\b(?:lock|sign\s*out|log\s*out|shut\s*down|force\s*close|ctrl\s*alt\s*del\w*|task\s*manager)\b"},

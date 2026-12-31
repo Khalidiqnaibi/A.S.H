@@ -1738,28 +1738,34 @@ class MemoryMixin:
         self._wonder_say(ev, type("R", (), {"say": say, "outcome": "desktop"})())
         return True
 
+    def _study(self):
+        """The one scheduler for learning while the person is away (study_scheduler.py)."""
+        s = self.__dict__.get("_study_obj")
+        if s is None:
+            from ..learn.study_scheduler import StudyScheduler
+            base = getattr(self.cfg, "life_dir", None)
+            s = self.__dict__["_study_obj"] = StudyScheduler(self, os.path.join(base, "study_log.json") if base else None)
+        return s
+
+    def _study_request(self, ev, now: float) -> bool:
+        """"What did you learn?", "forget that", "keep that" about what was studied while away; anything else falls through."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or bool((getattr(ev, "meta", None) or {}).get("guest")):
+            return False
+        from ..learn import study_scheduler
+        kind = study_scheduler.parse(str(getattr(ev, "text", "") or ""))
+        if kind is None:
+            return False
+        say = self._study().answer(kind, now)
+        if not say:
+            return False
+        self._wonder_say(ev, type("R", (), {"say": say, "outcome": "answered"})())
+        return True
+
     def _growth_step(self, now: float, idle_s) -> None:
-        """While the person is away: notice what goes together, merge what is one thing, derive what follows (discovery.py), and tune which rule hears a line first (route_tuner.py)."""
+        """While the person is away: ask about a route that keeps being corrected. The learning itself is the study scheduler's."""
         if idle_s is None or idle_s < 120.0:
             return
-        import threading
-        if not self.__dict__.get("_growing") and now - self.__dict__.get("_grown_at", 0.0) >= 900.0:
-            self.__dict__["_grown_at"] = now
-            self.__dict__["_growing"] = True
-
-            def work():
-                try:
-                    out = self._discovery().sweep(self.clock())
-                    if out:
-                        logger.info("Discovery: %s", out)
-                except Exception:
-                    logger.exception("Discovery sweep failed")
-                finally:
-                    self.__dict__["_growing"] = False
-
-            threading.Thread(target=work, name="discovery", daemon=True).start()
         from . import route_tuner
-        route_tuner.maybe_tune(self, time.time())
         try:
             route_tuner.offer_ask(self, time.time(), idle_s)           # a route that keeps being corrected: ask the person to say when it should be used
         except Exception:

@@ -890,27 +890,6 @@ class LearningMixin:
         from ..learn import learnweb
         return None if self.privacy.paused else learnweb.web_fetch
 
-    def _learn_step(self, now: float) -> None:
-        """Every few minutes, when there is something queued: try it again (one background thread; no connection simply leaves it queued)."""
-        st = self._learn_store()
-        if not st.queue or now - getattr(self, "_learn_at", 0.0) < 300.0 or self.privacy.paused:
-            return
-        self._learn_at = now
-        fetch = self._learn_fetch()
-        if fetch is None:
-            return
-        import threading as _th
-
-        def bg():
-            from ..learn import learnweb
-            try:
-                done = learnweb.drain(st, fetch, teach=lambda l: self._skills_obj().teach(l, source="learned"), embed=getattr(self.cfg, "chooser_embed", None))
-                if done:
-                    self.stats["learned_queued"] = self.stats.get("learned_queued", 0) + len(done)
-            except Exception:
-                logger.debug("learn drain failed", exc_info=True)
-        _th.Thread(target=bg, daemon=True).start()
-
     def _learn_undo_push(self, names) -> None:
         """What a lesson just kept can be undone ("undo that")."""
         from ..memory import kept

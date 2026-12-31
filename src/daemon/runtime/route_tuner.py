@@ -451,9 +451,8 @@ def _revert(data: Dict[str, Any], ch: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _needs_ok(ch: Dict[str, Any]) -> bool:
-    """A route that only reads can be made easier to reach by itself; one that does things (opens, sends, deletes, switches) waits for a yes."""
-    from . import routes as R
-    return ch["kind"] in ("promote", "loosen") and ch["route"] not in R.SPLITTABLE
+    """Every change to which rule hears a line is a new rule: it waits for a yes."""
+    return True
 
 
 def _canaries(rt, ov: Overlay, rows: Sequence[Dict[str, Any]], now: float) -> int:
