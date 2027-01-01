@@ -932,6 +932,40 @@ class DeviceMixin(MacroMixin):
         self._last_why = {"kind": "asked", "query": text[:80]}
         return True
 
+    def _device_router(self):
+        """Other paired PCs (devices/remote.py): one per runtime."""
+        r = self.__dict__.get("_remote_router")
+        if r is None:
+            from ..devices import remote
+            base = getattr(self.cfg, "life_dir", None) or os.path.join(os.path.expanduser("~"), ".ash")
+            local = getattr(self, "control", None)
+            r = self.__dict__["_remote_router"] = remote.Router(remote.DeviceBook(os.path.join(base, "devices")),
+                                                                getattr(local, "cfg", None), getattr(local, "gate", None))
+        return r
+
+    def _remote_request(self, ev, now: float) -> bool:
+        """"Open Spotify on the laptop": only the person, speaking to ASH; never a guest, never while privacy is on."""
+        if not self._user_source(ev) or not self._meant_for_ash(ev) or self._is_guest(ev):
+            return False
+        source = str(getattr(ev, "source", "") or "").lower().removeprefix("sim:")
+        text = str(getattr(ev, "text", "") or "")
+        job = self._device_router().plan(text, console=source == "console")
+        if job is None:
+            return False
+        if self.privacy.paused:
+            self._wonder_say(ev, type("R", (), {"say": "I'm paused for privacy, so I'm not touching other devices.", "outcome": "desktop"})())
+            return True
+
+        def work(ev=ev, text=text):
+            try:
+                said = job()
+            except Exception:
+                logger.exception("Remote device request failed")
+                said = "That didn't work on the other device."
+            self._said_later.put((ev, said, text))
+        self._spawn_job(work)
+        return True
+
     def _phone_request(self, ev, now: float) -> bool:
         """"Find my phone", "send it to my phone", "text Omar saying I'm late" (read back, sent on "send it")."""
         ph = self.phone

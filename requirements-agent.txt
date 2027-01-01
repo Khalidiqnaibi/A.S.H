@@ -1,0 +1,6 @@
+# For the agent on another PC, and (cryptography, spake2) on the brain: pip install -r requirements-agent.txt
+-r requirements.txt
+-r requirements-daemon.txt
+cryptography
+spake2
+pystray

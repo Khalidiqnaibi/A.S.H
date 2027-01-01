@@ -441,6 +441,8 @@ def _noted(ctx: Ctx, params, res) -> Optional[str]:
 
 
 def register(reg: Registry) -> None:
+    from ..devices import remote
+    remote.register_blocks(reg)                 # what other paired PCs can do
     A = reg.add
     A(Block("camera_people", "source", "Watches the camera and notices someone ASH does not know (when presence recognition is on), movement in front of the camera, and when the person comes back.",
             ("tell me if anyone gets into the room", "watch the door while I'm out"), (), ("stranger", "motion"), "read", "camera", "the camera notices movement or someone I don't know",

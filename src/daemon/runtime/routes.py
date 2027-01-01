@@ -153,6 +153,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("_should_have_been_request"),
     Route("_doctor_request"),
     Route("_listfolder_request"),
+    Route("_remote_request", NOT_LOOSE),
     Route("_followup_request"),
     Route("_dryrun_request"),
     Route("_selftest_request"),
