@@ -27,3 +27,7 @@ pyyaml
 
 # --- Windows only: reading the screen with the built-in OCR (alternative to rapidocr) ---
 # winocr
+
+cryptography            # other devices: pairing and TLS
+spake2                  # other devices: the one-time pairing code
+pystray                 # other devices: only for running the agent tests here

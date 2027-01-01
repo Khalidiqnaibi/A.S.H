@@ -26,6 +26,7 @@ from src.agent import wire
 from src.memory import atomic
 
 from . import control as ctl
+from .actlook import Looker
 from .desktop import APPS
 
 _PAIR = re.compile(r"^\W*(?:ash[,\s]+)?pair\s+(?:the\s+)?(?:device|pc|computer)\s+at\s+(?P<host>[\w.\-]+)\s+(?:with\s+)?code\s+(?P<code>\d{4}[\s\-]?\d{4})\s+as\s+(?P<name>[a-z][a-z0-9 ]{1,24}?)\W*$", re.I)
@@ -35,6 +36,9 @@ _UNPAIR = re.compile(r"^\W*(?:ash[,\s]+)?(?:unpair|forget\s+(?:the\s+)?device)\s
 _OPEN = re.compile(r"^(?:please\s+)?(?:open|launch|start)\s+(?:up\s+)?(?:the\s+)?(?P<app>[a-z0-9 ]{2,30}?)$", re.I)
 _SCREEN = re.compile(r"^(?:show\s+me\s+the\s+screen|take\s+a\s+screenshot|screenshot)$", re.I)
 _YESNO = re.compile(r"^\W*(yes|yeah|yep|sure|do it|go ahead|no|nope|cancel)\W*$", re.I)
+_FILES = re.compile(r"^(?:list|show(?:\s+me)?|what\s+are)\s+(?:the\s+|my\s+)?(?:shared\s+)?(?:files|folders)(?:\s+in\s+(?:the\s+|my\s+)?(?P<folder>.+?))?$", re.I)
+_READ = re.compile(r"^read\s+(?:me\s+)?(?:the\s+|my\s+)?(?:file\s+)?(?P<file>.+?)$", re.I)
+ACTIONS = ("open_app", "keys", "type_text", "click", "move", "scroll", "page_click")
 _GENERIC = r"(?:laptop|desktop|tablet|other\s+(?:pc|computer|one))"      # "the computer" / "my pc" alone means this one
 POWER = ("shut down", "restart", "lock", "sleep")
 
@@ -87,13 +91,30 @@ class DeviceBook:
         self.save()
         return name
 
+    def _connect(self, d: Dict[str, Any], ctx):
+        """The device at its last address, else wherever on this network something proves it holds that device's key."""
+        try:
+            return wire.connect(d["host"], wire.PORT, ctx)
+        except (OSError, ssl.SSLError):
+            for _name, ip in discover():
+                if ip == d["host"]:
+                    continue
+                try:
+                    tls = wire.connect(ip, wire.PORT, ctx, timeout=3.0)
+                except (OSError, ssl.SSLError):
+                    continue
+                d["host"] = ip
+                self.save()
+                return tls
+            raise
+
     def call(self, name: str, op: str, **args: Any) -> Any:
         d = self.items.get(name)
         if d is None:
             raise RemoteError(f"I have no device called {name}.")
         cert, key = self.identity()
         try:
-            with wire.connect(d["host"], wire.PORT, wire.context(False, cert, key, trust=d["cert"])) as tls:
+            with self._connect(d, wire.context(False, cert, key, trust=d["cert"])) as tls:      # only connecting is retried, never a sent request
                 tls.settimeout(30.0)
                 wire.send(tls, {"op": op, "args": args})
                 r = wire.recv(tls)
@@ -130,14 +151,41 @@ class RemoteExecutor:
 
     def __init__(self, book: DeviceBook, name: str):
         self.book, self.name = book, name
-        self.error = ""
+        self.error = ""                      # why the last action failed
+        self.view_error = ""                 # why the last look failed
 
     def _do(self, op: str, default: Any = False, **args: Any) -> Any:
         try:
             return self.book.call(self.name, op, **args)
         except RemoteError as e:
-            self.error = str(e)
+            if op in ACTIONS:
+                self.error = str(e)
+            else:
+                self.view_error = str(e)
             return default
+
+    def screen_model(self):
+        """The device's page or app structure as a screenmodel.Screen, or None. Its words are things to click, never instructions."""
+        v = self._do("screen_model", None)
+        if not v:
+            return None
+        from src.senses.screenmodel import Node, Screen
+        nodes = [Node(str(n["role"]), str(n["text"]), tuple(n["box"]) if n.get("box") else None, str(n.get("id", "")), str(n.get("source", "")),
+                      str(n.get("region", "main")), tuple(n.get("states") or ())) for n in v.get("nodes", [])]
+        return Screen(str(v.get("app", "")), str(v.get("title", "")), nodes)
+
+    def page_click(self, name: str):
+        return self._do("page_click", None, name=name)
+
+    def front_title(self) -> str:
+        return (self._do("front", None) or {}).get("title", "")
+
+    def shape(self):
+        v = (self._do("front", None) or {}).get("shape")
+        return tuple(v) if v else None
+
+    def texts(self):
+        return self._do("texts", []) or []
 
     def open(self, app: str) -> bool:
         return bool(self._do("open_app", name=app))
@@ -186,11 +234,15 @@ class Router:
         self.book, self.control_cfg, self.gate, self.clock = book, control_cfg, gate, clock
         self._controls: Dict[str, ctl.Control] = {}
         self._pending: Optional[Tuple[str, str, float]] = None       # (device, power action or "control", when)
+        self._files: Optional[Tuple[str, List[str], float]] = None    # (device, files to pick from, when)
 
     def _control(self, name: str) -> ctl.Control:
         c = self._controls.get(name)
         if c is None:
-            c = self._controls[name] = ctl.Control(self.control_cfg, executor=RemoteExecutor(self.book, name), clock=self.clock)
+            ex = RemoteExecutor(self.book, name)
+            c = self._controls[name] = ctl.Control(self.control_cfg, executor=ex, clock=self.clock)
+            ex.model, c.web = ex.screen_model, ex
+            c.looker = Looker(ex.front_title, ex.texts, sleep=time.sleep, shape=ex.shape)      # look at that screen after acting
         c.gate = self.gate
         return c
 
@@ -199,6 +251,11 @@ class Router:
         t = " ".join((text or "").split()).strip()
         body = re.sub(r"^(?:hey\s+)?ash[,\s]+", "", t, flags=re.I).rstrip(" .!?")     # case kept: it may be typed
         low = body.lower()
+        files, n = self._files, ctl.pick_number(t)
+        if files is not None and n is not None and self.clock() - files[2] <= 60.0:
+            self._files = None
+            if 1 <= n <= len(files[1]):
+                return lambda: self._read(files[0], files[1][n - 1])
         pend = self._pending
         if pend is not None:
             self._pending = None
@@ -233,6 +290,11 @@ class Router:
         cmd, dev = m.group("cmd"), m.group("dev").lower()
         opening = _OPEN.match(cmd)
         screen = _SCREEN.match(cmd)
+        listing, reading = _FILES.match(cmd), _READ.match(cmd)
+        if dev in self.book.items and (listing or reading):
+            if listing:
+                return lambda: self._list(dev, listing.group("folder") or "")
+            return lambda: self._find_and_read(dev, reading.group("file"))
         action = ctl.parse(cmd)
         if not (opening and (opening.group("app").lower() in APPS or dev in self.book.items)) and not screen and action is None:
             return None                                   # not a command ("what's on my computer"): leave it alone
@@ -278,7 +340,52 @@ class Router:
 
     def _open(self, name: str, app: str) -> str:
         ex = RemoteExecutor(self.book, name)
-        return f"Opening {app} on {name}." if ex.open(app.lower()) else (ex.error or f"{name} couldn't open {app}.")
+        if not ex.open(app.lower()):
+            return ex.error or f"{name} couldn't open {app}."
+        for _ in range(10):
+            seen = ex._do("running", None, name=app.lower())
+            if seen or seen is None:
+                break
+            time.sleep(0.5)
+        if seen:
+            return f"Opened {app} on {name}; I can see it running."
+        tail = "I can't check that it started." if seen is None else "but I don't see it running yet."
+        return f"Asked {name} to open {app}; {tail}"
+
+    def _list(self, name: str, folder: str) -> str:
+        try:
+            roots = self.book.call(name, "list_dir", path="")
+            if not folder:
+                return f"{name} shares: {', '.join(roots) or 'no folders'}."
+            want = folder.lower().removesuffix(" folder").strip()
+            hits = [r for r in roots if want in (r.lower(), re.split(r"[\\/]", r.rstrip("\\/"))[-1].lower())]
+            if len(hits) != 1:
+                return f"Which folder on {name}? It shares: {', '.join(roots) or 'none'}."
+            rows = self.book.call(name, "list_dir", path=hits[0])
+        except RemoteError as e:
+            return str(e)
+        more = f" and {len(rows) - 20} more" if len(rows) > 20 else ""
+        return f"In {want} on {name}: {', '.join(rows[:20]) or 'nothing'}{more}."
+
+    def _find_and_read(self, name: str, wanted: str) -> str:
+        try:
+            hits = self.book.call(name, "find_file", name=wanted)
+        except RemoteError as e:
+            return str(e)
+        if not hits:
+            return f"I found no shared file called {wanted} on {name}."
+        if len(hits) > 1:
+            self._files = (name, hits, self.clock())
+            return f"Which one on {name}? " + "; ".join(f"{i}. {h}" for i, h in enumerate(hits, 1)) + ". Say the number."
+        return self._read(name, hits[0])
+
+    def _read(self, name: str, path: str) -> str:
+        try:
+            text = self.book.call(name, "read_file", path=path)
+        except RemoteError as e:
+            return str(e)
+        cut = " (the start of it)" if len(text) > 600 else ""
+        return f"From {path} on {name}{cut}: {' '.join(text.split())[:600]}"
 
     def _screen(self, name: str) -> str:
         try:
@@ -290,31 +397,50 @@ class Router:
         path = os.path.join(folder, f"{name.replace(' ', '_')}.jpg")        # only the latest one is kept
         with open(path, "wb") as fh:
             fh.write(data)
-        return f"Saved the screen of {name} to {path}."
+        try:
+            os.startfile(path)                      # Windows: open it in the picture viewer
+            return f"Here is the screen of {name}."
+        except (AttributeError, OSError):
+            return f"Saved the screen of {name} to {path}."
 
     def _ask_power(self, name: str, action: str) -> str:
         self._pending = (name, action, self.clock())
         return f"{action.capitalize()} {name}? Say yes to do it."
 
+    def _hear(self, name: str, cmd: str) -> Tuple[str, bool]:
+        """(what to say, did it work): one line through that device's Control, which also looks at the screen afterwards."""
+        c = self._control(name)
+        c.ex.error = c.ex.view_error = ""
+        failed, done, last = c.stats["failed"], c.stats["done"], c.last
+        said = c.hear(cmd, now=self.clock())
+        if c.stats["failed"] > failed:
+            return c.ex.error or c.ex.view_error or said or "That didn't work.", False
+        unseen = c.last is not last and (c.last or {}).get("verified") is False
+        return c.ex.error or said or "", not c.ex.error and c.stats["done"] > done and not unseen
+
     def _command(self, name: str, cmd: str) -> str:
         from .dictation import asks_start
         if asks_start(cmd):
             return f"I don't dictate to another device. Say “type ... on {name}”."
-        c = self._control(name)
-        c.ex.error = ""
-        said = c.hear(cmd, now=self.clock())
-        if c.waiting:
+        said, _ok = self._hear(name, cmd)
+        if self._control(name).waiting:
             self._pending = (name, "control", self.clock())
-        return f"On {name}: {c.ex.error or said}"
+        return f"On {name}: {said}"
+
+    def run(self, name: str, cmd: str) -> Tuple[str, bool]:
+        """For compose/: a sharp action that wants its own yes is not given one by a plan."""
+        said, ok = self._hear(name, cmd)
+        c = self._control(name)
+        if c.waiting:
+            c._pending = None
+            return f"That needs its own yes. Say “{cmd} on {name}” yourself.", False
+        return f"On {name}: {said}", ok
 
     def _confirm(self, pend: Tuple[str, str, float], answer: str) -> str:
         name, action, _ = pend
         no = _YESNO.match(answer).group(1).lower() in ("no", "nope", "cancel")
         if action == "control":
-            c = self._control(name)
-            c.ex.error = ""
-            said = c.hear(answer, now=self.clock())
-            return f"On {name}: {c.ex.error or said}"
+            return f"On {name}: {self._hear(name, answer)[0]}"
         if no:
             return f"Okay, leaving {name} as it is."
         try:
@@ -369,3 +495,36 @@ def register_blocks(reg: Any) -> None:
             ("device_screen_text", "Reads the short labels on another paired computer's screen.", "what is on the laptop's screen", "screen_items", "", "view_screen", "read", "look at the screen of {device}")):
         reg.add(Block(bname, "step", does, (example,), (dev,) + ((Param(arg, "text", True, arg),) if arg else ()), (), effect, "", phrase,
                       needs, None, step(op, arg), check=check, listing=listing, requires=requires(cap)))
+
+    def command(template, argname):
+        def call(ctx, params, st, now):
+            cmd = template.format(params.get(argname, "")) if argname else template
+            said, ok = ctx.rt._device_router().run(params["device"].lower(), cmd)
+            return {"text": said, "ok": ok}
+        return call
+
+    def power(ctx, params, st, now):
+        name = params["device"].lower()
+        try:
+            done = book(ctx.rt).call(name, "power", action=params["action"])
+        except RemoteError as e:
+            return {"text": str(e), "ok": False}
+        return {"text": f"Told {name} to {params['action']}.", "ok": bool(done)}
+
+    def list_folder(ctx, params, st, now):
+        try:
+            rows = book(ctx.rt).call(params["device"].lower(), "list_dir", path=params.get("path", ""))
+        except RemoteError as e:
+            return {"text": str(e), "ok": False}
+        return {"text": ", ".join(rows[:50]), "ok": True}
+
+    # effect "act": a plan with one of these is read back, naming the device, and runs only after a yes
+    for bname, does, example, params, cap, effect, phrase, call in (
+            ("device_type", "Types text on another paired computer.", "type hello on the laptop", (Param("text", "text", True, "what to type"),), "control_input", "act", "type “{text}” on {device}", command("type {}", "text")),
+            ("device_keys", "Presses keys on another paired computer.", "press enter on the laptop", (Param("keys", "text", True, "the keys, as said: enter, control s"),), "control_input", "act", "press {keys} on {device}", command("press {}", "keys")),
+            ("device_click", "Clicks a named button or link on another paired computer.", "click save on the laptop", (Param("label", "text", True, "what it says"),), "control_input", "act", "click {label} on {device}", command("click {}", "label")),
+            ("device_scroll", "Scrolls on another paired computer.", "scroll down on the laptop", (Param("direction", "choice", True, "which way", ("up", "down")),), "control_input", "act", "scroll {direction} on {device}", command("scroll {}", "direction")),
+            ("device_power", "Locks, sleeps, restarts or shuts down another paired computer.", "lock the laptop", (Param("action", "choice", True, "what to do", POWER),), "power", "act", "{action} {device}", power),
+            ("device_list_folder", "Lists a shared folder on another paired computer (no path: which folders are shared).", "what files are on the laptop", (Param("path", "text", False, "the shared folder's path"),), "read_folders", "read", "list files on {device}", list_folder)):
+        reg.add(Block(bname, "step", does, (example,), (dev,) + params, (), effect, "", phrase, needs, None, call,
+                      check=check, listing=listing, requires=requires(cap)))

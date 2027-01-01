@@ -12,6 +12,7 @@ switches limit the agent's own operations; they cannot fence in a keyboard.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import io
 import json
 import os
@@ -22,14 +23,56 @@ import time
 from typing import Any, Callable, Dict, Optional
 
 DEFAULTS: Dict[str, Any] = {"view_screen": False, "control_input": False, "open_apps": False, "power": False,
-                            "read_folders": [], "apps": {}, "stopped": False}
+                            "read_folders": [], "apps": {}, "stopped": False,
+                            "hide": ["password", "bank", "1password", "bitwarden", "keepass"]}
 NEEDS = {"open_app": "open_apps", "snapshot": "view_screen", "find_text": "view_screen", "find_all": "view_screen",
          "screen_items": "view_screen", "lines": "view_screen", "keys": "control_input", "type_text": "control_input",
          "click": "control_input", "move": "control_input", "scroll": "control_input", "list_dir": "read_folders",
-         "read_file": "read_folders", "power": "power"}
+         "read_file": "read_folders", "find_file": "read_folders", "power": "power", "screen_model": "view_screen",
+         "front": "view_screen", "texts": "view_screen", "page_click": "control_input", "running": "open_apps"}
+SCREEN_OPS = ("snapshot", "find_text", "find_all", "screen_items", "lines", "texts", "screen_model", "keys", "type_text", "click", "scroll", "page_click")
 POWER = {"lock": ["rundll32.exe", "user32.dll,LockWorkStation"], "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
          "shut down": ["shutdown", "/s", "/t", "30"], "restart": ["shutdown", "/r", "/t", "30"]}
 MAX_FILE = 200_000
+
+
+def front_window() -> tuple:
+    """(handle, title, process, (left, top, right, bottom)) of the window in front; empty where it can't be read."""
+    if not sys.platform.startswith("win"):
+        return 0, "", "", None
+    import ctypes
+    from ctypes import wintypes
+
+    import psutil
+    u = ctypes.windll.user32
+    u.GetForegroundWindow.restype = wintypes.HWND
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return 0, "", "", None
+    title = ctypes.create_unicode_buffer(512)
+    u.GetWindowTextW(wintypes.HWND(hwnd), title, 512)
+    pid, r = wintypes.DWORD(), wintypes.RECT()
+    u.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r))
+    try:
+        proc = psutil.Process(pid.value).name().lower()
+    except Exception:
+        proc = ""
+    return int(hwnd), title.value, proc, (r.left, r.top, r.right, r.bottom)
+
+
+class _Window:
+    """What screenmodel.ScreenSource asks of the window sensor."""
+
+    def __init__(self, agent):
+        self.agent = agent
+
+    def current(self):
+        _h, title, proc, _r = self.agent._front()
+        return title, proc
+
+    def is_blocked(self, title):
+        return self.agent._hidden(self.agent.perms(), title)
 
 
 class Refused(Exception):
@@ -38,11 +81,13 @@ class Refused(Exception):
 
 class Agent:
     def __init__(self, folder: str, control: Any = None, opener: Any = None,
-                 run: Callable[..., Any] = subprocess.Popen, grab: Optional[Callable[[], Any]] = None):
+                 run: Callable[..., Any] = subprocess.Popen, grab: Optional[Callable[[], Any]] = None,
+                 front: Optional[Callable[[], tuple]] = None, tabs: Any = None):
         self.folder = folder
         self.perm_path = os.path.join(folder, "permissions.json")
         self.log_path = os.path.join(folder, "activity.jsonl")
         self._control, self._opener, self._run, self._grab = control, opener, run, grab
+        self._front, self.tabs = front or front_window, tabs
         self.locked = False                  # the permissions window is open: remote input must not be able to click in it
         self._lock = threading.RLock()
         os.makedirs(folder, exist_ok=True)
@@ -101,6 +146,8 @@ class Agent:
                 raise Refused("its permissions are being edited right now")
             if not p[need]:
                 raise Refused(f"'{need.replace('_', ' ')}' is not allowed on this device")
+            if op in SCREEN_OPS and self._hidden(p):
+                raise Refused("a private window is in front on that device")
             value = getattr(self, "_op_" + op)(args, p)
             self.log(op, detail, "done" if value not in (False, None) else "failed")
             return {"ok": True, "value": value}
@@ -115,8 +162,55 @@ class Agent:
     def control(self):
         if self._control is None:
             from src.daemon.devices.control import ControlExecutor
+            from src.senses.screenmodel import ScreenSource
             self._control = ControlExecutor()
+            self._control.model = ScreenSource(_Window(self), self.tabs, desktop=True)      # page or app structure before OCR
         return self._control
+
+    def _hidden(self, p, title: Optional[str] = None) -> bool:
+        low = (self._front()[1] if title is None else title).lower()
+        return any(str(w).lower() in low for w in p.get("hide") or [] if str(w).strip())
+
+    def _op_screen_model(self, a, p):
+        source = getattr(self.control(), "model", None)
+        screen = source() if source is not None else None
+        return None if screen is None else dataclasses.asdict(screen)
+
+    def _op_texts(self, a, p):
+        source = getattr(self.control(), "model", None)
+        screen = source() if source is not None else None
+        rows = screen.lines() if screen is not None else self.control().lines()
+        return [str(r[0]) for r in rows][:300]
+
+    def _op_front(self, a, p):
+        handle, title, _proc, rect = self._front()
+        if self._hidden(p, title):
+            raise Refused("a private window is in front on that device")
+        return {"title": title[:200], "shape": [handle, *rect] if rect else None}
+
+    def _op_page_click(self, a, p):
+        return None if self.tabs is None else self.tabs.page_click(str(a.get("name", ""))[:100])
+
+    def _op_running(self, a, p):
+        from src.daemon.devices.desktop import APPS, Executor
+        name = " ".join(str(a.get("name", "")).lower().split())
+        if name not in APPS:
+            return None                          # an app added by hand: its process name is not known
+        self._opener = self._opener or Executor()
+        wanted = APPS[name][1].split("|")
+        return any(proc in wanted for _title, proc in self._opener.windows())
+
+    def _op_find_file(self, a, p):
+        words = str(a.get("name", "")).lower().split()[:8]
+        found, seen = [], 0
+        for folder in p["read_folders"]:
+            for dp, dirs, files in os.walk(os.path.realpath(os.path.expanduser(str(folder)))):
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                seen += len(files)
+                found += [os.path.join(dp, f) for f in files if words and all(w in f.lower() for w in words)]
+                if len(found) >= 6 or seen > 20000:
+                    return found[:6]
+        return found
 
     def _op_open_app(self, a, p):
         from src.daemon.devices.desktop import APPS, Executor

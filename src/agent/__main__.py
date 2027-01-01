@@ -11,11 +11,60 @@ import queue
 import tkinter as tk
 from tkinter import messagebox, scrolledtext
 
+import sys
+
 import pystray
 from PIL import Image, ImageDraw
 
-from .core import Agent
-from .server import Server
+from . import slim
+
+slim.install()
+
+from .core import Agent          # noqa: E402
+from .server import Server       # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "ASH agent"
+
+
+def autostart(on=None) -> bool:
+    """Start when this user signs in (Windows Run key). With on=None, only says whether it is set."""
+    if not sys.platform.startswith("win"):
+        return False
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+        if on is True:
+            python = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, f'"{python}" "{os.path.join(ROOT, "agent_start.pyw")}"')
+        elif on is False:
+            try:
+                winreg.DeleteValue(key, RUN_NAME)
+            except OSError:
+                pass
+        try:
+            winreg.QueryValueEx(key, RUN_NAME)
+            return True
+        except OSError:
+            return False
+
+
+def browser_pages(folder: str):
+    """The page's structure from the ash-tabs extension, if someone installs it on this PC. Kept in memory only."""
+    try:
+        from src.daemon.devices.pagekind import Classifier
+        from src.daemon.privacy import PrivacyPolicy
+        from src.senses.browsertabs import BrowserTabSensor, load_or_create_token, write_extension_config
+        token = load_or_create_token(os.path.join(folder, "browser_token.txt"))
+        tabs = BrowserTabSensor(classifier=Classifier(os.path.join(folder, "pagekind.json")), port=47831, token=token,
+                                scrub=PrivacyPolicy().scrub, listen=True)
+        tabs.page_text = True
+        if not tabs.start_listener():
+            return None
+        write_extension_config(os.path.join(ROOT, "extension", "ash-tabs"), tabs.port, token, True)
+        return tabs
+    except Exception:
+        logging.getLogger("ash.agent").warning("browser pages are not available", exc_info=True)
+        return None
 
 LABELS = (("view_screen", "View screen"), ("control_input", "Control mouse and keyboard (this allows anything you could do yourself)"),
           ("open_apps", "Open apps"), ("power", "Power actions"))
@@ -29,8 +78,11 @@ def icon_image(stopped: bool):
 
 def main() -> None:
     folder = os.path.join(os.path.expanduser("~"), ".ash-agent")
-    agent = Agent(folder)
+    os.makedirs(folder, exist_ok=True)
     logging.basicConfig(filename=os.path.join(folder, "agent.log"), level=logging.INFO)
+    agent = Agent(folder, tabs=browser_pages(folder))
+    if "--autostart" in sys.argv:
+        autostart(True)
     server = Server(agent)
     server.start()
     jobs: "queue.Queue" = queue.Queue()
@@ -113,7 +165,9 @@ def main() -> None:
 
     icon = pystray.Icon("ash-agent", icon_image(agent.perms()["stopped"]), "ASH agent", menu=pystray.Menu(
         pystray.MenuItem("STOP remote access", stop), item("Permissions…", permissions), item("Pair with a brain…", pair),
-        item("Activity log", activity), item("Quit", root.quit)))
+        item("Activity log", activity),
+        pystray.MenuItem("Start when I sign in", lambda *_: autostart(not autostart()), checked=lambda _i: autostart()),
+        item("Quit", root.quit)))
     icon.run_detached()
 
     def poll():

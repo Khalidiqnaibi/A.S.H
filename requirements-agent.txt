@@ -1,6 +1,9 @@
-# For the agent on another PC, and (cryptography, spake2) on the brain: pip install -r requirements-agent.txt
--r requirements.txt
--r requirements-daemon.txt
+# The agent on another PC needs only these (see install-agent.bat).
+numpy==1.26.4
+Pillow
+psutil
+rapidocr-onnxruntime
+comtypes; platform_system == "Windows"
 cryptography
 spake2
 pystray
