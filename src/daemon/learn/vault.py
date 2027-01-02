@@ -153,7 +153,8 @@ class Vault:
                 f"uses: {int(item.get('uses', 0) or 0)}", f"edited: {'true' if item.get('edited') else 'false'}", "---", ""]
         text = "\n".join(head) + summary + "\n"
         low = summary.lower()
-        related = [o for o in items if o != name and len(o) >= 4 and re.search(r"(?<!\w)" + re.escape(o.lower()) + r"(?!\w)", low)]
+        # 31 Dec: past 512 lessons `re` forgets its compiled patterns and every pair was compiled again: 33 s a save, the whole loop frozen. The plain test first leaves only the few that can match.
+        related = [o for o in items if o != name and len(o) >= 4 and o.lower() in low and re.search(r"(?<!\w)" + re.escape(o.lower()) + r"(?!\w)", low)]
         if related:
             text += _RELATED + "".join(f"- [[{_filename(o)[:-3]}|{o}]]\n" for o in sorted(related))
         return text
