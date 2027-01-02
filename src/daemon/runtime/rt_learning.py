@@ -1603,6 +1603,9 @@ class LearningMixin:
                 sub = SensorEvent(source="console", modality=Modality.TEXT, text=text, addressed=True, salience=0.9, urgency=0.6)
                 if re.match(r"^\W*(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|(?:what(?:'s|\s+is)\s+)?the\s+time(?:\s+now)?)\W*$", text, re.I):
                     return time.strftime("It's %H:%M.", time.localtime(me.clock()))
+                if re.match(r"^\W*what\s+can\s+you\s+do\W*$", text, re.I):
+                    from ..voice import honest
+                    return str(honest.capabilities(me) or "")
                 me._capture = []
                 try:
                     for name in me._PIPE_ASKS:
@@ -1664,6 +1667,11 @@ class LearningMixin:
             from ..memory import hygiene
             if re.match(r"^(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|the\s+time)\b", c, re.I):
                 return c
+            # 28 Dec: "list your capabilities then tell me the time then tell me whats on my calendar" got the calendar only: the first two parts, said as orders, were no question to anyone
+            if re.match(r"^(?:tell|show|give)\s+me\s+(?:the\s+time|what\s+time\s+it\s+is)$", c, re.I):
+                return "what time is it"
+            if re.match(r"^(?:(?:list|show|name)(?:\s+me)?|tell\s+me)\s+(?:all\s+)?(?:of\s+)?your\s+(?:capabilities|abilities|features)$", c, re.I):
+                return "what can you do"
             if selfknow.asks(c) or capabilities.match(c) or machine.parse(c) is not None or learnweb.asks_status(c) or hygiene.asks(c) == "check":
                 return c
             route = self._meaning_route(c)
