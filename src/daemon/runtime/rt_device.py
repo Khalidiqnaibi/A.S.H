@@ -283,6 +283,9 @@ class DeviceMixin(MacroMixin):
         if small:
             name = self._small_model()
             if not name:
+                cur = str(getattr(getattr(getattr(self, "ash", None), "llm", None), "_ollama_model", "") or "")
+                if cur and self._model_params_b(cur) <= 4.5:      # "pull one first" was the answer while the small one was already running
+                    return f"I'm already on {cur}, which is a small one, and there's no other small model installed that I can use."
                 return "I don't see a smaller model installed that I can use -- pull one with Ollama first (qwen2.5:3b works well)."
             if name == str(getattr(getattr(getattr(self, "ash", None), "llm", None), "_ollama_model", "") or ""):
                 return f"I'm already on {name}, the small one."
