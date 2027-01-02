@@ -66,6 +66,17 @@ def forget_n(text: str) -> Optional[int]:
     return int(m.group("n")) if m else None
 
 
+_ABOUT = re.compile(_LEAD + r"(?:what|which|how|when|why|tell\s+me|show\s+me|read|explain)\b(?P<mid>.{0,60}?)\b(?:request|wish)\s+(?:number\s+|#\s*)?(?P<n>\d{1,3})\W*$", re.I)
+
+
+def about_n(text: str) -> Optional[int]:
+    """The number in a question about one request: "how would we go about doing request 7", "what is wish 2". ASH says "Noted as request 7" and then did not know what request 7 was."""
+    m = _ABOUT.match((text or "").strip())
+    if not m or re.search(r"\b(?:forget|drop|remove|delete|cancel)\b", m.group("mid"), re.I):
+        return None
+    return int(m.group("n"))
+
+
 class Wishes:
     def __init__(self, path: Optional[str] = None, clock=time.time):
         self.path, self.clock = path, clock

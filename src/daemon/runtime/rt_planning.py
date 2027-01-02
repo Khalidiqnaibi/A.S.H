@@ -980,6 +980,12 @@ class PlanningMixin:
         if n is not None:
             it = self.wishes.remove(n)
             return say(f"Dropped wish {n}: {it['text']}." if it else f"There's no wish {n}. Say “what have I asked you to add”.")
+        n = wishes.about_n(text)
+        if n is not None:
+            if not 1 <= n <= len(self.wishes.items):
+                return say(f"There's no request {n}. Say “what have I asked you to add”.")
+            how = re.search(r"\bhow\b", text, re.I)
+            return say(f"Request {n} is: {self.wishes.items[n - 1]['text']}." + (" I can't add it to myself -- it's kept on the list for whoever works on my code next." if how else ""))
         route = self._meaning_route(text) if len(text.split()) <= 16 else None
         if wishes.asks_list(text) or (route is not None and route.sure and route.label == "wish_list"):
             self._wish_listed = now
