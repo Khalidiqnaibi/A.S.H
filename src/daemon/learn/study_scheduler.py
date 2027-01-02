@@ -206,6 +206,7 @@ class StudyScheduler:
         cfg = self.rt.cfg
         if not cfg.study_local_files:
             return False
+        from .learnweb import CODE_FILES
         for folder in list(cfg.study_folders or []):
             root = os.path.realpath(os.path.expanduser(str(folder)))
             if not os.path.isdir(root):
@@ -216,7 +217,7 @@ class StudyScheduler:
                 dn[:] = [d for d in dn if not d.startswith((".", "_", "node_modules"))]
                 for name in sorted(fn):
                     f = os.path.join(dp, name)
-                    if (name.startswith(".") or os.path.splitext(name)[1].lower() not in learnfolder.READABLE
+                    if (name.startswith(".") or os.path.splitext(name)[1].lower() not in learnfolder.READABLE or name.lower().endswith(CODE_FILES)
                             or _SECRET.search(os.path.relpath(f, root)) or not inside(f, root)):
                         continue
                     try:

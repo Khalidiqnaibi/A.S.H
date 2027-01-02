@@ -352,8 +352,13 @@ def gist(text: str, n: int = 90) -> str:
     return cut[:cut.rfind(" ")].rstrip(",;:") + "..." if " " in cut else cut + "..."
 
 
+CODE_FILES = (".py", ".json", ".log", ".csv")        # code and data: read when the person points at one, never studied unasked
+
+
 def listable(name: str, item: Dict[str, Any]) -> bool:
     """Fit to be named in 'what did you learn': not junk, not named after a number or a file, not made from your own chat. (Whether it answers a question is `sound`'s job.)"""
+    if item.get("status") == "unconfirmed" and str(item.get("source", "")).lower().endswith(CODE_FILES):
+        return False                                  # 31 Dec: the background study had filled the list with the person's own source files
     return not (is_junk(str(item.get("summary", ""))) or bad_name(name) or str(item.get("source", "")).lower().startswith("your own history"))
 
 
