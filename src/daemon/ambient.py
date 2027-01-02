@@ -2433,7 +2433,11 @@ class AmbientRuntime(AnswersMixin, ComposeMixin, DeviceMixin, LearningMixin, Lin
         if not text:
             return
 
-        if not to_ash and not self._may_volunteer(text, self.clock()):
+        # What the person asked for ("ask me something") is not a remark nobody wanted: it is never held back as one.
+        if not to_ash and not meta.get("invited") and not self._may_volunteer(text, self.clock()):
+            held = {"wonder": "_wonder_inflight", "moment": "_moment_inflight", "briefing": "_briefing_inflight"}.get(str(offer or ""))
+            if held:
+                setattr(self, held, None)            # not said, so not on its way: left set, every later question was blocked
             return
         try:
             self.response_sink(text, {
