@@ -852,9 +852,12 @@ class LearningMixin:
                                                  vault_dir=os.path.join(base, "vault", "lessons") if base else None)
         now = time.monotonic()
         if st.vault is not None and now - getattr(self, "_vault_looked", float("-inf")) >= 2.0:
-            self._vault_looked = now
+            self._vault_looked = now                      # a call from inside the sync does not start another
             try:
-                dropped = st.sync()
+                try:
+                    dropped = st.sync()
+                finally:
+                    self._vault_looked = time.monotonic()     # 31 Dec: counted from the start, a sync longer than 2 s was run again by every rule that asked in the same turn
                 sk = self._skills_obj() if dropped else None
                 for name in dropped:                  # the skill the lesson taught goes with it
                     if sk is not None and (sk.skills.get(name) or {}).get("source") == "learned":
