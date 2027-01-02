@@ -380,6 +380,12 @@ class RealHands(Hands):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the skills
+def by_accident(name: str, source: str) -> bool:
+    """One bare word "taught" by analogy ("yes", "what", "restart", "quit" from a one-word skill): nobody taught it, and it took the word from every rule that needs it.
+    31 Dec: "Yes." was answered with a plan to search Google for "yes"."""
+    return source == "analogy" and len((name or "").split()) < 2
+
+
 class Skills:
     def __init__(self, path: Optional[str] = None, clock: Callable[[], float] = time.time, pause: Callable[[float], None] = time.sleep):
         self.path = path
@@ -502,6 +508,8 @@ class Skills:
         low = t.lower()
         best: Optional[Tuple[int, str, Dict[str, str]]] = None
         for k, sk in self.skills.items():
+            if by_accident(k, str(sk.get("source") or "")):
+                continue                      # kept in the file, never run ("forget all the skills you made by analogy" clears them)
             for phrase in [k] + list(sk.get("aliases", [])):
                 parts = re.split(r"\b(" + "|".join(re.escape(s) for s in (sk["slots"] or ["\x00"])) + r")\b", phrase, flags=re.I)
                 rx = ""

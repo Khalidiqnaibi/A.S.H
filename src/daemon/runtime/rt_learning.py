@@ -110,8 +110,9 @@ class LearningMixin:
         if lk is None or not sk.skills:
             return False
         a = lk.analogy(str(getattr(ev, "text", "") or ""), sk.skills)
-        if not a:
-            return False
+        from ..learn import skills as sk_mod
+        if not a or sk_mod.by_accident(a["phrase"], "analogy"):
+            return False                                       # one word with the one word swapped has nothing in common with what was taught
         sk.teach({"phrase": a["phrase"], "slots": a["slots"], "steps": a["steps"]}, source="analogy")
         if not self._skill_request(ev, now):
             sk.forget(a["phrase"])
