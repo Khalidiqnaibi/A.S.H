@@ -129,7 +129,7 @@ class Vault:
                 except OSError:
                     continue                                # kept in `seen`, tried again next time
             seen.pop(name)
-        for name, item in items.items():
+        for name, item in list(items.items()):              # a copy: a lesson saved by the study thread meanwhile stopped the whole save ("dictionary changed size during iteration")
             path = notes[name][0] if name in notes else os.path.join(self.folder, _filename(name))
             if name not in notes and os.path.basename(path) in unclear:
                 continue                                    # the person's half-edited note is not overwritten
@@ -154,7 +154,7 @@ class Vault:
         text = "\n".join(head) + summary + "\n"
         low = summary.lower()
         # 31 Dec: past 512 lessons `re` forgets its compiled patterns and every pair was compiled again: 33 s a save, the whole loop frozen. The plain test first leaves only the few that can match.
-        related = [o for o in items if o != name and len(o) >= 4 and o.lower() in low and re.search(r"(?<!\w)" + re.escape(o.lower()) + r"(?!\w)", low)]
+        related = [o for o in list(items) if o != name and len(o) >= 4 and o.lower() in low and re.search(r"(?<!\w)" + re.escape(o.lower()) + r"(?!\w)", low)]
         if related:
             text += _RELATED + "".join(f"- [[{_filename(o)[:-3]}|{o}]]\n" for o in sorted(related))
         return text

@@ -460,10 +460,11 @@ class Store:
             return dropped
 
     def used(self, name: str) -> None:
-        item = self.items.get(name)
-        if item is not None:
-            item["uses"], item["last_used"] = int(item.get("uses", 0) or 0) + 1, self.clock()
-            self.save()
+        with self._lock:
+            item = self.items.get(name)
+            if item is not None:
+                item["uses"], item["last_used"] = int(item.get("uses", 0) or 0) + 1, self.clock()
+                self.save()
 
     def save(self) -> None:
         if not self.path:
@@ -485,7 +486,7 @@ class Store:
         if not self.path:
             return
         try:
-            atomic.write_json(self.path, {"items": self.items, "queue": self.queue, "vault": self.seen}, indent=1, ensure_ascii=False)
+            atomic.write_json(self.path, {"items": {k: dict(v) for k, v in list(self.items.items())}, "queue": list(self.queue), "vault": self.seen}, indent=1, ensure_ascii=False)
         except Exception:
             logging.getLogger("ash.vault").exception("could not save the lessons")
 
